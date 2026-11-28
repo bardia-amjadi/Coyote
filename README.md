@@ -62,7 +62,7 @@ Coyote is an early work in progress. Only what is marked "working" exists.
 | Standard.Encoding, Standard.Process, Standard.Runtime, Standard.Resources, Standard.Configuration | **Working** on the PVM (Linux-tested; Process also run under Wine) ([docs](docs/libraries.md)) |
 | Standard.Coyote.InteropServices (load/run/call other ML programs, compile `.coy` at run time) | **Working** on the PVM ([docs](docs/libraries.md)) |
 | Standard.Windows.InteropServices (call DLL functions) | **Windows, 64-bit only**; ran under Wine against kernel32/user32 ([docs](docs/libraries.md)) |
-| **Vision UI** (0.11.0, Gen One preview): `cpm init MyApp --vision`, XML windows + `$Model` bindings + native Win32 controls, Material/Dark designs | **Windows only**; logic tested on Linux through a headless backend; Win32 code compiles with MinGW and links, **never run on real Windows** ([docs](docs/vision.md)) |
+| **Vision UI** (0.12.0, Gen One preview): project type **Windows App (VUI)** (counter Hello World, `.xml.coy` nested under `.xml`), `cpm init MyApp --vision`, styling attributes, XML windows + `$Model` bindings + native Win32 controls, Material/Dark designs | **Windows only**; logic tested on Linux through a headless backend; Win32 code compiles with MinGW and links, **never run on real Windows** ([docs](docs/vision.md)) |
 | `Community` (`Community.Text` Regex engine, `Community.Timer`) | **Working**; pure Coyote, no `hand:`, bundled into your program ([docs](docs/libraries.md)) |
 | `Standard.Windows` (`MessageBox`, dialogs, clipboard, registry, processes, windows, notifications) | **Windows only**; built with MinGW and partly run under Wine, GUI parts unverified ([docs](docs/libraries.md)) |
 | Lambdas, function values (`fn(int) : int`), `try`/`catch`/`throw` | **Working** since 0.6.2 on the PVM (ML v6/v8); **not in the native subset** (bundled executable) ([docs](docs/language.md)). LINQ-like APIs are not implemented |
@@ -145,6 +145,7 @@ There is no test suite in the repository on purpose: it kept growing and slowed 
 * [What 1.0 must have (alpha analysis)](docs/alpha-1.0-musts.md)
 * [Decisions and plan to 1.0](docs/roadmap-to-1.0.md)
 * [Vision UI: XML windows, bindings, designs](docs/vision.md)
+* [Coyote Setup: the Win32 bootstrapper installer](docs/installer.md)
 * [Windows verification: one-click self test and checklist](docs/windows-verification.md)
 * [Handoff for the next developer or AI session](docs/HANDOFF.md)
 * [Brand assets](assets/brand/README.md)

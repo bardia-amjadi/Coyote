@@ -277,11 +277,11 @@ Manifest loadManifest(const std::string& text) {
     if (root.kind != Json::Object) bad(root, "packages.json must contain a JSON object");
 
     static const std::set<std::string> known = {"schemaVersion", "name", "version", "entry", "type", "requires", "workflows", "dependencies",
-                                                "description", "output", "run", "editor", "cyprojVersion"};
+                                                "description", "output", "run", "editor", "cyprojVersion", "projectType"};
     for (const auto& m : root.members)
         if (!known.count(m.first)) {
             Json at = m.second;
-            bad(at, "unknown key '" + m.first + "' (known keys: schemaVersion, name, version, entry, type, requires, workflows, dependencies, description, output, run)");
+            bad(at, "unknown key '" + m.first + "' (known keys: schemaVersion, name, version, entry, type, projectType, requires, workflows, dependencies, description, output, run)");
         }
 
     Manifest m;
@@ -303,6 +303,10 @@ Manifest loadManifest(const std::string& text) {
     if (const Json* t = root.find("type")) {
         if (t->kind != Json::String || (t->string != "app" && t->string != "library")) bad(*t, "'type' must be \"app\" or \"library\"");
         m.type = t->string;
+    }
+    if (const Json* pt = root.find("projectType")) {  // informational: what kind of project this is (Studio shows it, nests .xml.coy files under .xml for windows-app-vui)
+        if (pt->kind != Json::String || (pt->string != "console-app" && pt->string != "library" && pt->string != "windows-app-vui"))
+            bad(*pt, "'projectType' must be \"console-app\", \"library\" or \"windows-app-vui\"");
     }
     if (const Json* rq = root.find("requires")) {
         if (rq->kind != Json::Array) bad(*rq, "'requires' must be an array of library names");

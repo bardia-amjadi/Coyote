@@ -9,6 +9,7 @@
 #   }
 use "Standard"
 hand:text length(string s): int
+hand:text charAt(string s, int index): char
 
 public class Window {
     public field ViewModel Model = new ViewModel()
@@ -66,6 +67,45 @@ public class Window {
         return fallback
     }
 
+    hidden method HexDigit(XmlNode x, char ch): int {
+        if (ch >= '0' && ch <= '9') { return int(ch) - int('0') }
+        if (ch >= 'a' && ch <= 'f') { return int(ch) - int('a') + 10 }
+        if (ch >= 'A' && ch <= 'F') { return int(ch) - int('A') + 10 }
+        throw source + ": line " + x.Line + ": bad hex digit in a color"
+        return 0
+    }
+
+    # A color attribute: #RGB, #RRGGBB or a design color (accent, foreground, background, muted, surface, white, black). -1 = not set.
+    hidden method ParseColor(XmlNode x, string attr): int {
+        string v = x.Attr(attr, "").Trim().Lower()
+        if (v == "") { return -1 }
+        if (v == "accent") { return design.Accent }
+        if (v == "foreground" || v == "fg") { return design.Foreground }
+        if (v == "background" || v == "bg") { return design.Background }
+        if (v == "muted") { return design.Muted }
+        if (v == "surface") { return design.Surface }
+        if (v == "white") { return 0xFFFFFF }
+        if (v == "black") { return 0 }
+        int n = length(v)
+        if (v.StartsWith("#") && (n == 4 || n == 7)) {
+            int r = 0
+            int g = 0
+            int b = 0
+            if (n == 4) {
+                r = HexDigit(x, charAt(v, 1)) * 17
+                g = HexDigit(x, charAt(v, 2)) * 17
+                b = HexDigit(x, charAt(v, 3)) * 17
+            } else {
+                r = HexDigit(x, charAt(v, 1)) * 16 + HexDigit(x, charAt(v, 2))
+                g = HexDigit(x, charAt(v, 3)) * 16 + HexDigit(x, charAt(v, 4))
+                b = HexDigit(x, charAt(v, 5)) * 16 + HexDigit(x, charAt(v, 6))
+            }
+            return r * 65536 + g * 256 + b
+        }
+        throw source + ": line " + x.Line + ": " + attr + " must be #RGB, #RRGGBB or accent, foreground, background, muted, surface, white, black - not '" + v + "'"
+        return -1
+    }
+
     hidden method Make(XmlNode x): Control {
         var c = new Control()
         c.Owner = here
@@ -88,6 +128,24 @@ public class Window {
         if (w == "stretch") { c.WidthSpec = -1 } else { c.WidthSpec = Int(x, "width", 0) }
         c.HeightSpec = Int(x, "height", 0)
         c.Spacing = Int(x, "spacing", -1)
+        c.FontSize = Int(x, "fontSize", 0)
+        c.Bold = x.Attr("bold", "false").Lower() == "true"
+        c.Margin = Int(x, "margin", 0)
+        c.Align = x.Attr("align", "").Lower()
+        if (c.Align != "" && c.Align != "left" && c.Align != "center" && c.Align != "right" && c.Align != "stretch") {
+            throw source + ": line " + x.Line + ": align must be left, center, right or stretch, not '" + c.Align + "'"
+        }
+        string va = x.Attr("valign", "").Lower()
+        c.MiddleV = va == "middle" || va == "center"
+        c.Color = ParseColor(x, "color")
+        c.Background = ParseColor(x, "background")
+        string look = x.Attr("style", "").Lower()
+        if (look == "secondary" && c.Kind == "button") {
+            if (c.Background < 0) { c.Background = design.Secondary }
+            if (c.Color < 0) { c.Color = design.SecondaryText }
+        } else if (look != "" && look != "primary") {
+            throw source + ": line " + x.Line + ": style must be primary or secondary, not '" + look + "'"
+        }
         string att = x.Attr("attach", "")
         if (length(att) > 0) {
             in (var id of att.Split(",")) {
@@ -99,6 +157,13 @@ public class Window {
             in (var k of x.Children) { c.Children.push(Make(k)) }
         } else {
             c.Handle = UiHost.ControlCreate(NativeId, c.Kind, "")
+            if (c.FontSize > 0 || c.Bold || c.Color >= 0 || c.Background >= 0 || c.Align != "" || c.MiddleV) {
+                int a = 0
+                if (c.Align == "center") { a = 1 } else if (c.Align == "right") { a = 2 }
+                int vm = 0
+                if (c.MiddleV) { vm = 1 }
+                UiHost.ControlSetStyle(c.Handle, c.FontSize, c.Bold, c.Color, c.Background, a, vm)
+            }
         }
         all.push(c)
         return c
@@ -165,13 +230,24 @@ public class Window {
         Layout()
     }
 
-    hidden method DefaultHeight(string kind): int {
-        if (kind == "button") { return design.ButtonHeight }
-        if (kind == "textbox") { return 28 }
-        if (kind == "checkbox") { return 24 }
+    hidden method DefaultHeight(Control c): int {
+        if (c.Kind == "button") { return design.ButtonHeight }
+        if (c.Kind == "textbox") { return 28 }
+        if (c.Kind == "checkbox") { return 24 }
+        if (c.FontSize > 0) {
+            int h = c.FontSize * 8 / 5 + 8
+            if (h < 22) { return 22 }
+            return h
+        }
         return 22
     }
 
+    hidden method CharWidth(Control c): int {
+        if (c.FontSize > 0) { return c.FontSize * 3 / 4 + 2 }
+        return 8
+    }
+
+    # Sets MW/MH (the size of the control without its margin). availW is the width it may use.
     hidden method Measure(Control c, int availW, boolean parentVertical) {
         if (!c.WantVisible) {
             c.MW = 0
@@ -186,13 +262,15 @@ public class Window {
             int count = 0
             in (var k of c.Children) {
                 if (k.WantVisible) {
-                    Measure(k, availW, c.Vertical)
+                    Measure(k, availW - 2 * k.Margin, c.Vertical)
+                    int cw = k.MW + 2 * k.Margin
+                    int ch = k.MH + 2 * k.Margin
                     if (c.Vertical) {
-                        h = h + k.MH
-                        if (k.MW > w) { w = k.MW }
+                        h = h + ch
+                        if (cw > w) { w = cw }
                     } else {
-                        w = w + k.MW
-                        if (k.MH > h) { h = k.MH }
+                        w = w + cw
+                        if (ch > h) { h = ch }
                     }
                     count = count + 1
                 }
@@ -211,22 +289,22 @@ public class Window {
         string t = c.TextNow()
         int len = length(t)
         int hh = c.HeightSpec
-        if (hh <= 0) { hh = DefaultHeight(c.Kind) }
+        if (hh <= 0) { hh = DefaultHeight(c) }
         int ww = c.WidthSpec
-        if (ww == -1) { ww = availW }
+        if (ww == -1 || (ww <= 0 && c.Align == "stretch")) { ww = availW }
         else if (ww <= 0) {
             if (parentVertical) {
                 if (c.Kind == "button") {
-                    ww = 8 * len + 32
+                    ww = CharWidth(c) * len + 32
                     if (ww < 140) { ww = 140 }
                 } else { ww = availW }
             } else {
-                if (c.Kind == "label") { ww = 8 * len + 8 }
+                if (c.Kind == "label") { ww = CharWidth(c) * len + 8 }
                 else if (c.Kind == "button") {
-                    ww = 8 * len + 32
+                    ww = CharWidth(c) * len + 32
                     if (ww < 120) { ww = 120 }
                 }
-                else if (c.Kind == "checkbox") { ww = 8 * len + 32 }
+                else if (c.Kind == "checkbox") { ww = CharWidth(c) * len + 32 }
                 else { ww = 200 }
                 if (ww < 24) { ww = 24 }
             }
@@ -236,6 +314,7 @@ public class Window {
         c.MH = hh
     }
 
+    # x, y: the top-left corner of the control (its margin is already left out).
     hidden method Arrange(Control c, int x, int y, boolean visible) {
         boolean show = visible && c.WantVisible
         if (c.Handle != 0) {
@@ -257,9 +336,17 @@ public class Window {
             int cx = x
             int cy = y
             in (var k of c.Children) {
-                Arrange(k, cx, cy, show)
+                int cw = k.MW + 2 * k.Margin
+                int ch = k.MH + 2 * k.Margin
+                int off = 0
+                if (c.Vertical) {
+                    if (k.Align == "center") { off = (c.MW - cw) / 2 }
+                    else if (k.Align == "right") { off = c.MW - cw }
+                    if (off < 0) { off = 0 }
+                }
+                Arrange(k, cx + off + k.Margin, cy + k.Margin, show)
                 if (show && k.WantVisible) {
-                    if (c.Vertical) { cy = cy + k.MH + sp } else { cx = cx + k.MW + sp }
+                    if (c.Vertical) { cy = cy + ch + sp } else { cx = cx + cw + sp }
                 }
             }
         }
@@ -369,6 +456,7 @@ public class Window {
         if (!c.NativeVisible) { vis = "hidden" }
         s = pad + c.Kind + " \"" + c.TextNow() + "\" " + vis + " bounds=" + UiHost.ControlBounds(c.Handle).Replace(" ", ",")
         if (c.Id != "") { s = s + " id=" + c.Id }
+        if (c.FontSize > 0 || c.Bold || c.Color >= 0 || c.Background >= 0 || c.Align != "" || c.MiddleV) { s = s + " style=" + UiHost.ControlStyle(c.Handle).Replace(" ", ",") }
         return s + "\n"
     }
 }

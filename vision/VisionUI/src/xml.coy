@@ -68,9 +68,53 @@ class XmlReader {
         while (pos < n && (charAt(text, pos) == ' ' || charAt(text, pos) == '\t' || charAt(text, pos) == '\r' || charAt(text, pos) == '\n')) { pos = pos + 1 }
     }
 
+    # &#8722; and &#x2212; (a character by its number)
+    method DecodeNumeric(string s): string {
+        string r = ""
+        int i = 0
+        int n = length(s)
+        while (i < n) {
+            if (charAt(s, i) == '&' && i + 3 < n && charAt(s, i + 1) == '#') {
+                int semi = indexOf(substring(s, i, n - i), ";")
+                if (semi > 2) {
+                    string num = substring(s, i + 2, semi - 2)
+                    int code = 0
+                    boolean good = true
+                    if (charAt(num, 0) == 'x' || charAt(num, 0) == 'X') {
+                        int k = 1
+                        while (k < length(num)) {
+                            char d = charAt(num, k)
+                            if (d >= '0' && d <= '9') { code = code * 16 + int(d) - int('0') }
+                            else if (d >= 'a' && d <= 'f') { code = code * 16 + int(d) - int('a') + 10 }
+                            else if (d >= 'A' && d <= 'F') { code = code * 16 + int(d) - int('A') + 10 }
+                            else { good = false }
+                            k = k + 1
+                        }
+                    } else {
+                        int k = 0
+                        while (k < length(num)) {
+                            char d = charAt(num, k)
+                            if (d >= '0' && d <= '9') { code = code * 10 + int(d) - int('0') } else { good = false }
+                            k = k + 1
+                        }
+                    }
+                    if (good && code > 0) {
+                        r = r + string(char(code))
+                        i = i + semi + 1
+                        continue
+                    }
+                }
+            }
+            r = r + string(charAt(s, i))
+            i = i + 1
+        }
+        return r
+    }
+
     method Decode(string s): string {
         if (indexOf(s, "&") < 0) { return s }
-        string r = replace(s, "&lt;", "<")
+        string r = DecodeNumeric(s)
+        r = replace(r, "&lt;", "<")
         r = replace(r, "&gt;", ">")
         r = replace(r, "&quot;", "\"")
         r = replace(r, "&apos;", "'")

@@ -53,8 +53,12 @@ struct Ctl {
     std::string text;
     bool visible = true, enabled = true, checked = false;
     int x = 0, y = 0, w = 0, h = 0;
+    // style (controlSetStyle): colors 0xRRGGBB or -1 = from the window theme; align 0 left 1 center 2 right; valign 0 top 1 middle
+    int fontSize = 0, fg = -1, bg = -1, align = 0, valign = 0;
+    bool bold = false;
 #ifdef _WIN32
     HWND hwnd = nullptr;
+    HFONT hfont = nullptr;  // own font when fontSize/bold are set (owned by the font cache)
 #endif
 };
 
@@ -131,6 +135,21 @@ double g_scale = 1.0;
 int px(int v) { return static_cast<int>(v * g_scale + (v >= 0 ? 0.5 : -0.5)); }
 int dp(int v) { return static_cast<int>(v / g_scale + (v >= 0 ? 0.5 : -0.5)); }
 
+std::map<int, HBRUSH> g_brushes;  // solid brushes by color, never freed (a handful per program)
+HBRUSH brushFor(int color) {
+    auto it = g_brushes.find(color);
+    if (it != g_brushes.end()) return it->second;
+    HBRUSH b = CreateSolidBrush(rgb(color));
+    g_brushes[color] = b;
+    return b;
+}
+
+Ctl* ctlOf(HWND child) {
+    if (!child) return nullptr;
+    auto it = g_ctls.find(GetDlgCtrlID(child));
+    return it == g_ctls.end() ? nullptr : &it->second;
+}
+
 int winIdOf(HWND h) { return static_cast<int>(GetWindowLongPtrW(h, GWLP_USERDATA)); }
 
 std::wstring windowText(HWND h) {
@@ -156,12 +175,39 @@ HFONT makeFont(const Win& w) {
     return static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
 }
 
+std::map<std::string, HFONT> g_fonts;  // styled fonts by face|height|weight, never freed
+HFONT styledFont(const Win& w, int sizePt, bool bold) {
+    NONCLIENTMETRICSW ncm;
+    ZeroMemory(&ncm, sizeof(ncm));
+    ncm.cbSize = sizeof(ncm);
+    SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0);
+    std::wstring face = w.font.empty() ? std::wstring(ncm.lfMessageFont.lfFaceName) : W(w.font);
+    int pt = sizePt > 0 ? sizePt : w.fontSize;
+    int height = ncm.lfMessageFont.lfHeight;
+    if (pt > 0) {
+        HDC dc = GetDC(nullptr);
+        height = -MulDiv(pt, GetDeviceCaps(dc, LOGPIXELSY), 72);
+        ReleaseDC(nullptr, dc);
+    }
+    const std::string key = U8(face) + "|" + std::to_string(height) + (bold ? "|b" : "|n");
+    auto it = g_fonts.find(key);
+    if (it != g_fonts.end()) return it->second;
+    HFONT f = CreateFontW(height, 0, 0, 0, bold ? FW_BOLD : FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                          CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face.c_str());
+    g_fonts[key] = f;
+    return f;
+}
+
 void applyFont(Win& w) {
     if (w.ownsFont && w.hfont) DeleteObject(w.hfont);
     w.hfont = makeFont(w);
     w.ownsFont = true;
     for (auto& kv : g_ctls)
-        if (kv.second.win == w.id && kv.second.hwnd) SendMessageW(kv.second.hwnd, WM_SETFONT, reinterpret_cast<WPARAM>(w.hfont), TRUE);
+        if (kv.second.win == w.id && kv.second.hwnd) {
+            Ctl& c = kv.second;
+            if (c.fontSize > 0 || c.bold) c.hfont = styledFont(w, c.fontSize, c.bold);
+            SendMessageW(c.hwnd, WM_SETFONT, reinterpret_cast<WPARAM>(c.hfont ? c.hfont : w.hfont), TRUE);
+        }
 }
 
 LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
@@ -185,18 +231,23 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_CTLCOLORSTATIC:
         case WM_CTLCOLORBTN: {
-            if (w && w->bgBrush) {
-                HDC dc = reinterpret_cast<HDC>(wp);
-                if (w->fg >= 0) SetTextColor(dc, rgb(w->fg));
-                SetBkColor(dc, rgb(w->bg));
-                return reinterpret_cast<LRESULT>(w->bgBrush);
+            HDC dc = reinterpret_cast<HDC>(wp);
+            Ctl* c = ctlOf(reinterpret_cast<HWND>(lp));
+            int fg = c && c->fg >= 0 ? c->fg : (w ? w->fg : -1);
+            int bgc = c && c->bg >= 0 ? c->bg : (w ? w->bg : -1);
+            if (fg >= 0) SetTextColor(dc, rgb(fg));
+            if (bgc >= 0) {
+                SetBkColor(dc, rgb(bgc));
+                return reinterpret_cast<LRESULT>(brushFor(bgc));
             }
             break;
         }
         case WM_CTLCOLOREDIT: {
-            if (w && w->fg >= 0) {
+            Ctl* c = ctlOf(reinterpret_cast<HWND>(lp));
+            int fg = c && c->fg >= 0 ? c->fg : (w ? w->fg : -1);
+            if (fg >= 0) {
                 HDC dc = reinterpret_cast<HDC>(wp);
-                SetTextColor(dc, rgb(w->fg));
+                SetTextColor(dc, rgb(fg));
                 SetBkColor(dc, RGB(255, 255, 255));
                 return reinterpret_cast<LRESULT>(GetStockObject(WHITE_BRUSH));
             }
@@ -213,24 +264,45 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_DRAWITEM: {
             const DRAWITEMSTRUCT* d = reinterpret_cast<const DRAWITEMSTRUCT*>(lp);
-            if (d && d->CtlType == ODT_BUTTON && w && w->accent >= 0) {
-                COLORREF base = rgb(w->accent);
+            if (d && d->CtlType == ODT_BUTTON && w) {
+                Ctl* c = ctlOf(d->hwndItem);
+                int baseInt = c && c->bg >= 0 ? c->bg : w->accent;
+                if (baseInt < 0) break;
+                const COLORREF base = rgb(baseInt);
+                const bool light = (GetRValue(base) * 299 + GetGValue(base) * 587 + GetBValue(base) * 114) / 1000 > 200;
                 COLORREF fill = base;
-                if (d->itemState & ODS_DISABLED) fill = RGB(190, 190, 190);
-                else if (d->itemState & ODS_SELECTED) fill = RGB(GetRValue(base) * 3 / 4, GetGValue(base) * 3 / 4, GetBValue(base) * 3 / 4);
+                COLORREF text = c && c->fg >= 0 ? rgb(c->fg) : (light ? RGB(33, 33, 33) : RGB(255, 255, 255));
+                if (d->itemState & ODS_DISABLED) {
+                    fill = RGB(226, 226, 226);
+                    text = RGB(150, 150, 150);
+                } else if (d->itemState & ODS_SELECTED) {
+                    const int k = light ? 90 : 75;
+                    fill = RGB(GetRValue(base) * k / 100, GetGValue(base) * k / 100, GetBValue(base) * k / 100);
+                }
+                // the window background shows in the rounded corners
+                HBRUSH under = CreateSolidBrush(w->bg >= 0 ? rgb(w->bg) : GetSysColor(COLOR_BTNFACE));
+                FillRect(d->hDC, &d->rcItem, under);
+                DeleteObject(under);
                 HBRUSH br = CreateSolidBrush(fill);
-                FillRect(d->hDC, &d->rcItem, br);
+                HPEN pen = CreatePen(PS_SOLID, 1, light ? RGB(205, 205, 215) : fill);
+                HGDIOBJ oldBrush = SelectObject(d->hDC, br);
+                HGDIOBJ oldPen = SelectObject(d->hDC, pen);
+                RoundRect(d->hDC, d->rcItem.left, d->rcItem.top, d->rcItem.right, d->rcItem.bottom, px(10), px(10));
+                SelectObject(d->hDC, oldPen);
+                SelectObject(d->hDC, oldBrush);
+                DeleteObject(pen);
                 DeleteObject(br);
                 SetBkMode(d->hDC, TRANSPARENT);
-                SetTextColor(d->hDC, RGB(255, 255, 255));
-                HGDIOBJ old = w->hfont ? SelectObject(d->hDC, w->hfont) : nullptr;
+                SetTextColor(d->hDC, text);
+                HFONT useFont = c && c->hfont ? c->hfont : w->hfont;
+                HGDIOBJ oldFont = useFont ? SelectObject(d->hDC, useFont) : nullptr;
                 std::wstring t = windowText(d->hwndItem);
                 RECT rc = d->rcItem;
                 DrawTextW(d->hDC, t.c_str(), static_cast<int>(t.size()), &rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-                if (old) SelectObject(d->hDC, old);
+                if (oldFont) SelectObject(d->hDC, oldFont);
                 if (d->itemState & ODS_FOCUS) {
                     RECT f = d->rcItem;
-                    InflateRect(&f, -3, -3);
+                    InflateRect(&f, -4, -4);
                     DrawFocusRect(d->hDC, &f);
                 }
                 return TRUE;
@@ -413,6 +485,43 @@ Value u_controlCreate(const Args& a, HostContext&) {
     return Value::ofInt(c.id);
 }
 
+// controlSetStyle(ctl, fontSizePt, bold, foreground, background, align, valign): fontSize 0 = the window's font; colors 0xRRGGBB or
+// -1 = the window's theme; align 0 left / 1 center / 2 right (label text); valign 1 = vertically centered (label). A button's
+// background replaces the design's accent color (needs a window theme with an accent: only then are buttons owner-drawn).
+Value u_controlSetStyle(const Args& a, HostContext&) {
+    Ctl& c = ctl(static_cast<int>(a[0].i));
+    c.fontSize = static_cast<int>(a[1].i);
+    c.bold = a[2].i != 0;
+    c.fg = static_cast<int>(a[3].i);
+    c.bg = static_cast<int>(a[4].i);
+    c.align = static_cast<int>(a[5].i);
+    c.valign = static_cast<int>(a[6].i);
+#ifdef _WIN32
+    if (c.hwnd) {
+        Win& w = win(c.win);
+        if (c.fontSize > 0 || c.bold) c.hfont = styledFont(w, c.fontSize, c.bold);
+        SendMessageW(c.hwnd, WM_SETFONT, reinterpret_cast<WPARAM>(c.hfont ? c.hfont : w.hfont), TRUE);
+        if (c.kind == "label") {
+            LONG_PTR st = GetWindowLongPtrW(c.hwnd, GWL_STYLE);
+            st &= ~static_cast<LONG_PTR>(0x1F | SS_CENTERIMAGE);  // 0x1F = SS_TYPEMASK
+            st |= c.align == 1 ? SS_CENTER : (c.align == 2 ? SS_RIGHT : SS_LEFT);
+            if (c.valign == 1) st |= SS_CENTERIMAGE;
+            SetWindowLongPtrW(c.hwnd, GWL_STYLE, st);
+            SetWindowPos(c.hwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+        }
+        InvalidateRect(c.hwnd, nullptr, TRUE);
+    }
+#endif
+    return Value::none();
+}
+
+// The style last given to a control: "fontSize bold foreground background align valign" (for tests).
+Value u_controlStyle(const Args& a, HostContext&) {
+    Ctl& c = ctl(static_cast<int>(a[0].i));
+    return Value::ofString(std::to_string(c.fontSize) + " " + (c.bold ? "1" : "0") + " " + std::to_string(c.fg) + " " + std::to_string(c.bg) + " " +
+                           std::to_string(c.align) + " " + std::to_string(c.valign));
+}
+
 Value u_controlSetText(const Args& a, HostContext&) {
     Ctl& c = ctl(static_cast<int>(a[0].i));
     c.text = a[1].s;
@@ -572,6 +681,8 @@ void registerUiHosts(HostRegistry& r) {
     add(r, "controlSetChecked", {I, B}, V, u_controlSetChecked);
     add(r, "controlGetChecked", {I}, B, u_controlGetChecked);
     add(r, "controlSetBounds", {I, I, I, I, I}, V, u_controlSetBounds);
+    add(r, "controlSetStyle", {I, I, B, I, I, I, I}, V, u_controlSetStyle);
+    add(r, "controlStyle", {I}, S, u_controlStyle);
     add(r, "controlBounds", {I}, S, u_controlBounds);
     add(r, "nextEvent", {I}, S, u_nextEvent);
     add(r, "simClick", {I}, V, u_simClick);

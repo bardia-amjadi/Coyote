@@ -38,22 +38,34 @@ async function renderTree() {
   el.innerHTML = '';
   $('tree-empty').classList.toggle('hidden', !!S.root);
   if (!S.root) return;
+  // X.xml.coy (the code behind a Vision window) is shown as a child of X.xml
   async function walk(dir, depth) {
     const items = await studio.fs.list(dir);
-    for (const it of items) {
+    const names = new Set(items.map((i) => i.name));
+    const behind = (it) => !it.dir && /\.xml\.coy$/i.test(it.name) && names.has(it.name.slice(0, -4));
+    const childOf = (it) => (!it.dir && /\.xml$/i.test(it.name) ? items.find((c) => c.name === it.name + '.coy') : null);
+    const addRow = (it, level, kid) => {
       const row = document.createElement('div');
       row.className = 'node' + (S.selected === it.path ? ' active' : '');
-      row.style.paddingLeft = 8 + depth * 14 + 'px';
+      row.style.paddingLeft = 8 + level * 14 + 'px';
       row.dataset.path = it.path;
       const special = !it.dir && (it.name === 'packages.json' || it.name.toLowerCase().endsWith('.cyproj')) ? '<span class="badge">project</span>' : '';
-      row.innerHTML = `<span class="twist">${it.dir ? (S.expanded.has(it.path) ? '▾' : '▸') : ''}</span>${fileIcon(it)}<span>${esc(it.name)}</span>${special}`;
-      row.onclick = async () => {
+      const open = S.expanded.has(it.path);
+      row.innerHTML = `<span class="twist">${it.dir || kid ? (open ? '▾' : '▸') : ''}</span>${fileIcon(it)}<span>${esc(it.name)}</span>${special}`;
+      row.onclick = async (e) => {
         S.selected = it.path;
-        if (it.dir) { S.expanded.has(it.path) ? S.expanded.delete(it.path) : S.expanded.add(it.path); await renderTree(); } else await App.openFile(it.path);
+        const twist = kid && e.target.classList.contains('twist');
+        if (it.dir || twist) { S.expanded.has(it.path) ? S.expanded.delete(it.path) : S.expanded.add(it.path); await renderTree(); } else await App.openFile(it.path);
         highlightTree();
       };
       row.oncontextmenu = (e) => { e.preventDefault(); S.selected = it.path; treeMenu(e.clientX, e.clientY, it); };
       el.append(row);
+    };
+    for (const it of items) {
+      if (behind(it)) continue;
+      const kid = childOf(it);
+      addRow(it, depth, kid);
+      if (kid && S.expanded.has(it.path)) addRow(kid, depth + 1, null);
       if (it.dir && S.expanded.has(it.path)) await walk(it.path, depth + 1);
     }
   }

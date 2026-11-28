@@ -34,7 +34,7 @@ void usage(std::ostream& os) {
        << "  lock                 re-resolve and write the lock file without installing\n"
        << "  list                 list the locked packages\n"
        << "  verify               check the installed packages against the lock file\n"
-       << "  init [name] [--structured|--library|--cyproj|--vision]  create packages.json and app.coy (or <name>.cyproj and src/main.coy), or a library project (never overwrites)\n"
+       << "  init [name] [--structured|--library|--cyproj|--vision (alias --vui: Windows App (VUI))]  create packages.json and app.coy (or <name>.cyproj and src/main.coy), or a library project (never overwrites)\n"
        << "  layout --structured [--apply]  show (or with --apply, perform) the move of root .coy files into src/\n"
        << "exit codes: 0 ok; 1 operation failed; 64 usage error or invalid packages.json\n";
 }
@@ -234,7 +234,7 @@ int cmdInit(const std::string& dir, std::vector<std::string> args) {
     std::string name;
     for (const std::string& a : args) {
         if (a == "--cyproj") cyproj = true;
-        else if (a == "--vision") { vision = true; cyproj = true; }  // a Vision UI app (Gen One): window files, appsettings.json
+        else if (a == "--vision" || a == "--vui") { vision = true; cyproj = true; }  // a Vision UI app (Gen One): window files, appsettings.json
         else if (a == "--structured") structured = true;
         else if (a == "--library") library = true;
         else if (!a.empty() && a[0] == '-') { std::cerr << "cpm: error: unknown option '" << a << "'\n"; return kExitUsage; }
@@ -259,7 +259,7 @@ int cmdInit(const std::string& dir, std::vector<std::string> args) {
         else
             manifest = "{\n  \"schemaVersion\": 1,\n  \"name\": \"" + name + "\",\n  \"version\": \"1.0.0\",\n  \"type\": \"app\",\n  \"entry\": \"src/main.coy\",\n  \"description\": \"\",\n"
                        "  \"output\": { \"directory\": \"bin\", \"name\": \"" + name + "\", \"kind\": \"native\", \"mode\": \"auto\", \"keepUnused\": false },\n"
-                       "  \"run\": { \"args\": [] }" + (vision ? ",\n  \"requires\": [\"VisionUI\"]" : "") + "\n}\n";
+                       "  \"run\": { \"args\": [] }" + (vision ? ",\n  \"projectType\": \"windows-app-vui\",\n  \"requires\": [\"VisionUI\"]" : "") + "\n}\n";
     } else if (structured) {
         manifest = "{\n  \"schemaVersion\": 1,\n  \"name\": \"" + name + "\",\n  \"version\": \"0.1.0\",\n  \"entry\": \"app.coy\",\n"
                    "  \"workflows\": {\n    \"build\": [[\"coyote\", \"build\", \"app.coy\", \"-o\", \"bin/" + name + ".ml\"]],\n"
@@ -323,28 +323,48 @@ app.Run()
 )")});
         files.push_back({"windows/MainWindow.xml", fill(R"(<Window ns="@NS@" name="MainWindow">
     <Meta>
-        <Basic title="@NAME@" width="480" height="320" />
+        <Basic title="@NAME@" width="420" height="480" />
         <Import src="VisionUI.Packages.Designs.Material" />
     </Meta>
-    <Label text="Hello World" />
-    <Label id="counterLabel" text="You clicked $Model.Counter times" visible="false" />
-    <Button text="Click Me" onClick="ButtonClicked" attach="counterLabel" />
+
+    <Label text="@NAME@" background="accent" color="white" fontSize="14" bold="true" align="center" valign="middle" height="56" />
+    <Label text="Hello, World!" fontSize="26" bold="true" align="center" margin="8" />
+    <Label text="Press the button and watch the counter." color="muted" align="center" />
+
+    <Label text="$Model.Counter" fontSize="64" bold="true" color="accent" align="center" valign="middle" height="112" />
+    <Label text="$Model.Message" color="muted" align="center" />
+
+    <StackPanel orientation="horizontal" align="center" spacing="12" margin="8">
+        <Button id="minus" text="&#8722;" style="secondary" width="56" onClick="Decrement" />
+        <Button id="plus" text="Count up" width="170" onClick="Increment" />
+        <Button id="reset" text="Reset" style="secondary" width="88" onClick="Reset" />
+    </StackPanel>
 </Window>
 )")});
         files.push_back({"windows/MainWindow.xml.coy", fill(R"(namespace @NS@
 use "Standard"
 use "VisionUI"
 
+# The code behind windows/MainWindow.xml. The XML shows $Model.Counter and $Model.Message; the buttons call the handlers below.
 public class MainWindow : Window {
     constructor() {
         here.Model.Set("Counter", 0)
-        here.Handle("ButtonClicked", (EventArgs e) : EventResults => here.ButtonClicked(e))
+        here.Model.Set("Message", "Press the button to start counting.")
+        here.Handle("Increment", (EventArgs e) : EventResults => here.Change(1))
+        here.Handle("Decrement", (EventArgs e) : EventResults => here.Change(-1))
+        here.Handle("Reset", (EventArgs e) : EventResults => here.Change(0))
     }
 
-    method ButtonClicked(EventArgs e): EventResults {
-        int n = here.Model.GetInt("Counter") + 1
+    # by = 0 resets the counter.
+    method Change(int by): EventResults {
+        int n = here.Model.GetInt("Counter") + by
+        if (by == 0 || n < 0) { n = 0 }
+        string text = "You clicked " + n + " times."
+        if (n == 0) { text = "Press the button to start counting." }
+        else if (n == 1) { text = "That is your first click!" }
+        else if (n >= 10) { text = "Wow, " + n + " clicks!" }
         here.Model.Set("Counter", n)
-        e.Attached[0].Visible = true
+        here.Model.Set("Message", text)
         return EventResults.Handled
     }
 }

@@ -37,13 +37,14 @@ async function newProject() {
   const r = await App.modal(`<h3>New project</h3>
     <div class="templates">
       <div class="tpl sel" data-kind="app"><b>Console App</b><span>A program that runs and talks to the terminal. Uses the Standard libraries.</span></div>
+      <div class="tpl" data-kind="vui"><b>Windows App (VUI)</b><span>A Windows desktop app with Vision UI: a window in XML with its code behind, and a counter Hello World to start from.</span></div>
       <div class="tpl" data-kind="library"><b>Library</b><span>A reusable .lib that other programs bring in with <code>use</code>.</span></div>
     </div>
     <label>Name (letters, digits, _ - .)</label><input id="np-name" type="text" value="my-app">
     <label>Location</label><div class="row2"><input id="np-loc" type="text" value="${esc(defLoc)}"><button id="np-browse">Browse...</button></div>`,
   [{ label: 'Create', primary: true, value: (b) => ({ kind, name: b.querySelector('#np-name').value.trim(), loc: b.querySelector('#np-loc').value.trim() }) }, { label: 'Cancel', value: () => null }],
   { onOpen: (box) => {
-    for (const t of box.querySelectorAll('.tpl')) t.onclick = () => { kind = t.dataset.kind; for (const x of box.querySelectorAll('.tpl')) x.classList.toggle('sel', x === t); const n = box.querySelector('#np-name'); if (/^my-(app|lib)$/.test(n.value)) n.value = kind === 'library' ? 'my-lib' : 'my-app'; };
+    for (const t of box.querySelectorAll('.tpl')) t.onclick = () => { kind = t.dataset.kind; for (const x of box.querySelectorAll('.tpl')) x.classList.toggle('sel', x === t); const n = box.querySelector('#np-name'); if (/^my-(app|lib|vui-app)$/.test(n.value)) n.value = kind === 'library' ? 'my-lib' : kind === 'vui' ? 'my-vui-app' : 'my-app'; };
     box.querySelector('#np-browse').onclick = async () => { const d = await studio.dialog.openFolder(); if (d) box.querySelector('#np-loc').value = d; };
   } });
   if (!r || !r.name || !r.loc) return;

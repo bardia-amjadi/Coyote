@@ -1,5 +1,7 @@
-# Coyote: handoff for the next chat / AI (state at 0.11.0, 2026-11-18; sections 1-6 were written at 0.10.2)
+# Coyote: handoff for the next chat / AI (state at 0.12.0, 2026-11-28; sections 1-6 were written at 0.10.2)
 
+> **0.12.0:** Windows App (VUI) project type + styled counter template, `.xml.coy` nesting (Studio/VS Code), new Win32 bootstrapper installer (`docs/installer.md`, not yet run on Windows, off in CI). Next: run the Windows selftest + try the setup, then Android/solutions.
+>
 > **0.11.0 (Gen One start): Vision UI core is in** - read `docs/vision.md` and the 0.11.0 note at the end of `FORAI.md`. The owner said "we will test (Windows) later, now Gen One". Next in Gen One: the new Visual-Studio-style installer (decided: small C++ Win32 bootstrapper reading a component manifest, Vision UI optional/downloadable), then more controls/Android/solutions. The Windows selftest (now with a Vision step) is still the first thing to run when he comes back.
 
 Read this first, then `FORAI.md` (per-version technical notes, newest at the bottom), `docs/roadmap-to-1.0.md`, `docs/llvm.md` (native backend)

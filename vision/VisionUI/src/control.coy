@@ -20,6 +20,14 @@ public class Control {
     public field int Spacing = -1                # stack: -1 = the design's spacing
     public field array<string> AttachIds = new array<string>(0)
     public field array<Control> Children = new array<Control>(0)
+    # appearance (from the window file): font size in points (0 = the design's), colors 0xRRGGBB or -1 = the design's
+    public field int FontSize = 0
+    public field boolean Bold = false
+    public field int Color = -1
+    public field int Background = -1
+    public field string Align = ""               # label: text alignment; any control in a vertical stack: left, center, right, stretch
+    public field boolean MiddleV = false         # label: text vertically centered in its height
+    public field int Margin = 0                  # empty space around the control (pixels)
     # layout results and what is currently shown (used to skip needless host calls)
     public field int MW = 0
     public field int MH = 0

@@ -46,6 +46,10 @@ self-test apps; `INFO` lines are machine details.
 Anything where the native executable differs from the PVM becomes a `0.10.x.9` hotfix (motto: don't trust the PVM, worry about LLVM).
 
 
+## Setup and VUI template (0.12.0)
+1. Build with `-DCOYOTE_BUILD_SETUP=ON`, make a layout (`docs/installer.md`), run `Coyote-Setup.exe`: check the look, install, PATH, a `.coy` association, Add/Remove Programs, uninstall.
+2. `cpm init Demo --vui`, then `cpx run`: the counter window should show a purple banner, a big number and three rounded buttons that count up/down/reset.
+
 ## Vision UI (0.11.0)
 Needs the "Vision UI" installer component (or `visionui.lib` in `libs\`). `run-selftest.bat` runs `selftest\SelfTestVision` automatically (a window flashes on screen; ~15 checks:
 real Win32 backend, client size round trip at your DPI, text read back from the native controls, layout bounds, click/type/check events, enabled state) and, with `--ui`, a 4-second look-and-answer step.

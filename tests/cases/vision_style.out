@@ -1,0 +1,16 @@
+window "CounterApp" 420x480 design=Material
+  stack vertical
+    label "CounterApp" visible bounds=16,16,388,56 style=14,1,16777215,6422766,1,1
+    label "Hello, World!" visible bounds=24,92,372,49 style=26,1,-1,-1,1,0
+    label "Press the button and watch the counter." visible bounds=16,161,388,22 style=0,0,7697781,-1,1,0
+    label "0" visible bounds=16,195,388,112 style=64,1,6422766,-1,1,1
+    label "Press the button to start counting." visible bounds=16,319,388,22 style=0,0,7697781,-1,1,0
+    stack horizontal
+      button "−" visible bounds=41,361,56,40 id=minus style=0,0,4915381,15591414,0,0
+      button "Count up" visible bounds=109,361,170,40 id=plus
+      button "Reset" visible bounds=291,361,88,40 id=reset style=0,0,4915381,15591414,0,0
+
+Counter=0
+Counter=2 Message=You clicked 2 times.
+Counter=12 Message=Wow, 12 clicks!
+Counter=0 Message=Press the button to start counting.

@@ -158,3 +158,17 @@ if(COYOTE_BUILD_TESTS AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.tx
   enable_testing()
   add_subdirectory(tests)
 endif()
+
+# The Win32 setup program (installer/bootstrapper). Off by default: the CI installer is still installer/coyote.iss.
+option(COYOTE_BUILD_SETUP "Build Coyote-Setup.exe, the C++ Win32 bootstrapper (Windows only)" OFF)
+if(WIN32 AND COYOTE_BUILD_SETUP)
+  add_executable(coyote-setup WIN32 installer/bootstrapper/main_win.cpp installer/bootstrapper/setup_core.cpp)
+  set_target_properties(coyote-setup PROPERTIES OUTPUT_NAME "Coyote-Setup" CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+  if(MSVC)
+    target_compile_options(coyote-setup PRIVATE /W4 /utf-8 /permissive-)
+    target_link_options(coyote-setup PRIVATE /MANIFEST:EMBED /SUBSYSTEM:WINDOWS)
+  else()
+    target_link_options(coyote-setup PRIVATE -municode)
+  endif()
+  target_link_libraries(coyote-setup PRIVATE comctl32 shell32 shlwapi urlmon ole32 advapi32 user32 gdi32)
+endif()

@@ -1,4 +1,4 @@
-# Vision UI (0.11.0, Gen One preview)
+# Vision UI (0.12.0, Gen One preview)
 
 Vision is Coyote's GUI framework: windows are described in XML, the code behind them is a Coyote class, and the controls
 are **native Windows controls** (Win32 STATIC / BUTTON / EDIT). It is the library `VisionUI` (`use "VisionUI"`), an
@@ -86,6 +86,21 @@ cannot look up a property or a method by name. Vision therefore uses two small, 
 * **`Handle(name, fn)`**: connects the name in `onClick="ButtonClicked"` to code. Alternative: override `OnEvent(string handlerName, EventArgs e)` and `switch` on the name.
 
 Reflection-based binding (`here.Counter` directly) is a possible Gen One language addition; it needs your decision because the language is frozen.
+
+## Windows App (VUI): the project type (0.12.0)
+
+`"projectType": "windows-app-vui"` in the `.cyproj` (values: `console-app`, `library`, `windows-app-vui`). It is what
+**New Project > Windows App (VUI)** in Coyote Studio and `cpm init Name --vision` (alias `--vui`) create. The default is a
+**Hello World with a counter**: an accent banner, a big `$Model.Counter`, a message line and three buttons (`-`, `Count up`, `Reset`).
+`MainWindow.xml.coy` is the child of `MainWindow.xml`: Studio shows it nested under the XML in the project tree (click the arrow),
+and the VS Code extension turns on `explorer.fileNesting` for `*.xml` -> `${capture}.xml.coy`.
+
+## Styling attributes (0.12.0)
+
+On any control: `fontSize` (points), `bold`, `color`, `background`, `margin`, `align` (`left|center|right|stretch`), `valign` (`middle`).
+Colors: `#RGB`, `#RRGGBB` or `accent`, `foreground`, `background`, `muted`, `surface`, `white`, `black`. Buttons: `style="secondary"`
+(soft tinted button; `primary` is the default look) with rounded corners. `&#8722;` / `&#x2212;` numeric entities work in the XML.
+`Dump()` prints `style=size,bold,color,background,align,valign` for styled controls.
 
 ## The XML
 Root `<Window ns="..." name="...">`. Children: `<Meta>` then controls.

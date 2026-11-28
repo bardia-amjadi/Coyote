@@ -17,6 +17,8 @@ hand:ui controlSetChecked(int ctl, boolean checked)
 hand:ui controlGetChecked(int ctl): boolean
 hand:ui controlSetBounds(int ctl, int x, int y, int width, int height)
 hand:ui controlBounds(int ctl): string
+hand:ui controlSetStyle(int ctl, int fontSize, boolean bold, int foreground, int background, int align, int valign)
+hand:ui controlStyle(int ctl): string
 hand:ui nextEvent(int waitMs): string
 hand:ui simClick(int ctl)
 hand:ui simSetText(int ctl, string text)
@@ -42,6 +44,8 @@ public class UiHost {
     public shared method ControlGetChecked(int c): boolean { return controlGetChecked(c) }
     public shared method ControlSetBounds(int c, int x, int y, int w, int h) { controlSetBounds(c, x, y, w, h) }
     public shared method ControlBounds(int c): string { return controlBounds(c) }
+    public shared method ControlSetStyle(int c, int fontSize, boolean bold, int fg, int bg, int align, int valign) { controlSetStyle(c, fontSize, bold, fg, bg, align, valign) }
+    public shared method ControlStyle(int c): string { return controlStyle(c) }
     public shared method NextEvent(int waitMs): string { return nextEvent(waitMs) }
     public shared method SimClick(int c) { simClick(c) }
     public shared method SimSetText(int c, string text) { simSetText(c, text) }

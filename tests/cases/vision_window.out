@@ -1,0 +1,54 @@
+window "Demo Window" 400x300 design=Material
+  stack vertical
+    label "Hello" visible bounds=16,16,368,22 id=hello
+    label "Clicked 0" hidden bounds=0,0,0,0 id=count
+    textbox "Ada" visible bounds=16,50,368,28 id=name
+    label "Hi Ada" visible bounds=16,90,368,22 id=greet
+    checkbox "I agree" visible bounds=16,124,368,24 id=agree
+    button "OK" visible bounds=16,160,140,40 id=ok
+    button "Bad" visible bounds=16,212,140,40 id=bad
+    button "Lost" visible bounds=16,264,140,40 id=lost
+    stack horizontal
+      label "A" visible bounds=16,316,24,22
+      button "B" visible bounds=44,316,120,40
+
+OnEvent Other from agree value=true
+OnEvent Other from name value=Grace
+[error] window Demo: handler 'Boom' failed: kaboom
+window "Demo Window" 400x300 design=Material
+  stack vertical
+    label "Hello" visible bounds=16,16,368,22 id=hello
+    label "Clicked 2" visible bounds=16,50,368,22 id=count
+    textbox "Grace" visible bounds=16,84,368,28 id=name
+    label "Hi Grace" visible bounds=16,124,368,22 id=greet
+    checkbox "I agree" visible bounds=16,158,368,24 id=agree
+    button "OK" visible bounds=16,194,140,40 id=ok
+    button "Bad" visible bounds=16,246,140,40 id=bad
+    button "Lost" visible bounds=16,298,140,40 id=lost
+    stack horizontal
+      label "A" visible bounds=16,350,24,22
+      button "B" visible bounds=44,350,120,40
+
+model Name=Grace Agree=true Counter=2
+ok enabled=true count visible=true
+window "Demo Window" 400x300 design=Material
+  stack vertical
+    label "Changed" visible bounds=16,16,368,22 id=hello
+    label "Clicked 2" visible bounds=16,50,368,22 id=count
+    textbox "Grace" visible bounds=16,84,368,28 id=name
+    label "Hi Grace" hidden bounds=16,124,368,22 id=greet
+    checkbox "I agree" visible bounds=16,124,368,24 id=agree
+    button "OK" visible bounds=16,160,140,40 id=ok
+    button "Bad" visible bounds=16,212,140,40 id=bad
+    button "Lost" visible bounds=16,264,140,40 id=lost
+    stack horizontal
+      label "A" visible bounds=16,316,24,22
+      button "B" visible bounds=44,316,120,40
+
+closings=1 closed=false
+closings=2 closed=true
+x.xml: line 1: unknown element <Foo> (Label, Button, TextBox, CheckBox, StackPanel)
+x.xml: line 1: attach refers to the unknown id 'nope'
+x.xml: line 1: the root element must be <Window>, not <Form>
+VisionUI: no window is mapped (app.Map("~/windows/MainWindow.xml", new MainWindow()))
+VisionUI: Targeting.Platform 'Android' is not supported yet (this version supports Windows only)

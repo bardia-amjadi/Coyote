@@ -10,6 +10,10 @@ public class Design {
     public field int Padding = 12
     public field int Spacing = 8
     public field int ButtonHeight = 30
+    public field int Muted = -1           # secondary text (color="muted")
+    public field int Surface = -1         # a neutral panel color (color/background="surface")
+    public field int Secondary = -1       # background of <Button style="secondary">
+    public field int SecondaryText = -1   # its text color
 }
 
 public class Designs {
@@ -25,7 +29,11 @@ public class Designs {
             d.FontSize = 10
             d.Padding = 16
             d.Spacing = 12
-            d.ButtonHeight = 36
+            d.ButtonHeight = 40
+            d.Muted = 0x757575
+            d.Surface = 0xFFFFFF
+            d.Secondary = 0xEDE7F6
+            d.SecondaryText = 0x4B00B5
             return d
         }
         if (name == "VisionUI.Packages.Designs.Dark") {
@@ -37,7 +45,11 @@ public class Designs {
             d.FontSize = 10
             d.Padding = 16
             d.Spacing = 12
-            d.ButtonHeight = 36
+            d.ButtonHeight = 40
+            d.Muted = 0xA0A0A0
+            d.Surface = 0x2D2D2D
+            d.Secondary = 0x3A3A3A
+            d.SecondaryText = 0xF0F0F0
             return d
         }
         throw "VisionUI: unknown design '" + name + "' (known: VisionUI.Packages.Designs.Default, .Material, .Dark)"

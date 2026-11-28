@@ -209,7 +209,7 @@ function registerIpc() {
     const dir = path.join(parent, name);
     if (fs.existsSync(dir) && fs.readdirSync(dir).length) return { ok: false, error: 'the folder already exists and is not empty' };
     fs.mkdirSync(dir, { recursive: true });
-    const r = await require('./runner').capture(tc.tools.cpm, ['-C', dir, 'init', name, '--cyproj', ...(kind === 'library' ? ['--library'] : [])], { cwd: dir });
+    const r = await require('./runner').capture(tc.tools.cpm, ['-C', dir, 'init', name, ...(kind === 'vui' ? ['--vision'] : ['--cyproj', ...(kind === 'library' ? ['--library'] : [])])], { cwd: dir });
     return { ok: r.code === 0, dir, error: (r.stderr || r.stdout || r.error || '').trim() };
   });
 

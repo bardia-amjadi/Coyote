@@ -51,6 +51,11 @@ You decide *what* a build produces in the project file — not with buttons: Stu
 CI all read the same settings. Declaring your own `build` or `start` workflow replaces the default one.
 Without an `output` section (a plain `packages.json`) the old defaults apply: `build` writes `.coyote/out/<entry>.ml`.
 
+## projectType (0.12.0)
+
+Optional key: `"console-app"`, `"library"` or `"windows-app-vui"` (Vision UI app, see `docs/vision.md`). Tools use it to pick templates and
+tree behavior (a `X.xml.coy` file is shown under `X.xml`); the build does not depend on it.
+
 ## Namespaces and the project folder
 
 The folder that holds the project file is also the **namespace root**: `use "MyApp.Models"` finds the files under it whose first line is

@@ -1,0 +1,67 @@
+# VisionUI: the "Windows App (VUI)" project template (counter app): styling attributes, numeric entities, handlers (headless).
+use "Standard"
+use "VisionUI"
+
+
+# The code behind windows/MainWindow.xml. The XML shows $Model.Counter and $Model.Message; the buttons call the handlers below.
+class MainWindow : Window {
+    constructor() {
+        here.Model.Set("Counter", 0)
+        here.Model.Set("Message", "Press the button to start counting.")
+        here.Handle("Increment", (EventArgs e) : EventResults => here.Change(1))
+        here.Handle("Decrement", (EventArgs e) : EventResults => here.Change(-1))
+        here.Handle("Reset", (EventArgs e) : EventResults => here.Change(0))
+    }
+
+    # by = 0 resets the counter.
+    method Change(int by): EventResults {
+        int n = here.Model.GetInt("Counter") + by
+        if (by == 0 || n < 0) { n = 0 }
+        string text = "You clicked " + n + " times."
+        if (n == 0) { text = "Press the button to start counting." }
+        else if (n == 1) { text = "That is your first click!" }
+        else if (n >= 10) { text = "Wow, " + n + " clicks!" }
+        here.Model.Set("Counter", n)
+        here.Model.Set("Message", text)
+        return EventResults.Handled
+    }
+}
+
+string xml =
+    "<Window ns=\"CounterApp.Windows\" name=\"MainWindow\">" +
+    "<Meta>" +
+    "<Basic title=\"CounterApp\" width=\"420\" height=\"480\" />" +
+    "<Import src=\"VisionUI.Packages.Designs.Material\" />" +
+    "</Meta>" +
+    "<Label text=\"CounterApp\" background=\"accent\" color=\"white\" fontSize=\"14\" bold=\"true\" align=\"center\" valign=\"middle\" height=\"56\" />" +
+    "<Label text=\"Hello, World!\" fontSize=\"26\" bold=\"true\" align=\"center\" margin=\"8\" />" +
+    "<Label text=\"Press the button and watch the counter.\" color=\"muted\" align=\"center\" />" +
+    "<Label text=\"$Model.Counter\" fontSize=\"64\" bold=\"true\" color=\"accent\" align=\"center\" valign=\"middle\" height=\"112\" />" +
+    "<Label text=\"$Model.Message\" color=\"muted\" align=\"center\" />" +
+    "<StackPanel orientation=\"horizontal\" align=\"center\" spacing=\"12\" margin=\"8\">" +
+    "<Button id=\"minus\" text=\"&#8722;\" style=\"secondary\" width=\"56\" onClick=\"Decrement\" />" +
+    "<Button id=\"plus\" text=\"Count up\" width=\"170\" onClick=\"Increment\" />" +
+    "<Button id=\"reset\" text=\"Reset\" style=\"secondary\" width=\"88\" onClick=\"Reset\" />" +
+    "</StackPanel>" +
+    "</Window>"
+
+var builder = ApplicationBuilder.Create()
+builder.Configuration.SetupText("{ \"Targeting\": { \"Platform\": \"Windows\" }, \"Logging\": { \"Level\": \"Error\" } }")
+var app = builder.Build()
+var w = new MainWindow()
+app.MapText(xml, "MainWindow.xml", w)
+app.Prepare()
+Shell.PrintLine(w.Dump())
+Shell.PrintLine("Counter=" + w.Model.GetInt("Counter"))
+w.Find("minus")!.Click()
+w.Find("plus")!.Click()
+w.Find("plus")!.Click()
+app.Run()
+Shell.PrintLine("Counter=" + w.Model.GetInt("Counter") + " Message=" + w.Model.GetString("Message"))
+int k = 0
+while (k < 10) { w.Find("plus")!.Click(); k = k + 1 }
+app.Run()
+Shell.PrintLine("Counter=" + w.Model.GetInt("Counter") + " Message=" + w.Model.GetString("Message"))
+w.Find("reset")!.Click()
+app.Run()
+Shell.PrintLine("Counter=" + w.Model.GetInt("Counter") + " Message=" + w.Model.GetString("Message"))

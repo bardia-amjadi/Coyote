@@ -35,6 +35,10 @@ GC stress and as native executables, the self-test apps (`SelfTest` = native sub
 features, DLL calls, HTTP; `SelfTestUi` = dialogs, you answer questions) and the `cpx` project flow. See [windows-verification.md](windows-verification.md).
 
 
+## Setup core tests (0.12.0)
+`installer/bootstrapper/tests/run.sh` builds and runs `test_core.cpp` (component manifest, selection with dependencies, SHA-256 known answers,
+PATH edits, command line) with any C++17 compiler. `tests/cases/vision_style.coy` runs the Windows App (VUI) template headless (styles, entities, counter handlers).
+
 ## Vision UI tests (0.11.0)
 `tests/cases/vision_parsers.coy` (JSON/XML readers with their error messages, settings, `$Model` bindings, designs) and `tests/cases/vision_window.coy` (a window from XML on the headless backend: layout dump,
 two-way text box and check box, enabled/visible bindings, `attach`, handler fallback `OnEvent`, a throwing handler, cancelled/accepted closing, window-file errors, unsupported platform).
