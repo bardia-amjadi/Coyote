@@ -48,7 +48,7 @@ npm test               # front end unit tests (vitest)
 cd src-tauri && cargo test   # Rust tests
 npm run package:win    # = tauri build; NSIS installer under src-tauri/target/release/bundle/nsis (run on Windows)
 ```
-`COYOTE_BIN=<folder with coyote, pvm, ...>` or *Settings > Toolchain* tells Studio where the tools are. `cargo` needs `Cargo.lock` as shipped (it pins `tauri-macros 2.6.3`; a newer `tauri-macros` does not compile against tauri 2.11.x).
+`COYOTE_BIN=<folder with coyote, pvm, ...>` or *Settings > Toolchain* tells Studio where the tools are. `cargo` needs `Cargo.lock` as shipped: tauri 2.11.5 only works with the matching helper crates `tauri-macros`/`tauri-codegen`/`tauri-build` 2.6.3 and `tauri-utils` 2.9.3 (the newer ones, 2.8.x/2.11.x, do not compile against it: the Windows build failed with a missing `default_window_icon_from_app_icon_resource`). Update them only together, with a Windows build to prove it. Keep the npm packages `@tauri-apps/api`/`cli` on the same 2.11 line.
 
 ## Verified and not verified
 
