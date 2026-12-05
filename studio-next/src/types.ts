@@ -3,7 +3,7 @@ export interface Toolchain { dir: string | null; tools: Record<string, string>; 
 export type Settings = {
   toolchainDir: string; recent: string[]; theme: string; accentColor: string; fontSize: number; fontFamily: string; uiFontSize: number;
   tabSize: number; minimap: boolean; wordWrap: boolean; autoSave: 'off' | 'afterDelay'; formatOnSave: boolean; checkOnType: boolean;
-  lineNumbers: boolean; stickyScroll: boolean; ligatures: boolean; breadcrumbs: boolean; terminalFontSize: number; lastProjectDir: string;
+  lineNumbers: boolean; stickyScroll: boolean; ligatures: boolean; breadcrumbs: boolean; terminalFontSize: number; testerMode: boolean; lastProjectDir: string;
   [k: string]: unknown;
 };
 export interface AppInfo { version: string; toolchain: Toolchain; platform: string; settings: Settings; defaults: Settings; home: string; docs: string | null; shell: string }

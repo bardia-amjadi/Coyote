@@ -7,6 +7,7 @@ import { THEMES } from '../theme';
 import { base } from '../lib/paths';
 import { Switch, Seg } from './ui';
 import { chooseFolder, chooseProject } from '../commands';
+import { copyReport, saveReport } from '../lib/report';
 
 export function WelcomePage({ compact }: { compact?: boolean }) {
   const info = useStore((s) => s.info);
@@ -99,6 +100,18 @@ export function SettingsPage() {
         <Row title="Format on save" desc="Runs cdt format when you save a .coy file."><Switch on={s.formatOnSave} onChange={(v) => void u('formatOnSave', v)} /></Row>
         <Row title="Check while typing" desc="Shows compiler errors as you type."><Switch on={s.checkOnType} onChange={(v) => void u('checkOnType', v)} /></Row>
         <Row title="Terminal font size">{num('terminalFontSize', 8, 28)}</Row>
+      </div>
+      <div className="card">
+        <h4>Tester mode</h4>
+        <Row title="Tester mode" desc="Adds a Logs tab to the bottom panel: every backend call, event, console message and error. If something fails, press Copy report and paste it into the chat.">
+          <Switch on={s.testerMode} onChange={(v) => { void u('testerMode', v); if (v) S.showPanel('logs'); }} />
+        </Row>
+        {s.testerMode && <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+          <button className="btn sm primary" onClick={async () => S.toast((await copyReport()) ? 'Report copied' : 'Could not copy', 'ok')}>Copy report</button>
+          <button className="btn sm" onClick={async () => { try { const f = await saveReport(); if (f) S.toast(`Saved ${f}`, 'ok'); } catch (e) { S.toast(errText(e), 'err'); } }}>Save report…</button>
+          <button className="btn sm" onClick={() => S.showPanel('logs')}>Open logs</button>
+        </div>}
+        <div style={{ color: 'var(--faint)', marginTop: 8, fontSize: 12 }}>Logging runs all the time in memory (last 4000 lines); this switch only shows it. File contents and terminal text are not logged.</div>
       </div>
       <div className="card">
         <h4>Toolchain</h4>

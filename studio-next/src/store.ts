@@ -13,7 +13,7 @@ export type DocKind = 'file' | 'virtual' | 'settings' | 'project' | 'designer' |
 export interface Doc { key: string; kind: DocKind; path: string; title: string; dirty: boolean; readOnly: boolean; extra?: string }
 export interface Group { id: number; tabs: string[]; active: string | null }
 export type SideView = 'explorer' | 'search' | 'git' | 'debug' | 'project' | 'libs' | 'outline';
-export type PanelTab = 'run' | 'problems' | 'terminal' | 'debug';
+export type PanelTab = 'run' | 'problems' | 'terminal' | 'debug' | 'logs';
 export interface OutLine { id: number; kind: 'out' | 'err' | 'info' | 'cmd'; text: string }
 export interface Toast { id: number; kind: 'info' | 'ok' | 'err'; text: string }
 export interface Prompt { title: string; label?: string; value: string; confirmText?: string; resolve: (v: string | null) => void }

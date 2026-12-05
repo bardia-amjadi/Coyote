@@ -24,6 +24,10 @@ New in this version:
 * **Themes**: Midnight, Daylight, Graphite, Ocean, Solarized Dark, High contrast, plus an accent color; the editor theme follows.
 * **Several projects in one folder ("solution", first step)**: every `.cyproj`/`packages.json` below the opened folder is listed in the Project view; *Switch Active Project* decides what Run/Build/Debug and the language service use.
 
+## Tester mode
+
+*Settings > Tester mode* (or the palette: *Tester: Show Logs*) adds a **Logs** tab to the bottom panel and a TESTER badge in the status bar. The log holds every backend call (command, arguments, result, time), every event from Rust (run output, exit, debugger), console messages and uncaught errors, newest last, with a level filter and a text filter. **Copy report** puts one text on the clipboard (Studio and WebView version, toolchain and tool versions, settings, open tabs, problems, last Output lines and the whole log); **Save report…** writes the same text to a file. If something fails while you test, paste the report into the chat. Capturing is always on in memory (last 4000 lines); the switch only shows it. File contents and terminal text are never logged.
+
 ## Build and run
 
 ```

@@ -248,3 +248,12 @@ select.input { padding-right: 6px; }
 
 .splash { position: fixed; inset: 0; display: grid; place-items: center; color: var(--muted); }
 kbd.k2 { margin-left: 6px; }
+
+/* tester mode */
+.log-bar { display: flex; align-items: center; gap: 10px; padding: 5px 10px; border-bottom: 1px solid var(--border); }
+.out-line.log-error { color: var(--err); }
+.out-line.log-warn { color: var(--warn); }
+.out-line.log-call { color: var(--muted); }
+.out-line.log-event { color: var(--accent); }
+.out-line[class*='log-'] { white-space: pre-wrap; word-break: break-word; font-size: 12px; }
+.statusbar .st.tester { background: var(--warn); color: #000; font-weight: 700; letter-spacing: .06em; }

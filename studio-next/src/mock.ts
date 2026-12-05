@@ -14,7 +14,7 @@ const files = { ...MOCK_FILES };
 const ROOT = '/demo/CounterApp';
 const settings: Record<string, unknown> = {
   toolchainDir: '', recent: [ROOT, '/demo/Calculator', '/demo/Library'], theme: 'midnight', accentColor: '', fontSize: 14, fontFamily: '', uiFontSize: 13, tabSize: 4,
-  minimap: true, wordWrap: false, autoSave: 'off', formatOnSave: false, checkOnType: true, lineNumbers: true, stickyScroll: true, ligatures: false, breadcrumbs: true, terminalFontSize: 13, lastProjectDir: '',
+  minimap: true, wordWrap: false, autoSave: 'off', formatOnSave: false, checkOnType: true, lineNumbers: true, stickyScroll: true, ligatures: false, breadcrumbs: true, terminalFontSize: 13, testerMode: false, lastProjectDir: '',
 };
 const info = (): AppInfo => ({
   version: '0.12.0', platform: 'linux', home: '/home/demo', docs: null, shell: '/bin/bash', settings: settings as AppInfo['settings'], defaults: settings as AppInfo['settings'],

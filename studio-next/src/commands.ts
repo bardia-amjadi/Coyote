@@ -4,6 +4,7 @@ import { api } from './api';
 import { monaco } from './lib/monaco';
 import { showMenu } from './components/ui';
 import { base } from './lib/paths';
+import { copyReport, saveReport } from './lib/report';
 
 export interface Command { id: string; title: string; category: string; keys?: string; run: () => void | Promise<void>; when?: () => boolean }
 
@@ -50,6 +51,9 @@ export const COMMANDS: Command[] = [
   { id: 'go.line', title: 'Go to Line…', category: 'Go', keys: 'Ctrl+G', run: () => S.openPalette('goto') },
   { id: 'go.symbol', title: 'Go to Symbol in File…', category: 'Go', keys: 'Ctrl+Shift+.', run: () => S.openPalette('symbols') },
   { id: 'go.wsSymbol', title: 'Go to Symbol in Workspace…', category: 'Go', keys: 'Ctrl+T', run: () => S.openPalette('workspaceSymbols') },
+  { id: 'tester.logs', title: 'Tester: Show Logs', category: 'Tester', run: async () => { if (!st().settings.testerMode) await S.updateSetting('testerMode', true); S.showPanel('logs'); } },
+  { id: 'tester.copy', title: 'Tester: Copy Report', category: 'Tester', run: async () => S.toast((await copyReport()) ? 'Report copied. Paste it into the chat.' : 'Could not copy. Use Save Report.', 'ok') },
+  { id: 'tester.save', title: 'Tester: Save Report…', category: 'Tester', run: async () => { try { const f = await saveReport(); if (f) S.toast(`Report saved to ${f}`, 'ok'); } catch (e) { S.toast(String(e), 'err'); } } },
   { id: 'view.palette', title: 'Command Palette…', category: 'View', keys: 'Ctrl+Shift+P', run: () => S.openPalette('commands') },
   { id: 'view.explorer', title: 'Show Explorer', category: 'View', keys: 'Ctrl+Shift+E', run: () => S.setSideView('explorer') },
   { id: 'view.search', title: 'Find in Files', category: 'View', keys: 'Ctrl+Shift+F', run: () => S.setSideView('search') },

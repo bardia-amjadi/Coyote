@@ -1,4 +1,5 @@
 // The only place that talks to the Rust side. Outside Tauri (plain browser: `npm run dev`, screenshots) a small mock answers instead.
+import { log, briefArgs, briefValue } from './lib/log';
 import type { AppInfo, Diagnostic, Entry, GitLog, GitStatus, LibsReply, ManifestInfo, ProjectReply, SearchOpts, SearchResult } from './types';
 
 type Unlisten = () => void;
@@ -8,19 +9,31 @@ let mockMod: Promise<typeof import('./mock')> | null = null;
 const mock = () => (mockMod ??= import('./mock'));
 
 async function call<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
-  if (inTauri) {
-    const { invoke } = await import('@tauri-apps/api/core');
-    return invoke<T>(cmd, args);
+  const t0 = performance.now();
+  try {
+    let r: T;
+    if (inTauri) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      r = await invoke<T>(cmd, args);
+    } else r = (await (await mock()).invokeMock(cmd, args)) as T;
+    // file contents and terminal data stay out of the log
+    const quiet = cmd === 'fs_read' || cmd === 'fs_files' || cmd.startsWith('term_');
+    if (!cmd.startsWith('term_')) log('call', cmd, `${briefArgs(args)} -> ${quiet ? 'ok' : briefValue(r)} (${Math.round(performance.now() - t0)} ms)`);
+    return r;
+  } catch (e) {
+    log('error', cmd, `${briefArgs(args)} FAILED: ${typeof e === 'string' ? e : e instanceof Error ? e.message : briefValue(e)} (${Math.round(performance.now() - t0)} ms)`);
+    throw e;
   }
-  return (await mock()).invokeMock(cmd, args) as Promise<T>;
 }
+const noisy = new Set(['term:data']);
+const logEvent = (event: string, p: unknown) => { if (!noisy.has(event)) log('event', event, briefValue(p)); };
 
 export async function listen<T>(event: string, fn: (payload: T) => void): Promise<Unlisten> {
   if (inTauri) {
     const { listen: l } = await import('@tauri-apps/api/event');
-    return l<T>(event, (e) => fn(e.payload));
+    return l<T>(event, (e) => { logEvent(event, e.payload); fn(e.payload); });
   }
-  return (await mock()).listenMock(event, fn as (p: unknown) => void);
+  return (await mock()).listenMock(event, ((p: unknown) => { logEvent(event, p); (fn as (p: unknown) => void)(p); }));
 }
 
 export const errText = (e: unknown): string => (typeof e === 'string' ? e : e instanceof Error ? e.message : JSON.stringify(e));

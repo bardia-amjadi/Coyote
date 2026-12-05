@@ -6,7 +6,7 @@ pub fn defaults() -> Map<String, Value> {
     let v = json!({
         "toolchainDir": "", "recent": [], "theme": "midnight", "accentColor": "", "fontSize": 14, "fontFamily": "", "uiFontSize": 13,
         "tabSize": 4, "minimap": true, "wordWrap": false, "autoSave": "off", "formatOnSave": false, "checkOnType": true,
-        "lineNumbers": true, "stickyScroll": true, "ligatures": false, "breadcrumbs": true, "terminalFontSize": 13, "lastProjectDir": ""
+        "lineNumbers": true, "stickyScroll": true, "ligatures": false, "breadcrumbs": true, "terminalFontSize": 13, "testerMode": false, "lastProjectDir": ""
     });
     v.as_object().cloned().unwrap_or_default()
 }

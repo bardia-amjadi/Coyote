@@ -8,6 +8,8 @@ import { useStore } from '../store';
 import { api, listen } from '../api';
 import { base } from '../lib/paths';
 import { resolveTheme } from '../theme';
+import { useLog, formatEntry, clearLog } from '../lib/log';
+import { copyReport, saveReport } from '../lib/report';
 
 function OutputView() {
   const output = useStore((s) => s.output);
@@ -53,6 +55,38 @@ function ProblemsView() {
           ))}
         </div>
       ))}
+    </div>
+  );
+}
+
+function LogsView() {
+  const entries = useLog((l) => l.entries);
+  const [level, setLevel] = useState('all');
+  const [q, setQ] = useState('');
+  const [stick, setStick] = useState(true);
+  const ref = useRef<HTMLDivElement>(null);
+  const shown = entries.filter((e) => (level === 'all' || e.level === level) && (!q || `${e.src} ${e.text}`.toLowerCase().includes(q.toLowerCase())));
+  useEffect(() => { const e = ref.current; if (e && stick) e.scrollTop = e.scrollHeight; }, [shown.length, stick]);
+  const doCopy = async () => S.toast((await copyReport()) ? 'Report copied. Paste it into the chat.' : 'Could not copy. Use Save report instead.', 'ok');
+  const doSave = async () => { try { const f = await saveReport(); if (f) S.toast(`Report saved to ${f}`, 'ok'); } catch (e) { S.toast(String(e), 'err'); } };
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
+      <div className="log-bar">
+        <select className="input" style={{ width: 110 }} value={level} onChange={(e) => setLevel(e.target.value)}>
+          <option value="all">All</option><option value="error">Errors</option><option value="warn">Warnings</option><option value="call">Backend calls</option><option value="event">Events</option><option value="info">Console</option>
+        </select>
+        <input className="input" style={{ width: 220 }} placeholder="Filter" value={q} onChange={(e) => setQ(e.target.value)} />
+        <label style={{ display: 'flex', gap: 6, alignItems: 'center', color: 'var(--muted)' }}><input type="checkbox" checked={stick} onChange={(e) => setStick(e.target.checked)} />Follow</label>
+        <span style={{ color: 'var(--faint)' }}>{shown.length} / {entries.length}</span>
+        <div style={{ flex: 1 }} />
+        <button className="btn sm primary" onClick={doCopy}>Copy report</button>
+        <button className="btn sm" onClick={doSave}>Save report…</button>
+        <button className="btn sm" onClick={clearLog}>Clear</button>
+      </div>
+      <div className="panel-body" ref={ref}>
+        {shown.length === 0 && <div style={{ color: 'var(--faint)', padding: '10px 14px', fontFamily: 'var(--font)' }}>Nothing logged yet.</div>}
+        {shown.map((e) => <div key={e.id} className={`out-line log-${e.level}`}>{formatEntry(e)}</div>)}
+      </div>
     </div>
   );
 }
@@ -133,6 +167,7 @@ export function Panel() {
   const height = useStore((s) => s.panelHeight);
   const running = useStore((s) => s.running);
   const problems = useStore((s) => s.problems);
+  const tester = useStore((s) => s.settings.testerMode);
   const [termMounted, setTermMounted] = useState(false);
   useEffect(() => { if (tab === 'terminal') setTermMounted(true); }, [tab]);
   const count = Object.values(problems).reduce((n, l) => n + l.length, 0);
@@ -150,6 +185,7 @@ export function Panel() {
         <button className={`ptab${tab === 'run' ? ' on' : ''}`} onClick={() => S.showPanel('run')}>Output {running && <Play size={11} className="tool-run" />}</button>
         <button className={`ptab${tab === 'problems' ? ' on' : ''}`} onClick={() => S.showPanel('problems')}>Problems {count > 0 && <span className="pcount err">{count}</span>}</button>
         <button className={`ptab${tab === 'terminal' ? ' on' : ''}`} onClick={() => S.showPanel('terminal')}>Terminal</button>
+        {tester && <button className={`ptab${tab === 'logs' ? ' on' : ''}`} onClick={() => S.showPanel('logs')}>Logs</button>}
         <div style={{ flex: 1 }} />
         {tab === 'run' && <>
           {running && <button className="btn sm danger" onClick={S.stopRun}><Square size={12} />Stop</button>}
@@ -160,6 +196,7 @@ export function Panel() {
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         {tab === 'run' && <OutputView />}
         {tab === 'problems' && <ProblemsView />}
+        {tab === 'logs' && tester && <LogsView />}
         {termMounted && <div style={{ flex: 1, minHeight: 0, display: tab === 'terminal' ? 'block' : 'none' }}><TerminalView /></div>}
       </div>
     </div>

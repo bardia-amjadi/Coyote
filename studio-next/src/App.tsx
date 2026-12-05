@@ -97,6 +97,7 @@ function StatusBar() {
   const running = useStore((s) => s.running);
   const debug = useStore((s) => s.debug);
   const info = useStore((s) => s.info);
+  const tester = useStore((s) => s.settings.testerMode);
   const projects = useStore((s) => s.projects);
   const projectRoot = useStore((s) => s.projectRoot);
   const doc = useStore((s) => S.activeDoc(s));
@@ -110,6 +111,7 @@ function StatusBar() {
       <div className="st" onClick={() => S.showPanel('problems')} title="Problems"><AlertCircle size={13} />{errs}<AlertTriangle size={13} style={{ marginLeft: 6 }} />{warns}</div>
       {running && <div className="st plain"><LoaderCircle size={13} className="spin" />Running</div>}
       {dbg && <div className="st plain"><Bug size={13} />{debug.phase === 'paused' ? `Paused at line ${debug.line}` : debug.phase === 'starting' ? 'Starting debugger' : 'Debugging'}</div>}
+      {tester && <div className="st tester" onClick={() => S.showPanel('logs')} title="Tester mode: open the logs">TESTER</div>}
       <div className="st-spacer" />
       {doc?.kind === 'file' && <><div className="st" onClick={() => S.openPalette('goto')}>Ln {cursor.line}, Col {cursor.col}</div><div className="st plain">{/\.coy$/i.test(doc.path) ? 'Coyote' : doc.title.split('.').pop()?.toUpperCase()}</div></>}
       {projects.length > 1 && <div className="st" onClick={() => S.setSideView('project')} title="Active project"><Rocket size={13} />{base(projectRoot ?? '')}</div>}
