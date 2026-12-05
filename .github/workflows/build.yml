@@ -143,6 +143,21 @@ jobs:
           --win32metadata.CompanyName="Coyote" --win32metadata.ProductName="Coyote Studio"
           --win32metadata.FileDescription="Coyote Studio"
 
+      - name: Studio (new) - install packages
+        working-directory: studio-next
+        run: npm ci
+
+      - name: Studio (new) - build CoyoteStudio.exe (Tauri, Rust + React)
+        working-directory: studio-next
+        shell: bash
+        run: |
+          set -eu
+          rustup toolchain install stable --profile minimal
+          npx tauri build --no-bundle
+          mkdir -p ../studio-new-dist
+          cp src-tauri/target/release/coyote-studio.exe ../studio-new-dist/CoyoteStudio.exe
+          ls -la ../studio-new-dist
+
       - name: Package the VS Code extension
         working-directory: editors/vscode
         run: npx --yes @vscode/vsce@3.2.1 package --allow-missing-repository --skip-license -o coyote-vscode.vsix
@@ -164,7 +179,8 @@ jobs:
       - name: Stage installer contents
         env:
           COYOTE_CLANG_DIR: ${{ github.workspace }}/clang-dir
-        run: bash tools/stage.sh build/${CONFIG} studio/dist/CoyoteStudio-win32-x64 stage editors/vscode/coyote-vscode.vsix
+          COYOTE_STUDIO_CLASSIC_DIR: ${{ github.workspace }}/studio/dist/CoyoteStudio-win32-x64
+        run: bash tools/stage.sh build/${CONFIG} studio-new-dist stage editors/vscode/coyote-vscode.vsix
 
       - name: Locate Inno Setup
         shell: pwsh
