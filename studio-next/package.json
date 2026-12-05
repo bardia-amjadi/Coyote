@@ -1,0 +1,35 @@
+{
+  "name": "coyote-studio-next",
+  "productName": "Coyote Studio",
+  "version": "0.13.0",
+  "description": "Coyote Studio (Tauri 2 + Rust + React/TypeScript)",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "tauri": "tauri",
+    "package:win": "tauri build"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.9.0",
+    "@xterm/addon-fit": "0.10.0",
+    "@xterm/xterm": "5.5.0",
+    "lucide-react": "0.468.0",
+    "monaco-editor": "0.52.2",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "zustand": "5.0.2"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.9.4",
+    "@types/react": "18.3.12",
+    "@types/react-dom": "18.3.1",
+    "@vitejs/plugin-react": "4.3.4",
+    "typescript": "5.6.3",
+    "vite": "5.4.11",
+    "vitest": "2.1.8"
+  }
+}

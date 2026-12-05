@@ -63,7 +63,7 @@ This turns the [MUST analysis](alpha-1.0-musts.md) and your 16 answers into deci
 
 ## 6. Gen One target (stated 2026-11-08)
 
-**Started 2026-11-15/18 (0.11.0):** Vision core on Windows with native Win32 controls ([vision.md](vision.md)); first installer step = an optional "Vision UI" component. **0.12.0:** installer bootstrapper written (docs/installer.md), VUI project type. Still to do: run the installer on Windows, Android, solutions with several projects, Studio templates/designer, compiled libs.
+**Started 2026-11-15/18 (0.11.0):** Vision core on Windows with native Win32 controls ([vision.md](vision.md)); first installer step = an optional "Vision UI" component. **0.13.0:** new Studio (`studio-next/`, Tauri + React + Rust, docs/studio-next.md). **0.12.0:** installer bootstrapper written (docs/installer.md), VUI project type. Still to do: run the installer on Windows, Android, solutions with several projects, Studio templates/designer, compiled libs.
 
 Gen One (1.x) aims at **Android and Windows application development** with a UI framework we write ourselves, **Vision UI** (library `CloudPixel.Vision.UI`). It needs:
 

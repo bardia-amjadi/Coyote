@@ -1,0 +1,251 @@
+//! Project helpers: the project file (<Name>.cyproj or packages.json), build settings, directory listing.
+use serde::Serialize;
+use serde_json::{json, Map, Value};
+use std::path::{Path, PathBuf};
+
+pub fn project_file_in(dir: &Path) -> Option<PathBuf> {
+    let p = dir.join("packages.json");
+    if p.is_file() {
+        return Some(p);
+    }
+    let mut c: Vec<PathBuf> = std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| p.is_file() && p.extension().map(|x| x.eq_ignore_ascii_case("cyproj")).unwrap_or(false))
+        .collect();
+    c.sort();
+    c.into_iter().next()
+}
+
+/// `start` may be a folder, a file inside a project, or the project file itself.
+pub fn find_project_root(start: &Path) -> Option<PathBuf> {
+    let mut dir = if start.is_dir() { start.to_path_buf() } else { start.parent()?.to_path_buf() };
+    loop {
+        if project_file_in(&dir).is_some() {
+            return Some(dir);
+        }
+        if !dir.pop() {
+            return None;
+        }
+    }
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildSettings {
+    pub has_output: bool,
+    pub directory: String,
+    pub name: String,
+    pub kind: String,
+    pub mode: String,
+    pub keep_unused: bool,
+    pub file: String,
+    pub args: Vec<String>,
+}
+
+pub fn settings_of(m: &Value) -> BuildSettings {
+    let out = m.get("output").and_then(Value::as_object);
+    let kind = if out.and_then(|o| o.get("kind")).and_then(Value::as_str) == Some("ml") { "ml" } else { "native" };
+    let name = out.and_then(|o| o.get("name")).and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from).unwrap_or_else(|| m.get("name").and_then(Value::as_str).unwrap_or("app").to_string());
+    let dir = out.and_then(|o| o.get("directory")).and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or("bin").to_string();
+    let ext = if kind == "ml" { ".ml" } else if cfg!(windows) { ".exe" } else { "" };
+    BuildSettings {
+        has_output: out.is_some(),
+        directory: dir.clone(),
+        name: name.clone(),
+        kind: kind.to_string(),
+        mode: out.and_then(|o| o.get("mode")).and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or("auto").to_string(),
+        keep_unused: out.and_then(|o| o.get("keepUnused")).and_then(Value::as_bool).unwrap_or(false),
+        file: format!("{}/{}{}", dir, name, ext),
+        args: m.get("run").and_then(|r| r.get("args")).and_then(Value::as_array).map(|a| a.iter().map(|x| x.as_str().map(String::from).unwrap_or_else(|| x.to_string())).collect()).unwrap_or_default(),
+    }
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ManifestInfo {
+    pub ok: bool,
+    pub file: Option<String>,
+    pub kind: Option<String>,
+    pub manifest: Option<Value>,
+    pub entry: String,
+    pub workflows: Vec<String>,
+    pub settings: Option<BuildSettings>,
+    pub error: Option<String>,
+}
+
+pub fn read_manifest(root: &Path) -> ManifestInfo {
+    let bad = |file: Option<String>, e: String| ManifestInfo { ok: false, file, kind: None, manifest: None, entry: "app.coy".into(), workflows: vec![], settings: None, error: Some(e) };
+    let Some(file) = project_file_in(root) else { return bad(None, "no project file".into()) };
+    let fs = file.to_string_lossy().into_owned();
+    let text = match std::fs::read_to_string(&file) {
+        Ok(t) => t,
+        Err(e) => return bad(Some(fs), e.to_string()),
+    };
+    let m: Value = match serde_json::from_str(&text) {
+        Ok(v) => v,
+        Err(e) => return bad(Some(fs), e.to_string()),
+    };
+    ManifestInfo {
+        ok: true,
+        kind: Some(if fs.to_lowercase().ends_with(".cyproj") { "cyproj" } else { "packages" }.into()),
+        entry: m.get("entry").and_then(Value::as_str).unwrap_or("app.coy").to_string(),
+        workflows: m.get("workflows").and_then(Value::as_object).map(|o| o.keys().cloned().collect()).unwrap_or_default(),
+        settings: Some(settings_of(&m)),
+        manifest: Some(m),
+        file: Some(fs),
+        error: None,
+    }
+}
+
+/// Writes edited properties into the project file, keeping every key Studio does not manage.
+pub fn save_project(root: &Path, patch: &Value) -> Result<ManifestInfo, String> {
+    let file = project_file_in(root).ok_or("this folder has no project file")?;
+    let mut m: Value = serde_json::from_str(&std::fs::read_to_string(&file).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let obj = m.as_object_mut().ok_or("the project file is not a JSON object")?;
+    for k in ["name", "version", "type", "entry", "description", "projectType"] {
+        if let Some(v) = patch.get(k).and_then(Value::as_str) {
+            if v.is_empty() && matches!(k, "description" | "version" | "projectType") {
+                obj.remove(k);
+            } else {
+                obj.insert(k.into(), json!(v));
+            }
+        }
+    }
+    if let Some(a) = patch.get("requires").and_then(Value::as_array) {
+        if a.is_empty() {
+            obj.remove("requires");
+        } else {
+            obj.insert("requires".into(), Value::Array(a.iter().map(|x| json!(x.as_str().unwrap_or(""))).collect()));
+        }
+    }
+    if let Some(po) = patch.get("output").and_then(Value::as_object) {
+        let mut o: Map<String, Value> = obj.get("output").and_then(Value::as_object).cloned().unwrap_or_default();
+        for k in ["directory", "name", "kind", "mode", "keepUnused"] {
+            if let Some(v) = po.get(k) {
+                o.insert(k.into(), v.clone());
+            }
+        }
+        obj.insert("output".into(), Value::Object(o));
+    }
+    if let Some(a) = patch.get("run").and_then(|r| r.get("args")).and_then(Value::as_array) {
+        let mut r: Map<String, Value> = obj.get("run").and_then(Value::as_object).cloned().unwrap_or_default();
+        r.insert("args".into(), Value::Array(a.iter().map(|x| json!(x.as_str().unwrap_or(""))).collect()));
+        obj.insert("run".into(), Value::Object(r));
+    }
+    std::fs::write(&file, serde_json::to_string_pretty(&m).map_err(|e| e.to_string())? + "\n").map_err(|e| e.to_string())?;
+    Ok(read_manifest(root))
+}
+
+/// A .cyproj for a folder that has none.
+pub fn create_project_file(dir: &Path, name: &str, entry: &str) -> Result<PathBuf, String> {
+    let file = dir.join(format!("{name}.cyproj"));
+    if file.exists() {
+        return Err(format!("{name}.cyproj already exists"));
+    }
+    let m = json!({ "schemaVersion": 1, "name": name, "version": "1.0.0", "type": "app", "entry": entry, "description": "",
+        "output": { "directory": "bin", "name": name, "kind": "native", "mode": "auto", "keepUnused": false }, "run": { "args": [] } });
+    std::fs::write(&file, serde_json::to_string_pretty(&m).unwrap_or_default() + "\n").map_err(|e| e.to_string())?;
+    Ok(file)
+}
+
+/// Removes build results: the hidden .coyote/out folder and the configured output file / library file.
+pub fn clean_project(root: &Path) -> Vec<String> {
+    let mut removed = Vec::new();
+    let mut rm = |p: PathBuf| {
+        if p.exists() {
+            let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+            removed.push(p.to_string_lossy().into_owned());
+        }
+    };
+    rm(root.join(".coyote").join("out"));
+    let info = read_manifest(root);
+    if let (true, Some(m), Some(s)) = (info.ok, info.manifest.as_ref(), info.settings.as_ref()) {
+        if m.get("type").and_then(Value::as_str) == Some("library") {
+            rm(root.join("out").join(format!("{}.lib", m.get("name").and_then(Value::as_str).unwrap_or("").to_lowercase())));
+        } else {
+            rm(root.join(&s.file));
+        }
+    }
+    removed
+}
+
+const HIDDEN: [&str; 5] = [".git", "node_modules", ".coyote", ".vs", ".idea"];
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Entry {
+    pub name: String,
+    pub path: String,
+    pub dir: bool,
+}
+
+/// One directory level, folders first. Hidden build folders and Studio's temp files are skipped.
+pub fn list_dir(dir: &Path) -> Vec<Entry> {
+    let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
+    let mut v: Vec<Entry> = rd
+        .filter_map(|e| e.ok())
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if HIDDEN.contains(&name.as_str()) || name.starts_with(".~studio-") {
+                return None;
+            }
+            let is_dir = e.path().is_dir();
+            Some(Entry { name, path: e.path().to_string_lossy().into_owned(), dir: is_dir })
+        })
+        .collect();
+    v.sort_by(|a, b| b.dir.cmp(&a.dir).then(a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn proj() -> tempfile::TempDir {
+        let d = tempfile::tempdir().unwrap();
+        create_project_file(d.path(), "Demo", "src/main.coy").unwrap();
+        std::fs::create_dir_all(d.path().join("src")).unwrap();
+        std::fs::write(d.path().join("src/main.coy"), "").unwrap();
+        d
+    }
+
+    #[test]
+    fn manifest_and_settings() {
+        let d = proj();
+        let i = read_manifest(d.path());
+        assert!(i.ok && i.entry == "src/main.coy" && i.kind.as_deref() == Some("cyproj"));
+        let s = i.settings.unwrap();
+        assert_eq!((s.directory.as_str(), s.name.as_str(), s.kind.as_str()), ("bin", "Demo", "native"));
+        assert_eq!(find_project_root(&d.path().join("src/main.coy")).unwrap(), d.path());
+    }
+
+    #[test]
+    fn save_keeps_unmanaged_keys() {
+        let d = proj();
+        let f = d.path().join("Demo.cyproj");
+        let mut m: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        m["projectType"] = json!("windows-app-vui");
+        m["custom"] = json!({"x": 1});
+        std::fs::write(&f, m.to_string()).unwrap();
+        let i = save_project(d.path(), &json!({"version": "2.0.0", "description": "", "output": {"kind": "ml"}, "requires": ["VisionUI"], "evil": 1})).unwrap();
+        let m = i.manifest.unwrap();
+        assert_eq!(m["version"], "2.0.0");
+        assert_eq!(m["custom"]["x"], 1);
+        assert_eq!(m["projectType"], "windows-app-vui");
+        assert!(m.get("evil").is_none() && m.get("description").is_none());
+        assert_eq!(m["requires"][0], "VisionUI");
+        assert_eq!(i.settings.unwrap().kind, "ml");
+    }
+
+    #[test]
+    fn list_and_clean() {
+        let d = proj();
+        std::fs::create_dir_all(d.path().join(".coyote/out")).unwrap();
+        std::fs::create_dir_all(d.path().join("node_modules")).unwrap();
+        let l = list_dir(d.path());
+        assert_eq!(l.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["src", "Demo.cyproj"]);
+        assert_eq!(clean_project(d.path()).len(), 1);
+        assert!(create_project_file(d.path(), "Demo", "x").is_err());
+    }
+}

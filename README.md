@@ -72,6 +72,7 @@ Coyote is an early work in progress. Only what is marked "working" exists.
 | `cpm` (dependencies, lock file) | **Working** for `path` and `git` dependencies: deterministic resolution, integrity-checked lock file, `install`/`update`/`lock`/`verify`/`init`/`layout` ([docs](docs/cpm.md)). `url`/registry providers are interfaces only. Installed packages are consumed through `use "name"` |
 | `cdt` (check/tokens/ast/fmt/doctor) | **Working** ([docs](docs/cdt.md)); the formatter is conservative (re-indents, never changes tokens) |
 | Coyote Studio (desktop IDE) + debugger | **Working on Linux under Electron**: editor with context-aware completion (namespaces, inheritance, generics), Project Manager (`.cyproj`), Build/Rebuild/Clean, separate app window for debugging, Settings page with themes, `pvm --debug` debugger; UI-tested. The Windows package is built by CI and **never run on Windows** ([studio](docs/studio.md), [debugging](docs/debugging.md)) |
+| **Coyote Studio (new)**, `studio-next/` (0.13.0): Tauri 2 + Rust + React/TypeScript rewrite with a Vision UI designer, command palette, quick open, Git panel, Problems/Outline, split editors, terminal, six themes, several projects per folder. The old Electron Studio stays | Rust tests, type check, unit tests and the real binary under Xvfb pass; UI checked by screenshots with a mock backend; **never run on Windows**, run/debug end to end not tried ([studio-next](docs/studio-next.md)) |
 | Windows installer (`Coyote-Setup-<version>.exe`) | Script compiled and lifecycle-tested under Wine (install, update detection, downgrade refusal, repair, uninstall); the CI job producing it **has not run** ([studio](docs/studio.md)) |
 | VS Code extension | Written and unit-tested (diagnostic mapping, grammar scopes with the real TextMate engine); **never loaded in VS Code**; no language server ([docs](editors/vscode/README.md)) |
 | `coyote` as unified entry point | **Working**: `build`, `check`, `run`, and `coyote pvm|cpx|cpm|cdt|llvm ...` forward to the tool next to it |
@@ -138,6 +139,7 @@ There is no test suite in the repository on purpose: it kept growing and slowed 
 * [Compiler options and dead-code removal](docs/compiler.md)
 * [LLVM backend](docs/llvm.md)
 * [Coyote Studio and the installer](docs/studio.md)
+* [Coyote Studio (new, Tauri)](docs/studio-next.md)
 * [Debugging protocol](docs/debugging.md)
 * [ML specification](docs/ml-spec.md)
 * [Architecture](docs/architecture.md)

@@ -1,0 +1,48 @@
+# Coyote Studio (new): Tauri 2 + Rust + React/TypeScript (0.13.0, first version)
+
+`studio-next/` is the next generation of Coyote Studio. The Electron Studio in `studio/` is **unchanged and still the shipped one**; nothing is replaced until the new one has been used on Windows.
+
+## Why and how it is built
+
+* **Shell:** Tauri 2 (a Rust process plus the system WebView: WebView2 on Windows). No bundled Chromium/Node, so the installer is far smaller.
+* **Rust backend** (`src-tauri/src`, no UI types, unit-tested): `toolchain` (finds coyote/pvm/cpm/cpx/cdt/coyote-llvm), `settings`, `project` (`.cyproj`/`packages.json` read and patch, tree listing), `search` (file list, text search with regex), `actions` (check, format, run, workflows, cpm, library pack, new project), `debug` (the `pvm --debug` JSON-line protocol), `git` (CLI based), `term` (PTY, `portable-pty`), `diag`, `runner`. `lib.rs` has the thin `#[tauri::command]` layer and emits events (`run:out`, `run:err`, `run:exit`, `debug:event`, `term:data`, `term:exit`).
+* **Front end** (`src`): React 18, TypeScript (strict), Vite, zustand, Monaco 0.52.2 (bundled workers, no CDN), xterm.js. The Coyote language service (`src/lang/langindex.js`, `editor-lang.js`) is the **same code as the old Studio**.
+* `src/api.ts` is the only place that calls Rust. Outside Tauri it falls back to `src/mock.ts` (a demo workspace), so the UI can be developed and screenshotted in a normal browser.
+
+## Features
+
+Parity with the old Studio: open folder/project, explorer (with `.xml.coy` nested under `.xml`), tabs, completion/diagnostics/format, run (F5 / Ctrl+F5), build/clean/restore/pack, debugger (breakpoints, step, stack, variables, input), Output panel with an input line, Problems, project properties page, settings page, themes, New Project (Console App, Library, Windows App (VUI)).
+
+New in this version:
+
+* **Vision UI designer** (`Ctrl+Shift+V`, or the *Designer* button on a `windows/*.xml`): toolbox (drag or click), outline, canvas that draws Label/Button/TextBox/CheckBox/StackPanel with the style attributes, property editor, drag to move, duplicate (Ctrl+D), delete, reorder (Alt+Up/Down), zoom. It edits the XML text through the editor's undo stack and keeps comments and blank lines. Shows `$Model.X` bindings as `{X}`.
+* **Command palette** (`Ctrl+Shift+P`), **quick open** (`Ctrl+P`), go to line (`Ctrl+G`), symbols in file (`Ctrl+Shift+.`) and in workspace (`Ctrl+T`). All shortcuts come from one list (`src/commands.ts`).
+* **Source control**: status, stage/unstage/discard, commit, branches (switch/create), history, side-by-side diff of a file against HEAD.
+* **Problems** panel and status-bar counts, **Outline** view, **Libraries** view.
+* **Split editor** (`Ctrl+\`, two groups, drag tabs between them), breadcrumbs.
+* **Terminal** panel (real shell in a PTY, several tabs).
+* **Themes**: Midnight, Daylight, Graphite, Ocean, Solarized Dark, High contrast, plus an accent color; the editor theme follows.
+* **Several projects in one folder ("solution", first step)**: every `.cyproj`/`packages.json` below the opened folder is listed in the Project view; *Switch Active Project* decides what Run/Build/Debug and the language service use.
+
+## Build and run
+
+```
+cd studio-next
+npm install
+npm run dev            # browser only, uses the mock backend: http://localhost:1420
+npx tauri dev          # the real app (needs the Rust toolchain; Linux also needs webkit2gtk-4.1 and gtk3 dev packages)
+npm test               # front end unit tests (vitest)
+cd src-tauri && cargo test   # Rust tests
+npm run package:win    # = tauri build; NSIS installer under src-tauri/target/release/bundle/nsis (run on Windows)
+```
+`COYOTE_BIN=<folder with coyote, pvm, ...>` or *Settings > Toolchain* tells Studio where the tools are. `cargo` needs `Cargo.lock` as shipped (it pins `tauri-macros 2.6.3`; a newer `tauri-macros` does not compile against tauri 2.11.x).
+
+## Verified and not verified
+
+Verified on Linux: `cargo test` (22 tests), `tsc --noEmit` (strict), `vitest` (17 tests), `vite build`, `cargo build` of the app, and the real binary started under Xvfb (loads the UI, talks to the Rust backend, reports the missing toolchain). The UI was checked with Playwright screenshots against the mock backend (welcome, editor, designer, palette, settings, git, split editor, terminal, light theme).
+
+**Not verified:** anything on Windows (WebView2, the NSIS bundle, ConPTY terminal, paths with backslashes in the real backend, file dialogs); a real run/debug session of a Coyote program through the Tauri backend (the backend logic is tested, the end-to-end path was only exercised with the mock); the Vision designer on every possible window XML (unknown tags are shown as red placeholders; only the five basic controls are drawn); Git operations in the GUI against a real repository (the Rust git module is tested, the GUI was seen with mock data); `tauri dev` hot reload. CI does not build `studio-next` yet (add a job to `tests.yml`, not `ci.yml`).
+
+## Not done yet (later rounds)
+
+Real multi-project solutions (a solution file, build order, project references), Vision designer: more controls, resize handles, binding/handler helpers, find references / rename, the app window of the old Studio (replaced by the Output panel with an input line), Android.

@@ -35,6 +35,10 @@ GC stress and as native executables, the self-test apps (`SelfTest` = native sub
 features, DLL calls, HTTP; `SelfTestUi` = dialogs, you answer questions) and the `cpx` project flow. See [windows-verification.md](windows-verification.md).
 
 
+## New Studio tests (0.13.0)
+
+`cd studio-next && npm test` (vitest: paths, themes incl. Monaco color format, XML round trip of the designer model, fuzzy matching, key matching) and `cd studio-next/src-tauri && cargo test` (toolchain discovery, settings, project file, search, runner, debug protocol, git, diagnostics, PTY). `npm run build` also type-checks. Not covered: Windows, the GUI itself (checked by hand with screenshots).
+
 ## Setup core tests (0.12.0)
 `installer/bootstrapper/tests/run.sh` builds and runs `test_core.cpp` (component manifest, selection with dependencies, SHA-256 known answers,
 PATH edits, command line) with any C++17 compiler. `tests/cases/vision_style.coy` runs the Windows App (VUI) template headless (styles, entities, counter handlers).

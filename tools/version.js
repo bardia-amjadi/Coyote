@@ -14,7 +14,9 @@ if (!/^\d+\.\d+\.\d+(\.\d+)?$/.test(version)) { console.error(`VERSION must look
 // A hotfix version (0.6.0.9) has a fourth part. package.json files (npm, vsce) need plain semver and the installer
 // appends the CI run number, so those use the first three parts only.
 const core = version.split('.').slice(0, 3).join('.');
-const targets = ['studio/package.json', 'editors/vscode/package.json'];
+const targets = ['studio/package.json', 'editors/vscode/package.json', 'studio-next/package.json', 'studio-next/src-tauri/tauri.conf.json'];
+// Text files with a version line: [file, regex whose group 1 is the text before the version, group 2 the text after].
+const textTargets = [['studio-next/src-tauri/Cargo.toml', /(^\[package\][^]*?\nversion = ")[^"]+(")/m], ['studio-next/src-tauri/Cargo.lock', /(name = "coyote-studio"\nversion = ")[^"]+(")/]];
 const cmd = process.argv[2];
 
 if (!cmd) console.log(version);
@@ -31,6 +33,17 @@ else if (cmd === 'full') {
     if (cmd === 'check') { console.error(`${t} has version ${j.version}, VERSION says ${version} (expects ${core}) (run: node tools/version.js sync)`); bad++; continue; }
     j.version = core;
     fs.writeFileSync(f, JSON.stringify(j, null, 2) + '\n');
+    console.log(`updated ${t}`);
+  }
+  for (const [t, re] of textTargets) {
+    const f = path.join(root, t);
+    if (!fs.existsSync(f)) continue;
+    const text = fs.readFileSync(f, 'utf8');
+    const m = re.exec(text);
+    if (!m) { console.error(`${t}: no version line found`); bad = 1; continue; }
+    if (text.slice(m.index + m[1].length).startsWith(core + '"')) continue;
+    if (cmd === 'check') { console.error(`${t} is out of sync with VERSION ${version} (run: node tools/version.js sync)`); bad = 1; continue; }
+    fs.writeFileSync(f, text.replace(re, `$1${core}$2`));
     console.log(`updated ${t}`);
   }
   process.exit(bad ? 1 : 0);
