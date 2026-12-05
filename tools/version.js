@@ -16,7 +16,7 @@ if (!/^\d+\.\d+\.\d+(\.\d+)?$/.test(version)) { console.error(`VERSION must look
 const core = version.split('.').slice(0, 3).join('.');
 const targets = ['studio/package.json', 'editors/vscode/package.json', 'studio-next/package.json', 'studio-next/src-tauri/tauri.conf.json'];
 // Text files with a version line: [file, regex whose group 1 is the text before the version, group 2 the text after].
-const textTargets = [['studio-next/src-tauri/Cargo.toml', /(^\[package\][^]*?\nversion = ")[^"]+(")/m], ['studio-next/src-tauri/Cargo.lock', /(name = "coyote-studio"\nversion = ")[^"]+(")/]];
+const textTargets = [['studio-next/src-tauri/Cargo.toml', /(^\[package\][^]*?\r?\nversion = ")[^"]+(")/m], ['studio-next/src-tauri/Cargo.lock', /(name = "coyote-studio"\r?\nversion = ")[^"]+(")/]];
 const cmd = process.argv[2];
 
 if (!cmd) console.log(version);
