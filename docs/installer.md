@@ -25,6 +25,9 @@ python tools/make_setup_layout.py <stage> <out> --setup-exe build/Coyote-Setup.e
 Zips are extracted with the `tar.exe` that ships with Windows 10+. Silent: `Coyote-Setup.exe /S /D=C:\Coyote /components=core,studio /path=1`.
 `/uninstall` and `/repair` are accepted; uninstall also runs from Add/Remove Programs.
 
+## Studio components (0.13.0)
+Two Studio components: `studio` (the new Tauri Studio, `studio\CoyoteStudio.exe`) and `studioclassic` (the old Electron Studio, `studio-classic\CoyoteStudio.exe`, off by default). `tools/stage.sh <bin> <new-studio-dir> <stage> [vsix]` takes the new Studio folder; `COYOTE_STUDIO_CLASSIC_DIR` adds the old one. See [studio-next](studio-next.md).
+
 ## The Inno Setup installer
 `installer/coyote.iss` is unchanged and is still what CI builds. The two use different uninstall entries: do not install both into the same folder.
 

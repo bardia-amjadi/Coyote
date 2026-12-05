@@ -65,7 +65,8 @@ Name: "custom"; Description: "Custom installation"; Flags: iscustom
 [Components]
 Name: "core"; Description: "Coyote toolchain (coyote, pvm, cpm, cpx, cdt, coyote-llvm), documentation and samples"; Types: full cli custom; Flags: fixed
 Name: "native"; Description: "Native builds: clang compiler (llvm-mingw), used by coyote-llvm and Studio's Build"; Types: full cli custom
-Name: "studio"; Description: "Coyote Studio (editor, run and debug environment)"; Types: full custom
+Name: "studio"; Description: "Coyote Studio (editor, Vision UI designer, run and debug environment)"; Types: full custom
+Name: "studioclassic"; Description: "Coyote Studio (classic): the previous Studio, installed next to the new one"; Types: custom
 Name: "vision"; Description: "Vision UI: Windows GUI framework (library VisionUI, `cpm init --vision` projects)"; Types: full custom
 Name: "vscode"; Description: "VS Code extension package (.vsix, installed by you from VS Code)"; Types: custom
 
@@ -80,6 +81,7 @@ Type: filesandordirs; Name: "{app}\bin"; Components: core
 Type: filesandordirs; Name: "{app}\libs"; Components: core
 Type: filesandordirs; Name: "{app}\docs"; Components: core
 Type: filesandordirs; Name: "{app}\studio"; Components: studio
+Type: filesandordirs; Name: "{app}\studio-classic"; Components: studioclassic
 Type: filesandordirs; Name: "{app}\clang"; Components: native
 
 [Files]
@@ -93,10 +95,12 @@ Source: "{#StageDir}\VERSION"; DestDir: "{app}"; Components: core; Flags: ignore
 Source: "{#StageDir}\vision\libs\*"; DestDir: "{app}\libs"; Components: vision; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#StageDir}\clang\*"; DestDir: "{app}\clang"; Components: native; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 Source: "{#StageDir}\studio\*"; DestDir: "{app}\studio"; Components: studio; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#StageDir}\studio-classic\*"; DestDir: "{app}\studio-classic"; Components: studioclassic; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 Source: "{#StageDir}\extras\*"; DestDir: "{app}\extras"; Components: vscode; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\Coyote\Coyote Studio"; Filename: "{app}\studio\CoyoteStudio.exe"; Components: studio
+Name: "{autoprograms}\Coyote\Coyote Studio (classic)"; Filename: "{app}\studio-classic\CoyoteStudio.exe"; Components: studioclassic
 Name: "{autoprograms}\Coyote\Coyote Command Prompt"; Filename: "{cmd}"; Parameters: "/K ""set ""PATH={app}\bin;%PATH%"" && coyote --version"""; WorkingDir: "{userdocs}"; IconFilename: "{app}\coyote.ico"
 Name: "{autoprograms}\Coyote\Coyote Documentation"; Filename: "{app}\docs"; IconFilename: "{app}\coyote.ico"
 Name: "{autoprograms}\Coyote\Uninstall Coyote"; Filename: "{uninstallexe}"
@@ -176,6 +180,24 @@ begin
          Result := False;
        end;
   end;
+end;
+
+// The new Studio shows its window with the Microsoft Edge WebView2 runtime (part of Windows 11 and of current Windows 10).
+function WebView2Installed(): Boolean;
+var
+  V: String;
+begin
+  Result := False;
+  if RegQueryStringValue(HKLM, 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', V) then Result := (V <> '') and (V <> '0.0.0.0');
+  if (not Result) and RegQueryStringValue(HKLM, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', V) then Result := (V <> '') and (V <> '0.0.0.0');
+  if (not Result) and RegQueryStringValue(HKCU, 'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', V) then Result := (V <> '') and (V <> '0.0.0.0');
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssPostInstall) and WizardIsComponentSelected('studio') and (not WebView2Installed()) then
+    SuppressibleMsgBox('Coyote Studio needs the Microsoft Edge WebView2 runtime, and it was not found on this computer.' + #13#10#13#10 +
+      'Install it from https://go.microsoft.com/fwlink/p/?LinkId=2124703 (a small download from Microsoft), or use "Coyote Studio (classic)", which does not need it.', mbInformation, MB_OK, IDOK);
 end;
 
 procedure InitializeWizard();

@@ -28,6 +28,15 @@ New in this version:
 
 *Settings > Tester mode* (or the palette: *Tester: Show Logs*) adds a **Logs** tab to the bottom panel and a TESTER badge in the status bar. The log holds every backend call (command, arguments, result, time), every event from Rust (run output, exit, debugger), console messages and uncaught errors, newest last, with a level filter and a text filter. **Copy report** puts one text on the clipboard (Studio and WebView version, toolchain and tool versions, settings, open tabs, problems, last Output lines and the whole log); **Save report…** writes the same text to a file. If something fails while you test, paste the report into the chat. Capturing is always on in memory (last 4000 lines); the switch only shows it. File contents and terminal text are never logged.
 
+## In the installer and in CI (0.13.0)
+
+* **Installer (`installer/coyote.iss`, built by `ci.yml`):** the component *Coyote Studio* is now the new Studio (`{app}\studio\CoyoteStudio.exe`, so shortcuts, the `.coy` association and "Start Coyote Studio" are unchanged). The old Electron Studio is the optional component *Coyote Studio (classic)* in `{app}\studio-classic\` with its own Start menu entry (off by default, not in the Full type). An update replaces `{app}\studio` completely, so the old Electron files are removed from it.
+* **Win32 setup (`installer/bootstrapper`):** `tools/make_setup_layout.py` makes the same two components (`studio`, `studioclassic`).
+* **`ci.yml`, job windows-installer:** builds the new Studio with `npx tauri build --no-bundle` (Rust stable from the runner, Node 20), copies `coyote-studio.exe` as `CoyoteStudio.exe` and stages it with `tools/stage.sh` (`COYOTE_STUDIO_CLASSIC_DIR` = the old Studio build).
+* **`tests.yml`, job studio-next:** type check + build, `npm test`, `cargo test --locked`, `cargo build --locked` on Linux (must pass) and Windows (may fail until its first green run, then remove `continue-on-error`).
+* **WebView2:** the Studio window uses the Microsoft Edge WebView2 runtime (part of Windows 11 and current Windows 10). The Inno installer checks for it after installing and shows a message with the download link when it is missing. The classic Studio does not need it.
+* **Not verified:** none of these CI/installer steps has run (no Windows, no Inno Setup here). `stage.sh` and `make_setup_layout.py` were run on Linux with dummy files; the workflow files were only parsed as YAML.
+
 ## Build and run
 
 ```
