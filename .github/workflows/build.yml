@@ -232,6 +232,31 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Tauri setup - build the setup program (same UI and themes as Studio)
+        shell: bash
+        run: |
+          set -eu
+          (cd installer-app && npm ci && npx tauri build --no-bundle)
+          cp installer-app/src-tauri/target/release/coyote-setup.exe setup-stub.exe
+          ls -la setup-stub.exe
+
+      - name: Tauri setup - one-file Coyote-Setup-Studio.exe (stub + payload)
+        shell: bash
+        run: |
+          set -eu
+          python tools/make_setup_layout.py stage setup-layout
+          mkdir -p setup-studio-out
+          python tools/make_setup_payload.py setup-layout "setup-studio-out/Coyote-Setup-Studio-${{ steps.ver.outputs.full }}.exe" --stub setup-stub.exe
+          ls -la setup-studio-out
+
+      - name: Upload the Tauri setup
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: coyote-setup-studio
+          path: setup-studio-out/Coyote-Setup-Studio-*.exe
+          if-no-files-found: error
+          retention-days: 30
+
   release:
     name: publish release
     if: startsWith(github.ref, 'refs/tags/v')
