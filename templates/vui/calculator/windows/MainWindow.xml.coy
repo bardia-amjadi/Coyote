@@ -1,0 +1,84 @@
+namespace $namespace$.Windows
+use "Standard"
+use "VisionUI"
+
+# A calculator that works left to right (2 + 3 * 4 = 20), like a pocket calculator.
+public class MainWindow : Window {
+    field double acc = 0.0
+    field string pending = ""
+    field string entry = "0"
+    field boolean fresh = true
+    field boolean failed = false
+
+    constructor() {
+        here.Model.Set("Display", "0")
+        here.Model.Set("Expression", "")
+        here.Handle("Key", (EventArgs e) : EventResults => here.Press(e.Source!.Id))
+    }
+
+    method Press(string id): EventResults {
+        if (failed) { Reset(); failed = false }
+        if (id.Length() == 2 && id.StartsWith("d")) { Digit(id.Substring(1, 1)) }
+        else if (id == "dot") { Digit(".") }
+        else if (id == "clear") { Reset() }
+        else if (id == "back") { Backspace() }
+        else if (id == "equals") { Apply(); pending = ""; here.Model.Set("Expression", ""); fresh = true; if (!failed) { Show(Format(acc)) } }
+        else { Operator(id) }
+        return EventResults.Handled
+    }
+
+    method Digit(string d) {
+        if (fresh) { entry = "0"; fresh = false }
+        if (d == "." && entry.Contains(".")) { return }
+        if (entry == "0" && d != ".") { entry = d } else { entry = entry + d }
+        Show(entry)
+    }
+
+    method Backspace() {
+        if (fresh) { return }
+        if (entry.Length() <= 1) { entry = "0" } else { entry = entry.Substring(0, entry.Length() - 1) }
+        Show(entry)
+    }
+
+    method Operator(string id) {
+        Apply()
+        pending = id
+        fresh = true
+        if (failed) { return }
+        string sign = "+"
+        if (id == "minus") { sign = "-" } else if (id == "times") { sign = "x" } else if (id == "divide") { sign = "/" }
+        here.Model.Set("Expression", Format(acc) + " " + sign)
+        Show(Format(acc))
+    }
+
+    # Applies the pending operator to the number that was typed.
+    method Apply() {
+        if (fresh && pending != "") { return }
+        double x = entry.ToDouble()
+        if (pending == "") { acc = x }
+        else if (pending == "plus") { acc = acc + x }
+        else if (pending == "minus") { acc = acc - x }
+        else if (pending == "times") { acc = acc * x }
+        else if (pending == "divide") {
+            if (x == 0.0) { Reset(); failed = true; Show("Cannot divide by 0"); return }
+            acc = acc / x
+        }
+    }
+
+    method Reset() {
+        acc = 0.0
+        pending = ""
+        entry = "0"
+        fresh = true
+        here.Model.Set("Expression", "")
+        Show("0")
+    }
+
+    method Show(string text) { here.Model.Set("Display", text) }
+
+    # 4.0 is shown as 4.
+    shared method Format(double x): string {
+        if (x == Math.Floor(x) && x < 1000000000.0 && x > -1000000000.0) { return "" + int(x) }
+        return "" + x
+    }
+}

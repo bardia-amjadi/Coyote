@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project schemaVersion="1" name="$projectname$" version="1.0.0" type="app" projectType="console-app" entry="src/main.coy">
+  <Description></Description>
+  <Output directory="bin" name="$projectname$" kind="native" mode="auto" keepUnused="false" />
+  <Run />
+</Project>

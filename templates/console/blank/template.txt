@@ -1,0 +1,2 @@
+title=Blank
+description=An empty program that prints one line.

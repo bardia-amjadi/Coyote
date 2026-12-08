@@ -1,0 +1,28 @@
+use "Standard"
+use "Standard.Collections"
+
+List<string> items = new List<string>()
+Shell.PrintLine("Commands: add <text>, done <number>, list, quit")
+while (Shell.HasInput()) {
+    string line = Shell.Prompt("> ").Trim()
+    if (line == "quit") { break }
+    if (line == "list") {
+        for (int i = 0; i < items.Count; i = i + 1) {
+            Shell.PrintLine("" + (i + 1) + ". " + items.Get(i))
+        }
+        if (items.Count == 0) { Shell.PrintLine("(nothing to do)") }
+    } else if (line.StartsWith("add ")) {
+        items.Add(line.Substring(4, line.Length() - 4))
+        Shell.PrintLine("Added.")
+    } else if (line.StartsWith("done ")) {
+        int n = line.Substring(5, line.Length() - 5).ToInt()
+        if (n >= 1 && n <= items.Count) {
+            items.RemoveAt(n - 1)
+            Shell.PrintLine("Done.")
+        } else {
+            Shell.PrintLine("No such item.")
+        }
+    } else if (!line.IsEmpty()) {
+        Shell.PrintLine("Unknown command.")
+    }
+}

@@ -1,0 +1,2 @@
+title=Blank window
+description=An empty window with one label. Start here and add controls.

@@ -1,0 +1,2 @@
+title=Calculator
+description=Display, digit and operator buttons: shows models, one shared handler and OnEvent.

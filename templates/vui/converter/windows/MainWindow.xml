@@ -1,0 +1,14 @@
+<Window ns="$namespace$.Windows" name="MainWindow">
+    <Meta>
+        <Basic title="Temperature converter" width="420" height="300" />
+        <Import src="VisionUI.Packages.Designs.Material" />
+    </Meta>
+
+    <Label text="Temperature" fontSize="22" bold="true" align="center" margin="12" />
+    <TextBox id="value" text="$Model.Value" />
+    <StackPanel orientation="horizontal" spacing="12" margin="8">
+        <Button id="toF" text="&#176;C to &#176;F" width="150" onClick="ToF" />
+        <Button id="toC" text="&#176;F to &#176;C" style="secondary" width="150" onClick="ToC" />
+    </StackPanel>
+    <Label text="$Model.Result" fontSize="24" bold="true" color="accent" align="center" height="64" valign="middle" />
+</Window>

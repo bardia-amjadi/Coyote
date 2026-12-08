@@ -87,6 +87,39 @@ if [ -z "$filter" ] || [[ "template" == *"$filter"* ]]; then
   unset COYOTE_TEMPLATES
 fi
 
+echo "== built-in project templates (every one is created, then run or packed)"
+if [ -z "$filter" ] || [[ "builtin" == *"$filter"* ]]; then
+  if command -v python3 >/dev/null; then
+    if python3 "$here/../tools/make_builtin_templates.py" --check >/dev/null 2>&1; then ok "builtin templates: generated file is up to date"; else bad "builtin templates: generated file" "run python3 tools/make_builtin_templates.py"; fi
+  fi
+  abin="$(cd "$bin" && pwd)"
+  while IFS=$'\t' read -r id title source desc ptype; do
+    [ "$source" = "built-in" ] || continue
+    d="$tmp/bt/${id//\//-}"; mkdir -p "$d"
+    if ! "$bin/cpm" -C "$d" init Sample --template "$id" >/dev/null 2>"$d.err"; then bad "builtin $id" "$(cat "$d.err")"; continue; fi
+    if [ "$ptype" = "library" ]; then
+      if (cd "$d" && "$abin/coyote" lib pack . -o "$d/out.lib" >/dev/null 2>"$d.err"); then ok "builtin $id"; else bad "builtin $id" "$(head -3 "$d.err")"; fi
+    else
+      if "$bin/cpx" -q -C "$d" start </dev/null >"$d.out" 2>"$d.err"; then ok "builtin $id"; else bad "builtin $id" "$(head -3 "$d.err")"; fi
+    fi
+  done < <("$bin/cpm" template list)
+fi
+
+echo "== XML project files (.cyproj / .cysln)"
+if [ -z "$filter" ] || [[ "xml" == *"$filter"* ]]; then
+  x="$tmp/xml"; mkdir -p "$x/old" "$x/new" "$x/bad"
+  chk() { if eval "$2"; then ok "xml: $1"; else bad "xml: $1" "$(eval "$2" 2>&1 | head -3)"; fi; }
+  printf '{"schemaVersion":1,"name":"Old","version":"1.0.0","type":"app","entry":"src/main.coy","description":"a & b","output":{"directory":"bin","name":"Old","keepUnused":true},"run":{"args":["x y"]},"requires":["Standard"],"dependencies":{"u":"1.2.3"},"workflows":{"hi":[["coyote","run","src/main.coy"],"@build"]}}' >"$x/old/Old.cyproj"
+  mkdir -p "$x/old/src"; echo 'use "Standard"' >"$x/old/src/main.coy"
+  chk "old JSON project still loads" '"$bin/cpx" -q -C "$x/old" check'
+  chk "convert writes XML" '"$bin/cpm" -C "$x/old" convert >/dev/null && head -c 5 "$x/old/Old.cyproj" | grep -q "<?xml" && [ -f "$x/old/Old.cyproj.bak" ]'
+  chk "converted project loads (workflows, args, escapes kept)" '"$bin/cpx" -q -C "$x/old" list | grep -q hi && grep -q "a &amp; b" "$x/old/Old.cyproj" && grep -q "x y" "$x/old/Old.cyproj"'
+  chk "convert is idempotent" '"$bin/cpm" -C "$x/old" convert | grep -q "already XML"'
+  chk "init writes XML" '"$bin/cpm" -C "$x/new" init Fresh --cyproj >/dev/null && head -c 5 "$x/new/Fresh.cyproj" | grep -q "<?xml" && "$bin/cpx" -q -C "$x/new" check'
+  printf '<Project schemaVersion="1" name="B"><Frob/></Project>' >"$x/bad/B.cyproj"
+  chk "unknown XML element is an error" '! "$bin/cpx" -q -C "$x/bad" check 2>"$x/bad.err" && grep -q "unknown element <Frob>" "$x/bad.err"'
+fi
+
 echo "== errors (must not compile)"
 for src in "$here"/errors/*.coy; do
   n="$(basename "$src" .coy)"; [[ -n "$filter" && "$n" != *"$filter"* ]] && continue

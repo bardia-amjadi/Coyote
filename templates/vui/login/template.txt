@@ -1,0 +1,2 @@
+title=Login form
+description=Two text boxes, a check box and a Sign in button with validation messages.

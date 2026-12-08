@@ -1,0 +1,2 @@
+title=Counter
+description=A banner, a big counter and three buttons: the classic Vision hello world.

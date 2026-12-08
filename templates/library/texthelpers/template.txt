@@ -1,0 +1,2 @@
+title=Text helpers
+description=IsPalindrome, WordCount and Title case helpers.

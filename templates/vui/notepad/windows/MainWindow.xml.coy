@@ -1,0 +1,38 @@
+namespace $namespace$.Windows
+use "Standard"
+use "VisionUI"
+
+public class MainWindow : Window {
+    constructor() {
+        here.Model.Set("Path", "notes.txt")
+        here.Model.Set("Text", "")
+        here.Model.Set("Status", "Type something and press Save.")
+        here.Handle("NewFile", (EventArgs e) : EventResults => here.NewFile())
+        here.Handle("OpenFile", (EventArgs e) : EventResults => here.OpenFile())
+        here.Handle("SaveFile", (EventArgs e) : EventResults => here.SaveFile())
+    }
+
+    method NewFile(): EventResults {
+        here.Model.Set("Text", "")
+        here.Model.Set("Status", "New note.")
+        return EventResults.Handled
+    }
+
+    method OpenFile(): EventResults {
+        string path = here.Model.GetString("Path")
+        if (!File.Exists(path)) {
+            here.Model.Set("Status", "There is no file called " + path)
+        } else {
+            here.Model.Set("Text", File.ReadAllText(path))
+            here.Model.Set("Status", "Opened " + path)
+        }
+        return EventResults.Handled
+    }
+
+    method SaveFile(): EventResults {
+        string path = here.Model.GetString("Path")
+        File.WriteAllText(path, here.Model.GetString("Text"))
+        here.Model.Set("Status", "Saved " + path)
+        return EventResults.Handled
+    }
+}

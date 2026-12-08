@@ -1,0 +1,17 @@
+<Window ns="$namespace$.Windows" name="MainWindow">
+    <Meta>
+        <Basic title="Notepad" width="520" height="300" />
+        <Import src="VisionUI.Packages.Designs.Material" />
+    </Meta>
+
+    <Label text="File" color="muted" />
+    <TextBox id="path" text="$Model.Path" />
+    <Label text="Text (one line for now: Vision has no multi-line editor yet)" color="muted" />
+    <TextBox id="text" text="$Model.Text" />
+    <StackPanel orientation="horizontal" spacing="12" margin="8">
+        <Button id="new" text="New" style="secondary" width="90" onClick="NewFile" />
+        <Button id="open" text="Open" style="secondary" width="90" onClick="OpenFile" />
+        <Button id="save" text="Save" width="90" onClick="SaveFile" />
+    </StackPanel>
+    <Label text="$Model.Status" color="muted" />
+</Window>

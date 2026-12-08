@@ -1,0 +1,24 @@
+use "Standard"
+use "Standard.Collections"
+
+public class $namespace$ {
+    public shared method IsPalindrome(string s): boolean {
+        string t = s.Lower().Replace(" ", "")
+        return t == t.Reverse()
+    }
+    public shared method WordCount(string s): int {
+        int n = 0
+        in (var part of s.Split(" ")) {
+            if (!part.IsEmpty()) { n = n + 1 }
+        }
+        return n
+    }
+    public shared method Title(string s): string {
+        List<string> words = new List<string>()
+        in (var part of s.Split(" ")) {
+            if (part.IsEmpty()) { continue }
+            words.Add(part.Substring(0, 1).Upper() + part.Substring(1, part.Length() - 1).Lower())
+        }
+        return words.ToArray().Join(" ")
+    }
+}

@@ -1,1 +1,5 @@
-{"schemaVersion":1,"name":"Suite","projects":["App","Core"],"startup":"App"}
+<?xml version="1.0" encoding="utf-8"?>
+<Solution schemaVersion="1" name="Suite" startup="App">
+  <Project path="App" />
+  <Project path="Core" />
+</Solution>

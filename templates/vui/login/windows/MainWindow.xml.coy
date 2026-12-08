@@ -1,0 +1,23 @@
+namespace $namespace$.Windows
+use "Standard"
+use "VisionUI"
+
+# Replace the check in SignIn with a real one. The demo accepts any user with a password of at least 4 characters.
+public class MainWindow : Window {
+    constructor() {
+        here.Model.Set("User", "")
+        here.Model.Set("Password", "")
+        here.Model.Set("Remember", false)
+        here.Model.Set("Message", "")
+        here.Handle("SignIn", (EventArgs e) : EventResults => here.SignIn())
+    }
+
+    method SignIn(): EventResults {
+        string user = here.Model.GetString("User").Trim()
+        string password = here.Model.GetString("Password")
+        if (user.IsEmpty()) { here.Model.Set("Message", "Please enter your user name.") }
+        else if (password.Length() < 4) { here.Model.Set("Message", "The password needs at least 4 characters.") }
+        else { here.Model.Set("Message", "Welcome, " + user + "!") }
+        return EventResults.Handled
+    }
+}

@@ -1,0 +1,2 @@
+title=Math helpers
+description=Clamp, Gcd, IsPrime and Factorial as shared methods.

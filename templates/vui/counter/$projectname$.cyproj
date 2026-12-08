@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project schemaVersion="1" name="$projectname$" version="1.0.0" type="app" projectType="windows-app-vui" entry="src/main.coy">
+  <Output directory="bin" name="$projectname$" kind="native" mode="auto" keepUnused="false" />
+  <Run />
+  <Requires>
+    <Library>VisionUI</Library>
+  </Requires>
+</Project>

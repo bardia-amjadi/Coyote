@@ -1,0 +1,2 @@
+title=Number guessing game
+description=Guess a number between 1 and 100; shows loops, input and Random.

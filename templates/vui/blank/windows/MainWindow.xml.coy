@@ -1,0 +1,8 @@
+namespace $namespace$.Windows
+use "Standard"
+use "VisionUI"
+
+public class MainWindow : Window {
+    constructor() {
+    }
+}

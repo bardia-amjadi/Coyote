@@ -1,0 +1,27 @@
+namespace $namespace$.Windows
+use "Standard"
+use "VisionUI"
+
+# The code behind windows/MainWindow.xml. The XML shows $Model.Counter and $Model.Message; the buttons call the handlers below.
+public class MainWindow : Window {
+    constructor() {
+        here.Model.Set("Counter", 0)
+        here.Model.Set("Message", "Press the button to start counting.")
+        here.Handle("Increment", (EventArgs e) : EventResults => here.Change(1))
+        here.Handle("Decrement", (EventArgs e) : EventResults => here.Change(-1))
+        here.Handle("Reset", (EventArgs e) : EventResults => here.Change(0))
+    }
+
+    # by = 0 resets the counter.
+    method Change(int by): EventResults {
+        int n = here.Model.GetInt("Counter") + by
+        if (by == 0 || n < 0) { n = 0 }
+        string text = "You clicked " + n + " times."
+        if (n == 0) { text = "Press the button to start counting." }
+        else if (n == 1) { text = "That is your first click!" }
+        else if (n >= 10) { text = "Wow, " + n + " clicks!" }
+        here.Model.Set("Counter", n)
+        here.Model.Set("Message", text)
+        return EventResults.Handled
+    }
+}

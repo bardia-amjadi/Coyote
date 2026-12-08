@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project schemaVersion="1" name="$projectname$" version="1.0.0" type="library" projectType="library">
+  <Description></Description>
+  <Output directory="out" name="$projectname$" kind="ml" mode="auto" keepUnused="false" />
+  <Run />
+</Project>

@@ -1,0 +1,2 @@
+title=To-do list
+description=A small command line list: add, done, list, quit.

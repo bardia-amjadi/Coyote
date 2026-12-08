@@ -1,0 +1,2 @@
+title=Blank library
+description=One class with one method, ready to pack and share.

@@ -1,22 +1,9 @@
-{
-  "schemaVersion": 1,
-  "name": "App",
-  "version": "1.0.0",
-  "type": "app",
-  "entry": "src/main.coy",
-  "description": "",
-  "output": {
-    "directory": "bin",
-    "name": "App",
-    "kind": "native",
-    "mode": "auto",
-    "keepUnused": false
-  },
-  "run": {
-    "args": []
-  },
-  "dependencies": {},
-  "requires": [
-    "Core"
-  ]
-}
+<?xml version="1.0" encoding="utf-8"?>
+<Project schemaVersion="1" name="App" version="1.0.0" type="app" entry="src/main.coy">
+  <Output directory="bin" name="App" kind="native" mode="auto" keepUnused="false" />
+  <Run />
+  <Requires>
+    <Library>Core</Library>
+  </Requires>
+  <Dependencies />
+</Project>

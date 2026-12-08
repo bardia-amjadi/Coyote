@@ -1,7 +1,3 @@
-{
-  "schemaVersion": 1,
-  "name": "Core",
-  "version": "1.0.0",
-  "type": "library",
-  "description": ""
-}
+<?xml version="1.0" encoding="utf-8"?>
+<Project schemaVersion="1" name="Core" version="1.0.0" type="library">
+</Project>

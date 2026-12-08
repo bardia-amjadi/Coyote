@@ -1,7 +1,6 @@
-{
-  "schemaVersion": 1,
-  "name": "A",
-  "version": "1.0.0",
-  "type": "library",
-  "requires": ["B"]
-}
+<?xml version="1.0" encoding="utf-8"?>
+<Project schemaVersion="1" name="A" version="1.0.0" type="library">
+  <Requires>
+    <Library>B</Library>
+  </Requires>
+</Project>

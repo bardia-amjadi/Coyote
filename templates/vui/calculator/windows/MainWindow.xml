@@ -1,0 +1,37 @@
+<Window ns="$namespace$.Windows" name="MainWindow">
+    <Meta>
+        <Basic title="Calculator" width="340" height="470" />
+        <Import src="VisionUI.Packages.Designs.Material" />
+    </Meta>
+
+    <Label text="$Model.Expression" color="muted" align="right" margin="8" />
+    <Label text="$Model.Display" fontSize="36" bold="true" align="right" valign="middle" height="84" margin="8" />
+    <StackPanel orientation="horizontal" align="center" spacing="8" margin="4">
+        <Button id="clear" text="C" style="secondary" width="148" onClick="Key" />
+        <Button id="back" text="&#9003;" style="secondary" width="148" onClick="Key" />
+    </StackPanel>
+        <StackPanel orientation="horizontal" align="center" spacing="8" margin="4">
+            <Button id="d7" text="7" style="secondary" width="68" onClick="Key" />
+            <Button id="d8" text="8" style="secondary" width="68" onClick="Key" />
+            <Button id="d9" text="9" style="secondary" width="68" onClick="Key" />
+            <Button id="divide" text="&#247;" style="primary" width="68" onClick="Key" />
+        </StackPanel>
+        <StackPanel orientation="horizontal" align="center" spacing="8" margin="4">
+            <Button id="d4" text="4" style="secondary" width="68" onClick="Key" />
+            <Button id="d5" text="5" style="secondary" width="68" onClick="Key" />
+            <Button id="d6" text="6" style="secondary" width="68" onClick="Key" />
+            <Button id="times" text="&#215;" style="primary" width="68" onClick="Key" />
+        </StackPanel>
+        <StackPanel orientation="horizontal" align="center" spacing="8" margin="4">
+            <Button id="d1" text="1" style="secondary" width="68" onClick="Key" />
+            <Button id="d2" text="2" style="secondary" width="68" onClick="Key" />
+            <Button id="d3" text="3" style="secondary" width="68" onClick="Key" />
+            <Button id="minus" text="&#8722;" style="primary" width="68" onClick="Key" />
+        </StackPanel>
+        <StackPanel orientation="horizontal" align="center" spacing="8" margin="4">
+            <Button id="d0" text="0" style="secondary" width="68" onClick="Key" />
+            <Button id="dot" text="." style="secondary" width="68" onClick="Key" />
+            <Button id="equals" text="=" style="primary" width="68" onClick="Key" />
+            <Button id="plus" text="+" style="primary" width="68" onClick="Key" />
+        </StackPanel>
+</Window>

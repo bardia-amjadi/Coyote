@@ -1,0 +1,2 @@
+title=Notepad
+description=A file name, a text line and Open / Save / New buttons: shows TextBox bindings and files.

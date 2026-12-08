@@ -1,0 +1,7 @@
+use "Standard"
+
+public class $namespace$ {
+    public shared method Greet(string who): string {
+        return "Hello, " + who + "!"
+    }
+}

@@ -1,0 +1,11 @@
+use "Standard"
+use "VisionUI"
+use "$namespace$.Windows"
+
+var builder = ApplicationBuilder.Create()
+builder.Configuration.Setup("appsettings.json")
+var app = builder.Build()
+
+app.Map("~/windows/MainWindow.xml", new MainWindow())
+
+app.Run()

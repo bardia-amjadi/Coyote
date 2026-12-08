@@ -1,0 +1,15 @@
+<Window ns="$namespace$.Windows" name="MainWindow">
+    <Meta>
+        <Basic title="Sign in" width="400" height="360" />
+        <Import src="VisionUI.Packages.Designs.Material" />
+    </Meta>
+
+    <Label text="Sign in" fontSize="24" bold="true" align="center" margin="16" />
+    <Label text="User name" color="muted" />
+    <TextBox id="user" text="$Model.User" />
+    <Label text="Password" color="muted" />
+    <TextBox id="password" text="$Model.Password" />
+    <CheckBox id="remember" text="Remember me" checked="$Model.Remember" />
+    <Button id="signin" text="Sign in" width="stretch" onClick="SignIn" />
+    <Label text="$Model.Message" color="accent" align="center" />
+</Window>
