@@ -130,6 +130,25 @@ pub fn lib_dirs(tc: &Toolchain, project_root: Option<&Path>) -> Vec<PathBuf> {
     v
 }
 
+/// Adds a foreign .lib file to a project: checks the header, copies it into `<project>/.coyote/libs` (a folder `use` searches)
+/// and returns the library's name, which the caller then lists under `requires`.
+pub fn add_foreign_lib(project_root: &Path, file: &Path) -> Result<String, String> {
+    let text = std::fs::read_to_string(file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+    let mut lines = text.lines();
+    if lines.next().map(str::trim) != Some("coyote-lib 1") {
+        return Err(format!("{} is not a Coyote library (.lib) file", file.display()));
+    }
+    let name = lines
+        .take_while(|l| !l.starts_with("file "))
+        .find_map(|l| l.strip_prefix("name ").map(|n| n.trim().to_string()))
+        .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_alphanumeric() || c == '.' || c == '_' || c == '-'))
+        .ok_or("the library file has no valid name line")?;
+    let dir = project_root.join(".coyote").join("libs");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join(format!("{name}.lib")), text).map_err(|e| e.to_string())?;
+    Ok(name)
+}
+
 /// All installed .lib files: the first folder that has a name wins, as in the compiler.
 pub fn read_libs(tc: &Toolchain, project_root: Option<&Path>) -> Value {
     let dirs = lib_dirs(tc, project_root);
@@ -357,7 +376,7 @@ pub fn template_list(tc: &Toolchain) -> Result<Vec<Value>, String> {
         .lines()
         .filter_map(|l| {
             let f: Vec<&str> = l.trim_end_matches('\r').split('\t').collect();
-            (f.len() >= 3).then(|| json!({"id": f[0], "title": f[1], "source": f[2], "description": f.get(3).copied().unwrap_or("")}))
+            (f.len() >= 3).then(|| json!({"id": f[0], "title": f[1], "source": f[2], "description": f.get(3).copied().unwrap_or(""), "projectType": f.get(4).copied().unwrap_or("")}))
         })
         .collect())
 }
@@ -392,15 +411,28 @@ mod tests {
     #[test]
     fn templates_are_listed_and_used() {
         let d = tempfile::tempdir().unwrap();
-        let tc = tc_with(d.path(), &[("cpm", r#"if [ "$3" = template ]; then printf 'console\tConsole App\tbuilt-in\nMy App\tMy App\tuser\tdemo\n'; else echo "$@" > "$2/args.txt"; fi"#)]);
+        let tc = tc_with(d.path(), &[("cpm", r#"if [ "$3" = template ]; then printf 'vui/notepad\tNotepad\tbuilt-in\tA note\twindows-app-vui\nMy App\tMy App\tuser\tdemo\n'; else echo "$@" > "$2/args.txt"; fi"#)]);
         let l = template_list(&tc).unwrap();
         assert_eq!(l.len(), 2);
         assert_eq!(l[1]["id"], "My App");
         assert_eq!(l[1]["source"], "user");
         assert_eq!(l[1]["description"], "demo");
+        assert_eq!(l[0]["projectType"], "windows-app-vui");
         let made = new_project(&tc, d.path(), "Shiny", "template:My App").unwrap();
         let args = std::fs::read_to_string(Path::new(&made).join("args.txt")).unwrap();
         assert!(args.contains("init Shiny --template My App"), "{args}");
+    }
+
+    #[test]
+    fn foreign_lib_is_copied_and_named() {
+        let d = tempfile::tempdir().unwrap();
+        let src = d.path().join("x.lib");
+        std::fs::write(&src, "coyote-lib 1\nname Fancy.Math\nversion 1.0.0\nfile a.coy 3\nabc\n").unwrap();
+        let proj = d.path().join("proj");
+        assert_eq!(add_foreign_lib(&proj, &src).unwrap(), "Fancy.Math");
+        assert!(proj.join(".coyote/libs/Fancy.Math.lib").exists());
+        std::fs::write(&src, "nope").unwrap();
+        assert!(add_foreign_lib(&proj, &src).is_err());
     }
 
     #[test]

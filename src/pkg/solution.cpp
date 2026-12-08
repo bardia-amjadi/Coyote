@@ -9,6 +9,7 @@
 #include <sstream>
 
 #include "json.hpp"
+#include "projectxml.hpp"
 
 namespace coyote::pkg {
 
@@ -65,11 +66,11 @@ Solution loadSolution(const std::string& file) {
     if (!readFile(file, text)) throw SolutionError{0, 0, "cannot read '" + file + "'"};
     Json root;
     try {
-        root = parseJson(text);
+        root = parseSolutionText(text);
     } catch (const JsonError& e) {
-        throw SolutionError{e.line, e.col, "invalid JSON: " + e.message};
+        throw SolutionError{e.line, e.col, std::string(looksLikeXml(text) ? "invalid XML: " : "invalid JSON: ") + e.message};
     }
-    if (root.kind != Json::Object) bad(root, "a solution file must contain a JSON object");
+    if (root.kind != Json::Object) bad(root, "a solution file must contain an object");
     static const std::set<std::string> known = {"schemaVersion", "name", "projects", "startup"};
     for (const auto& m : root.members)
         if (!known.count(m.first)) bad(m.second, "unknown key '" + m.first + "' (known keys: schemaVersion, name, projects, startup)");
@@ -180,12 +181,17 @@ std::vector<int> buildPlan(const Solution& s, int index) {
 }
 
 std::string solutionText(const std::string& name, const std::vector<std::string>& projects, const std::string& startup) {
-    std::string t = "{\n  \"schemaVersion\": 1,\n  \"name\": \"" + name + "\",\n  \"projects\": [";
-    for (size_t i = 0; i < projects.size(); ++i) t += std::string(i ? ", " : "") + "\"" + projects[i] + "\"";
-    t += "]";
-    if (!startup.empty()) t += ",\n  \"startup\": \"" + startup + "\"";
-    t += "\n}\n";
-    return t;
+    auto str = [](const std::string& v) { Json j; j.kind = Json::String; j.string = v; return j; };
+    Json root, one, list;
+    root.kind = Json::Object;
+    list.kind = Json::Array;
+    one.kind = Json::Number; one.number = 1; one.isInteger = true;
+    root.members.push_back({"schemaVersion", one});
+    root.members.push_back({"name", str(name)});
+    if (!startup.empty()) root.members.push_back({"startup", str(startup)});
+    for (const std::string& p : projects) list.items.push_back(str(p));
+    root.members.push_back({"projects", list});
+    return solutionToXml(root);
 }
 
 }  // namespace coyote::pkg

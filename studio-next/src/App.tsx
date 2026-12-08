@@ -12,6 +12,7 @@ import { EditorArea } from './components/EditorArea';
 import { Panel } from './components/Panel';
 import { Palette } from './components/Palette';
 import { Dialogs, Toasts } from './components/Dialogs';
+import { Splash, StartScreen } from './components/Start';
 
 const VIEWS: { id: SideView; title: string; icon: JSX.Element }[] = [
   { id: 'explorer', title: 'Explorer', icon: <Files size={20} /> },
@@ -31,7 +32,7 @@ function TopBar() {
   const busy = running || debug.phase !== 'idle';
   return (
     <div className="topbar">
-      <div className="brand"><div className="brand-logo"><Sparkles size={13} /></div>Coyote Studio</div>
+      <div className="brand" onClick={S.showStartPage} title="Start page" style={{ cursor: 'pointer' }}><div className="brand-logo"><Sparkles size={13} /></div>Coyote Studio</div>
       <div className="top-project" onClick={() => S.openPalette('commands', 'Open ')} title="Open a folder or project"><span>{root ? String(m?.manifest?.name ?? base(root)) : 'No folder open'}</span></div>
       <div className="top-spacer" />
       <div className="search-pill" onClick={() => S.openPalette('files')}><Search size={14} />Search files, or press Ctrl+Shift+P<kbd>Ctrl+P</kbd></div>
@@ -125,7 +126,9 @@ export function App() {
   const sideOpen = useStore((s) => s.sideOpen);
   const panelOpen = useStore((s) => s.panelOpen);
   const settings = useStore((s) => s.settings);
+  const view = useStore((s) => s.view);
   const [failed, setFailed] = useState<string | null>(null);
+  const [splashDone, setSplashDone] = useState(false);
 
   useEffect(() => { S.initApp().catch((e) => setFailed(String(e))); }, []);
   useEffect(() => { if (ready) applyTheme(settings); }, [ready, settings]);
@@ -140,8 +143,15 @@ export function App() {
     return () => { window.removeEventListener('dragover', block); window.removeEventListener('drop', block); };
   }, []);
 
-  if (failed) return <div className="splash"><div className="err-box">Coyote Studio could not start.<br />{failed}</div></div>;
-  if (!ready) return <div className="splash">Starting…</div>;
+  if (!ready || !splashDone) return <Splash ready={ready} error={failed} onDone={() => setSplashDone(true)} />;
+  if (view === 'start') return (
+    <div className="app is-start">
+      <StartScreen />
+      <Dialogs />
+      <Toasts />
+      <ContextMenu />
+    </div>
+  );
   return (
     <div className="app">
       <TopBar />

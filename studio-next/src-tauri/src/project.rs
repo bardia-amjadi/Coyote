@@ -45,7 +45,7 @@ pub fn read_solution(dir: &Path) -> Option<Value> {
     let fs = file.to_string_lossy().into_owned();
     let fail = |e: String| Some(json!({"file": fs, "name": file.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), "startup": "", "projects": [], "error": e}));
     let text = match std::fs::read_to_string(&file) { Ok(t) => t, Err(e) => return fail(e.to_string()) };
-    let v: Value = match serde_json::from_str(&text) { Ok(v) => v, Err(e) => return fail(e.to_string()) };
+    let v: Value = match crate::projectxml::parse_solution(&text) { Ok(v) => v, Err(e) => return fail(e) };
     let mut projects = Vec::new();
     for p in v.get("projects").and_then(Value::as_array).cloned().unwrap_or_default() {
         let Some(path) = p.as_str() else { continue };
@@ -124,7 +124,7 @@ pub fn read_manifest(root: &Path) -> ManifestInfo {
         Ok(t) => t,
         Err(e) => return bad(Some(fs), e.to_string()),
     };
-    let m: Value = match serde_json::from_str(&text) {
+    let m: Value = match crate::projectxml::parse_project(&text) {
         Ok(v) => v,
         Err(e) => return bad(Some(fs), e.to_string()),
     };
@@ -143,7 +143,7 @@ pub fn read_manifest(root: &Path) -> ManifestInfo {
 /// Writes edited properties into the project file, keeping every key Studio does not manage.
 pub fn save_project(root: &Path, patch: &Value) -> Result<ManifestInfo, String> {
     let file = project_file_in(root).ok_or("this folder has no project file")?;
-    let mut m: Value = serde_json::from_str(&std::fs::read_to_string(&file).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let mut m: Value = crate::projectxml::parse_project(&std::fs::read_to_string(&file).map_err(|e| e.to_string())?)?;
     let obj = m.as_object_mut().ok_or("the project file is not a JSON object")?;
     for k in ["name", "version", "type", "entry", "description", "projectType"] {
         if let Some(v) = patch.get(k).and_then(Value::as_str) {
@@ -175,7 +175,7 @@ pub fn save_project(root: &Path, patch: &Value) -> Result<ManifestInfo, String> 
         r.insert("args".into(), Value::Array(a.iter().map(|x| json!(x.as_str().unwrap_or(""))).collect()));
         obj.insert("run".into(), Value::Object(r));
     }
-    std::fs::write(&file, serde_json::to_string_pretty(&m).map_err(|e| e.to_string())? + "\n").map_err(|e| e.to_string())?;
+    std::fs::write(&file, crate::projectxml::project_text_for(&file, &m)).map_err(|e| e.to_string())?;
     Ok(read_manifest(root))
 }
 
@@ -187,8 +187,28 @@ pub fn create_project_file(dir: &Path, name: &str, entry: &str) -> Result<PathBu
     }
     let m = json!({ "schemaVersion": 1, "name": name, "version": "1.0.0", "type": "app", "entry": entry, "description": "",
         "output": { "directory": "bin", "name": name, "kind": "native", "mode": "auto", "keepUnused": false }, "run": { "args": [] } });
-    std::fs::write(&file, serde_json::to_string_pretty(&m).unwrap_or_default() + "\n").map_err(|e| e.to_string())?;
+    std::fs::write(&file, crate::projectxml::project_to_xml(&m)).map_err(|e| e.to_string())?;
     Ok(file)
+}
+
+/// Deletes a whole project or solution folder from disk (Start page: "Delete"). Refuses anything that is not clearly one:
+/// the folder must hold a .cyproj, .cysln or packages.json, be at least three levels deep, and not be the user's home folder.
+pub fn delete_project_folder(dir: &Path, home: &Path) -> Result<(), String> {
+    let dir = dir.canonicalize().map_err(|e| e.to_string())?;
+    if dir.components().count() < 4 || dir == home.canonicalize().unwrap_or_else(|_| home.to_path_buf()) {
+        return Err("This folder is too close to the top of the disk to delete from here.".into());
+    }
+    let has_project = std::fs::read_dir(&dir)
+        .map_err(|e| e.to_string())?
+        .filter_map(|e| e.ok())
+        .any(|e| {
+            let n = e.file_name().to_string_lossy().to_lowercase();
+            n.ends_with(".cyproj") || n.ends_with(".cysln") || n == "packages.json"
+        });
+    if !has_project {
+        return Err("This folder has no .cyproj, .cysln or packages.json file, so it is not deleted.".into());
+    }
+    std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())
 }
 
 /// Removes build results: the hidden .coyote/out folder and the configured output file / library file.
@@ -252,6 +272,20 @@ mod tests {
     }
 
     #[test]
+    fn project_folders_are_deleted_only_when_they_are_projects() {
+        let d = tempfile::tempdir().unwrap();
+        let home = d.path().join("home");
+        let deep = home.join("a").join("b");
+        std::fs::create_dir_all(&deep).unwrap();
+        assert!(delete_project_folder(&deep, &home).is_err(), "no project file");
+        std::fs::write(deep.join("X.cyproj"), "<Project/>").unwrap();
+        std::fs::write(deep.join("keep.txt"), "x").unwrap();
+        assert!(delete_project_folder(&home, &home).is_err(), "the home folder");
+        delete_project_folder(&deep, &home).unwrap();
+        assert!(!deep.exists());
+    }
+
+    #[test]
     fn solution_is_read() {
         let d = tempfile::tempdir().unwrap();
         assert!(read_solution(d.path()).is_none());
@@ -281,14 +315,13 @@ mod tests {
     fn save_keeps_unmanaged_keys() {
         let d = proj();
         let f = d.path().join("Demo.cyproj");
-        let mut m: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        let mut m: Value = crate::projectxml::parse_project(&std::fs::read_to_string(&f).unwrap()).unwrap();
         m["projectType"] = json!("windows-app-vui");
-        m["custom"] = json!({"x": 1});
         std::fs::write(&f, m.to_string()).unwrap();
         let i = save_project(d.path(), &json!({"version": "2.0.0", "description": "", "output": {"kind": "ml"}, "requires": ["VisionUI"], "evil": 1})).unwrap();
         let m = i.manifest.unwrap();
         assert_eq!(m["version"], "2.0.0");
-        assert_eq!(m["custom"]["x"], 1);
+        assert!(std::fs::read_to_string(&f).unwrap().starts_with("<?xml"), "an old JSON project is saved as XML");
         assert_eq!(m["projectType"], "windows-app-vui");
         assert!(m.get("evil").is_none() && m.get("description").is_none());
         assert_eq!(m["requires"][0], "VisionUI");

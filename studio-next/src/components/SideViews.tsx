@@ -217,8 +217,20 @@ export function LibsView() {
   useEffect(() => { const off = onIndexChange(() => force((n) => n + 1)); return () => { off(); }; }, []);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const libs = [...libMap().values()].sort((a, b) => a.name.localeCompare(b.name));
+  const sln = useStore((s) => s.solution);
+  const proot = useStore((s) => s.projectRoot);
+  const need: string[] = useStore((s) => (Array.isArray(s.manifest?.manifest?.requires) ? s.manifest!.manifest!.requires : []));
+  const slnLibs = (sln?.projects ?? []).filter((p) => p.type === 'library' && p.dir !== proot && !need.includes(p.name));
   return (
     <div>
+      <div className="sv-pad" style={{ padding: '2px 12px 8px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <button className="btn sm" disabled={!proot} onClick={() => void S.addLibraryFromFile()}><FileArchive size={13} />Add library from file…</button>
+        {slnLibs.length > 0 && <>
+          <div style={{ color: 'var(--faint)', fontSize: 11, textTransform: 'uppercase', letterSpacing: '.06em' }}>Libraries in this solution</div>
+          {slnLibs.map((p) => <button key={p.dir} className="btn sm" onClick={() => void S.addLibraryFromSolution(p.name)}><Plus size={13} />{p.name}</button>)}
+        </>}
+      </div>
+      {need.length > 0 && <div className="sv-pad" style={{ padding: '0 12px 8px', color: 'var(--muted)', fontSize: 12 }}>Required by this project: {need.join(', ')}</div>}
       <div className="sv-pad" style={{ padding: '2px 12px 8px', color: 'var(--faint)' }}>{libCount()} libraries found <button className="iconbtn" style={{ float: 'right' }} title="Reload" onClick={() => void S.loadLibs(useStore.getState().projectRoot ?? useStore.getState().root ?? '')}><RefreshCw size={13} /></button></div>
       {!libs.length && <div className="empty">No libraries found. Install Coyote or set the toolchain folder in Settings.</div>}
       {libs.map((l) => (

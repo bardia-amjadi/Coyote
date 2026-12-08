@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "manifest.hpp"
+#include "projectxml.hpp"
 #include "process.hpp"
 #include "resolver.hpp"
 #include "solution.hpp"
@@ -38,6 +39,7 @@ void usage(std::ostream& os) {
        << "  verify               check the installed packages against the lock file\n"
        << "  init [name] [--structured|--library|--cyproj|--vision (alias --vui: Windows App (VUI))]  create packages.json and app.coy (or <name>.cyproj and src/main.coy), or a library project (never overwrites)\n"
        << "  init ... --template <name|file.cytpl>  create the project from a template (see 'template list')\n"
+       << "  convert [--all]      rewrite old JSON .cyproj / .cysln files as XML (keeps .bak copies)\n"
        << "  sln new <name> [projects...] | add <project> | remove <name> | startup <name>   manage the <name>.cysln solution in the folder\n"
        << "  template list | export [-o file.cytpl] [--name N] [--description D] [--no-placeholders] | import <file> [--force] | show <name> | remove <name>\n"
        << "                       project templates (single .cytpl files; saved in ~/coyote/templates or $COYOTE_TEMPLATES)\n"
@@ -317,6 +319,10 @@ int cmdInit(const std::string& dir, std::vector<std::string> args) {
         std::cerr << "cpm: error: invalid project name '" << name << "': " << e.message << "\n";
         return kExitUsage;
     }
+    if (cyproj) {  // .cyproj files are XML (0.15.0)
+        try { manifest = convertProjectText(manifest); }
+        catch (const JsonError& e) { std::cerr << "cpm: error: " << e.message << "\n"; return kExitFailure; }
+    }
 
     // The class name of a library template: the project name with every non-alphanumeric character removed.
     std::string cls;
@@ -476,6 +482,49 @@ int cmdLayout(Project& p, const std::vector<std::string>& args) {
     return 0;
 }
 
+// cpm convert [--all]: rewrites old JSON .cyproj / .cysln files as XML (a .bak copy of every old file is kept).
+int cmdConvert(const std::string& dir, const std::vector<std::string>& args) {
+    bool all = false;
+    for (const std::string& a : args) {
+        if (a == "--all") all = true;
+        else { std::cerr << "cpm: error: unknown option '" << a << "'\n"; return kExitUsage; }
+    }
+    std::error_code ec;
+    std::vector<fs::path> files;
+    auto consider = [&](const fs::path& p) {
+        const std::string e = p.extension().string();
+        if (e == ".cyproj" || e == ".cysln") files.push_back(p);
+    };
+    if (all) {
+        for (fs::recursive_directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec), end; it != end; it.increment(ec)) {
+            if (ec) break;
+            const std::string n = it->path().filename().string();
+            if (it->is_directory(ec) && (n == ".coyote" || n == ".git" || n == "node_modules" || n == "bin")) { it.disable_recursion_pending(); continue; }
+            if (it->is_regular_file(ec)) consider(it->path());
+        }
+    } else {
+        for (const auto& e : fs::directory_iterator(dir, ec)) if (e.is_regular_file(ec)) consider(e.path());
+    }
+    std::sort(files.begin(), files.end());
+    int done = 0, bad = 0;
+    for (const fs::path& f : files) {
+        const std::string text = readFile(f);
+        if (looksLikeXml(text)) { std::cout << "already XML  " << f.string() << "\n"; continue; }
+        try {
+            const bool sln = f.extension() == ".cysln";
+            if (sln) loadSolution(f.string()); else loadManifest(text);
+            const std::string xml = sln ? convertSolutionText(text) : convertProjectText(text);
+            if (!writeFile(f.string() + ".bak", text) || !writeFile(f, xml)) { std::cerr << "cpm: error: cannot write '" << f.string() << "'\n"; ++bad; continue; }
+            std::cout << "converted    " << f.string() << "\n";
+            ++done;
+        } catch (const ManifestError& e) { std::cerr << "cpm: error: " << f.string() << ": " << e.message << "\n"; ++bad; }
+        catch (const SolutionError& e) { std::cerr << "cpm: error: " << f.string() << ": " << e.message << "\n"; ++bad; }
+        catch (const JsonError& e) { std::cerr << "cpm: error: " << f.string() << ": " << e.message << "\n"; ++bad; }
+    }
+    std::cout << done << " file(s) converted\n";
+    return bad ? kExitFailure : 0;
+}
+
 // ---- solutions: cpm sln new|add|remove|startup -------------------------------------------------------------------
 
 int cmdSln(const std::string& dir, const std::vector<std::string>& args) {
@@ -566,6 +615,8 @@ bool loadTemplateFile(const fs::path& f, Template& t) {
 
 // A template named on the command line: a path to a .cytpl file, or the name of one in the user's template folder.
 bool findTemplate(const std::string& ref, Template& t) {
+    for (const auto& b : builtinTemplates())
+        if (b.id == ref) { t = b.tpl; return true; }
     std::error_code ec;
     fs::path f = ref;
     if (!fs::is_regular_file(f, ec)) f = fs::path(userTemplatesDir()) / (ref + ".cytpl");
@@ -591,7 +642,8 @@ int cmdTemplate(const std::string& dir, const std::vector<std::string>& args) {
     const std::string sub = args[0];
     std::error_code ec;
     if (sub == "list") {
-        for (const auto& b : kBuiltin) std::cout << b.id << "\t" << b.title << "\tbuilt-in\n";
+        for (const auto& b : builtinTemplates())
+            std::cout << b.id << "\t" << b.tpl.name << "\tbuilt-in\t" << b.tpl.description << "\t" << b.projectType << "\n";
         for (const std::string& n : userTemplateNames()) {
             Template t;
             std::string desc;
@@ -648,6 +700,7 @@ int cmdTemplate(const std::string& dir, const std::vector<std::string>& args) {
         if (!loadTemplateFile(file, t)) return kExitFailure;
         for (const auto& b : kBuiltin)
             if (t.name == b.id) { std::cerr << "cpm: error: '" << t.name << "' is the name of a built-in template\n"; return kExitFailure; }
+        if (t.name.find('/') != std::string::npos) { std::cerr << "cpm: error: invalid template name\n"; return kExitFailure; }
         fs::path dest = fs::path(userTemplatesDir()) / (t.name + ".cytpl");
         if (fs::exists(dest, ec) && !force) { std::cerr << "cpm: error: a template named '" << t.name << "' already exists (use --force to replace it)\n"; return kExitFailure; }
         fs::create_directories(userTemplatesDir(), ec);
@@ -657,6 +710,14 @@ int cmdTemplate(const std::string& dir, const std::vector<std::string>& args) {
     }
     if (sub == "remove" || sub == "show") {
         if (args.size() != 2) { std::cerr << "cpm: error: usage: cpm template " << sub << " <name>\n"; return kExitUsage; }
+        if (sub == "show") {
+            for (const auto& b : builtinTemplates())
+                if (b.id == args[1]) {
+                    std::cout << b.tpl.name << "\n" << b.tpl.description << "\n";
+                    for (const auto& tf : b.tpl.files) std::cout << "  " << tf.path << "\n";
+                    return 0;
+                }
+        }
         fs::path f = fs::path(userTemplatesDir()) / (args[1] + ".cytpl");
         if (!validTemplateName(args[1]) || !fs::is_regular_file(f, ec)) { std::cerr << "cpm: error: no user template '" << args[1] << "'\n"; return kExitFailure; }
         if (sub == "remove") {
@@ -699,6 +760,7 @@ int main(int argc, char** argv) {
 
     if (cmd == "init") return cmdInit(dir, opts);
     if (cmd == "sln") return cmdSln(dir, opts);
+    if (cmd == "convert") return cmdConvert(dir, opts);
     if (cmd == "template") return cmdTemplate(dir, opts);
 
     bool locked = false;

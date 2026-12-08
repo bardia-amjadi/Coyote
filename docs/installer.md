@@ -1,4 +1,27 @@
-# Coyote Setup (0.12.0): the Win32 bootstrapper
+# Coyote Setup (0.15.0): the Tauri setup app
+
+Since 0.15.0 there is a second installer that **looks like Studio**: `installer-app/` (Tauri 2 + Rust + React, the same `theme.ts` as Studio, so the same themes, accent color and fonts).
+It is one file, `Coyote-Setup-Studio-<version>.exe`: the setup program with a zip payload appended to it (`tools/make_setup_payload.py`). The setup reads that zip from the end of its own .exe
+(or `payload.zip` next to it, for testing). It installs per user (no administrator): files into `%LOCALAPPDATA%\Coyote`, `uninstall.exe` (the same program without the payload), Add/Remove Programs entry,
+`.coy`/`.cyproj`/`.cysln`/`.cytpl` association, PATH, Start menu and desktop shortcuts. Pages: Welcome, Components, Location, Look, Install, Finish. The **Look** page picks theme, accent and fonts (dropdown or a custom CSS font);
+they restyle the setup at once and are written into Studio's `settings.json` so Studio starts the same way. Uninstall: Add/Remove Programs runs `uninstall.exe --uninstall`.
+
+| Part | What |
+|---|---|
+| `installer-app/src-tauri/src/payload.rs` | zip reader for the payload (stored/deflate, CRC checked, no zip64, path-escape checks), works behind an .exe |
+| `manifest.rs`, `install.rs`, `pathedit.rs` | components.json, selection with dependencies, extraction with progress, uninstaller stub, Studio settings merge, PATH edits |
+| `win.rs` (Windows only) | registry, shortcuts (PowerShell, values passed in environment variables), PATH (writes REG_EXPAND_SZ through .NET) |
+| `installer-app/src` | the React pages; `mock.ts` answers in a plain browser |
+| `tools/make_setup_payload.py` | `make_setup_layout.py` output -> payload zip -> `stub + payload` |
+
+Components whose `components.json` entry has a `url` (a download) are shown as "Not included in this setup": this setup has no HTTPS client (no new crates were added). Ship everything in the payload, or use the Win32 bootstrapper below, which downloads.
+CI (`ci.yml`, job windows-installer) builds the Inno setup **and** this one (artifact `coyote-setup-studio`); `tests.yml` job `setup-app` runs `npm run build`, `cargo test --locked` and a debug build on Linux and Windows.
+**Verified:** the Rust core (9 tests, including the real Python payload builder), type check, and the UI by screenshots with the mock. **Not verified:** a Windows build, `win.rs` (never compiled), WebView2 on a clean machine, a real install, uninstall and file associations.
+Needs WebView2 (present on Windows 10/11 with Edge). The two older installers (Inno `installer/coyote.iss`, Win32 bootstrapper below) are still built.
+
+---
+
+## The Win32 bootstrapper (0.12.0)
 
 `Coyote-Setup.exe` (source: `installer/bootstrapper/`) is a small C++ Win32 program in the style of the Visual Studio Installer:
 choose **components**, an install folder and a few options, then it installs. Per-user by default (`%LOCALAPPDATA%\Programs\Coyote`, no administrator).

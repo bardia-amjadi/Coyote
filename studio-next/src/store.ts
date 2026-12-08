@@ -55,6 +55,7 @@ interface State {
   focusLine: { key: string; line: number; col: number; n: number } | null;
   terminalCount: number;
   projects: string[]; // every project folder found in the opened folder
+  view: 'start' | 'ide'; // the start page (recent projects) or the workbench
   solution: SolutionInfo | null; // the .cysln of the opened folder
   templates: TemplateInfo[];
 }
@@ -68,7 +69,7 @@ export const useStore = create<State>(() => ({
   docs: {}, groups: [{ id: 1, tabs: [], active: null }], activeGroup: 1,
   sideView: 'explorer', sideOpen: true, sideWidth: 280, panelOpen: false, panelTab: 'run', panelHeight: 260,
   treeVersion: 0, expanded: {}, selected: '', output: [], running: false, debug: emptyDebug, breakpoints: {}, problems: {}, git: null,
-  palette: { open: false, mode: 'commands', query: '' }, toasts: [], prompt: null, confirm: null, newProjectOpen: false, cursor: { line: 1, col: 1 }, focusLine: null, terminalCount: 0, projects: [], solution: null, templates: [],
+  palette: { open: false, mode: 'commands', query: '' }, toasts: [], prompt: null, confirm: null, newProjectOpen: false, cursor: { line: 1, col: 1 }, focusLine: null, terminalCount: 0, projects: [], view: 'start', solution: null, templates: [],
 }));
 
 const get = useStore.getState;
@@ -123,7 +124,7 @@ export async function updateSetting<K extends keyof Settings>(key: K, value: Set
   const settings = { ...get().settings, [key]: value } as Settings;
   set({ settings });
   setLangSettings(settings);
-  if (['theme', 'accentColor', 'uiFontSize'].includes(key as string)) { applyTheme(settings); setMonacoTheme(settings); }
+  if (['theme', 'accentColor', 'uiFontSize', 'uiFontFamily'].includes(key as string)) { applyTheme(settings); setMonacoTheme(settings); }
   try {
     const r = await api.setSetting(key as string, value);
     if (key === 'toolchainDir') {
@@ -150,7 +151,30 @@ export async function initApp() {
   openDoc({ key: 'welcome', kind: 'welcome', path: '', title: 'Welcome', dirty: false, readOnly: true });
   const arg = await api.takeOpenPath();
   if (arg) await openPath(arg);
-  else if (info.settings.lastProjectDir) { try { await openFolder(info.settings.lastProjectDir, true); } catch { /* the folder may be gone */ } }
+  // no automatic reopening: the start page lists the recent projects
+}
+
+export const setView = (view: 'start' | 'ide') => set({ view });
+export const showStartPage = () => set({ view: 'start' });
+
+// ------------------------------------------------------------------ the start page: recent, pinned, remove, delete
+const listOf = (k: 'recent' | 'pinned') => ((get().settings[k] as string[] | undefined) ?? []).filter((x) => typeof x === 'string');
+export const togglePin = (path: string) => {
+  const pinned = listOf('pinned');
+  return updateSetting('pinned', pinned.includes(path) ? pinned.filter((p) => p !== path) : [path, ...pinned]);
+};
+export async function removeRecent(path: string) {
+  await updateSetting('recent', listOf('recent').filter((p) => p !== path));
+  await updateSetting('pinned', listOf('pinned').filter((p) => p !== path));
+}
+export async function deleteRecentProject(path: string) {
+  const a = await askConfirm('Delete project', `Delete the folder “${base(path)}” and everything in it from your disk?\n\n${path}\n\nThis cannot be undone. To only hide it from this list, use Remove from list.`, 'Delete from disk', { danger: true });
+  if (a !== 'yes') return;
+  try {
+    await api.projectDelete(path);
+    set((s) => ({ settings: { ...s.settings, recent: listOf('recent').filter((p) => p !== path), pinned: listOf('pinned').filter((p) => p !== path) } as Settings }));
+    toast(`Deleted ${base(path)}`, 'ok');
+  } catch (e) { toast(errText(e), 'err'); }
 }
 
 // ------------------------------------------------------------------ projects and folders
@@ -172,7 +196,9 @@ export async function openFolder(dir: string, quiet = false) {
   }
   await closeEverything();
   const r = await api.projectOpen(dir);
+  set({ view: 'ide' });
   const projectRoot = r.root;
+  set((st) => ({ settings: { ...st.settings, recent: [dir, ...listOf('recent').filter((x) => x !== dir)].slice(0, 12) } as Settings }));
   set({ root: dir, projectRoot, manifest: r.manifest, expanded: { [norm(dir)]: true }, selected: dir, treeVersion: get().treeVersion + 1, problems: {}, breakpoints: {}, git: null, projects: [], solution: null });
   void findProjects(dir);
   void loadSolution(dir, !projectRoot);
@@ -419,7 +445,7 @@ export function openVirtual(uri: monaco.Uri, line?: number) {
   if (line) set({ focusLine: { key, line, col: 1, n: Date.now() } });
 }
 
-export function openSettings() { openDoc({ key: 'settings', kind: 'settings', path: '', title: 'Settings', dirty: false, readOnly: true }); }
+export function openSettings() { set({ view: 'ide' }); openDoc({ key: 'settings', kind: 'settings', path: '', title: 'Settings', dirty: false, readOnly: true }); }
 export function openProjectPage() {
   if (get().projectRoot) openDoc({ key: 'project', kind: 'project', path: '', title: 'Project', dirty: false, readOnly: true });
   else toast('Open a folder that has a .cyproj project file first', 'info');
@@ -772,3 +798,28 @@ export const setPanelHeight = (h: number) => set({ panelHeight: Math.max(120, Ma
 export const setSideWidth = (w: number) => set({ sideWidth: Math.max(200, Math.min(w, 560)) });
 export const setNewProjectOpen = (open: boolean) => { set({ newProjectOpen: open }); if (open) void loadTemplates(); };
 export { loadLibs };
+
+// ------------------------------------------------------------------ libraries of the open project
+async function addRequire(name: string) {
+  const root = get().projectRoot;
+  if (!root) return toast('Open a project first', 'info');
+  const cur: string[] = Array.isArray(get().manifest?.manifest?.requires) ? get().manifest!.manifest!.requires : [];
+  if (cur.includes(name)) return toast(`${name} is already required`, 'info');
+  try {
+    await api.projectSave(root, { requires: [...cur, name] });
+    await reloadProject(); await loadLibs(root);
+    toast(`Added library ${name}`, 'ok');
+  } catch (e) { toast(errText(e), 'err'); }
+}
+
+/** A .lib file from anywhere: copied into the project's own .coyote/libs and required. */
+export async function addLibraryFromFile() {
+  const root = get().projectRoot;
+  if (!root) return toast('Open a project first', 'info');
+  const f = await api.pickLib();
+  if (!f) return;
+  try { await addRequire(await api.libAddFile(root, f)); } catch (e) { toast(errText(e), 'err'); }
+}
+
+/** A library project of the open solution: only its name is required, the solution build packs it first. */
+export const addLibraryFromSolution = (name: string) => addRequire(name);

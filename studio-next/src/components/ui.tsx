@@ -14,12 +14,14 @@ export function ContextMenu() {
   const [pos, setPos] = useState({ x, y });
   useEffect(() => {
     if (!items) return;
-    const close = () => hideMenu();
+    // a press inside the menu must not close it: the click that follows is what runs the item
+    const close = (e?: Event) => { if (e && e.target instanceof Node && ref.current?.contains(e.target)) return; hideMenu(); };
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && close();
     window.addEventListener('mousedown', close, true);
-    window.addEventListener('blur', close);
+    const blur = () => hideMenu();
+    window.addEventListener('blur', blur);
     window.addEventListener('keydown', esc);
-    return () => { window.removeEventListener('mousedown', close, true); window.removeEventListener('blur', close); window.removeEventListener('keydown', esc); };
+    return () => { window.removeEventListener('mousedown', close, true); window.removeEventListener('blur', blur); window.removeEventListener('keydown', esc); };
   }, [items]);
   useEffect(() => {
     const r = ref.current?.getBoundingClientRect();

@@ -5,11 +5,36 @@ A Coyote project is a folder with a **project file**:
 * `<Name>.cyproj` — the project file used by Coyote Studio (like `MyApp.csproj`): `MyApp/MyApp.cyproj`.
 * `packages.json` — the same format, still supported everywhere. If both exist, `packages.json` wins.
 
-Both are JSON, validated by `cpx check` (schema version 1). `cpx`, `cpm`, `coyote lib pack` and `use "package"` all
+Since 0.15.0 new project files are **XML** (see below). Old JSON files, and `packages.json`, are still read everywhere; `cpm convert` turns JSON into XML. Both forms are validated by `cpx check` (schema version 1). `cpx`, `cpm`, `coyote lib pack` and `use "package"` all
 find the project file in a project folder (`packages.json` first, otherwise the first `*.cyproj` by name).
 `cpm init MyApp --cyproj` creates a `.cyproj` project (`cpm init MyApp` still creates `packages.json`).
 
-## MyApp.cyproj
+## MyApp.cyproj (XML, 0.15.0)
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<Project schemaVersion="1" name="MyApp" version="1.0.0" type="app" projectType="windows-app-vui" entry="src/main.coy">
+  <Description>My first Coyote app</Description>
+  <Output directory="bin" name="MyApp" kind="native" mode="auto" keepUnused="false" />
+  <Run><Arg>--verbose</Arg></Run>
+  <Requires><Library>Core</Library></Requires>
+  <Dependencies><Dependency name="util" path="../util" /></Dependencies>
+  <Workflows>
+    <Workflow name="check"><Step>cdt check src</Step></Workflow>
+    <Workflow name="all"><Step ref="check" /><Step><Arg>coyote</Arg><Arg>build</Arg></Step></Workflow>
+  </Workflows>
+  <Editor tabSize="4" />
+</Project>
+```
+
+The XML maps one to one onto the JSON below: attributes of `<Project>` are the scalar keys, `<Output>`/`<Run>`/`<Requires>`/`<Dependencies>`/`<Workflows>` the
+objects and lists (`<Step ref="x">` is the JSON step `"@x"`; a step with `<Arg>` children is a JSON array of arguments; a `<Dependency>` with only `version` is the short string form).
+Unknown elements and attributes are errors that name the line, like unknown keys in JSON. Comments, `<?xml?>`, CDATA and entities are accepted.
+The first non-blank character decides the reader: `<` is XML, anything else JSON. The C++ tools (`src/pkg/projectxml.cpp`) and Studio's Rust side (`projectxml.rs`) use the same mapping.
+Studio writes XML when it saves a project; **the old Electron Studio (`studio/`) only reads JSON** and cannot open XML projects. Solutions (`.cysln`) are XML too:
+`<Solution schemaVersion="1" name="Suite" startup="App"><Project path="App/App.cyproj" /></Solution>`.
+
+## The same project in JSON (still read)
 
 ```json
 {

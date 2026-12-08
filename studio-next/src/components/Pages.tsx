@@ -51,10 +51,37 @@ function Row({ title, desc, children }: { title: string; desc?: string; children
   return <div className="row-set"><div><div>{title}</div>{desc && <div className="d">{desc}</div>}</div>{children}</div>;
 }
 
+const EDITOR_FONTS: [string, string][] = [
+  ['', 'Default (Cascadia Code, JetBrains Mono, Consolas)'], ['JetBrains Mono', 'JetBrains Mono'], ['Cascadia Code', 'Cascadia Code'], ['Fira Code', 'Fira Code'],
+  ['Source Code Pro', 'Source Code Pro'], ['Consolas', 'Consolas'], ['Menlo', 'Menlo'], ['Courier New', 'Courier New'],
+];
+const UI_FONTS: [string, string][] = [
+  ['', 'Default (Inter, Segoe UI)'], ['Inter', 'Inter'], ['Segoe UI', 'Segoe UI'], ['Roboto', 'Roboto'], ['system-ui', 'System font'], ['Verdana', 'Verdana'], ['Georgia', 'Georgia (serif)'],
+];
+
+/** A drop-down of known fonts plus “Custom…”, which shows a text box for any CSS font list. */
+function FontPick({ value, options, mono, onChange }: { value: string; options: [string, string][]; mono?: boolean; onChange: (v: string) => void }) {
+  const known = options.some(([v]) => v === value);
+  const [custom, setCustom] = useState(!known);
+  return (
+    <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+      <select className="input" style={{ width: 250 }} value={custom ? '__custom' : value} onChange={(e) => { if (e.target.value === '__custom') setCustom(true); else { setCustom(false); onChange(e.target.value); } }}>
+        {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        <option value="__custom">Custom…</option>
+      </select>
+      {custom && <input className="input" style={{ width: 200 }} defaultValue={value} placeholder="Font name or CSS list" onBlur={(e) => onChange(e.target.value)} />}
+      <span style={{ fontFamily: value || (mono ? 'var(--mono)' : 'var(--font)'), color: 'var(--muted)' }}>Aa 123</span>
+    </span>
+  );
+}
+
+const SETTINGS_TABS = ['Appearance', 'Editor', 'Files', 'Toolchain', 'Import', 'Tester'] as const;
+
 export function SettingsPage() {
   const s = useStore((x) => x.settings);
   const info = useStore((x) => x.info);
   const u = S.updateSetting;
+  const [tab, setTab] = useState<(typeof SETTINGS_TABS)[number]>('Appearance');
   const [vers, setVers] = useState<Record<string, string | null>>({});
   const refresh = () => api.versions().then(setVers).catch(() => setVers({}));
   useEffect(() => { void refresh(); }, [info?.toolchain.dir]);
@@ -63,57 +90,52 @@ export function SettingsPage() {
   );
   return (
     <div className="page" style={{ maxWidth: 900 }}>
-      <h1 style={{ margin: '0 0 20px' }}>Settings</h1>
-      <div className="card">
-        <h4>Theme</h4>
-        <div className="swatches">
-          {THEMES.map((t) => (
-            <div key={t.id} className={`swatch${s.theme === t.id ? ' on' : ''}`} onClick={() => void u('theme', t.id)}>
-              <div className="prev" style={{ background: t.ui.editor }}><i style={{ background: '#' + t.syntax.keyword, width: '60%' }} /><i style={{ background: '#' + t.syntax.string, width: '80%' }} /><i style={{ background: '#' + t.syntax.function, width: '45%' }} /><i style={{ background: t.ui.accent, width: '30%' }} /></div>
-              <div className="nm">{t.name}</div>
-            </div>
-          ))}
+      <h1 style={{ margin: '0 0 14px' }}>Settings</h1>
+      <div className="seg set-tabs" role="tablist">{SETTINGS_TABS.map((n) => <button key={n} role="tab" className={n === tab ? 'on' : ''} onClick={() => setTab(n)}>{n}</button>)}</div>
+      {tab === 'Appearance' && <>
+        <div className="card">
+          <h4>Theme</h4>
+          <div className="swatches">
+            {THEMES.map((t) => (
+              <div key={t.id} className={`swatch${s.theme === t.id ? ' on' : ''}`} onClick={() => void u('theme', t.id)}>
+                <div className="prev" style={{ background: t.ui.editor }}><i style={{ background: '#' + t.syntax.keyword, width: '60%' }} /><i style={{ background: '#' + t.syntax.string, width: '80%' }} /><i style={{ background: '#' + t.syntax.function, width: '45%' }} /><i style={{ background: t.ui.accent, width: '30%' }} /></div>
+                <div className="nm">{t.name}</div>
+              </div>
+            ))}
+          </div>
+          <Row title="Accent color" desc="Overrides the theme’s accent. Reset to use the theme’s own.">
+            <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <input type="color" value={s.accentColor || '#7c5cff'} onChange={(e) => void u('accentColor', e.target.value)} style={{ width: 40, height: 28, border: 0, background: 'none' }} />
+              <button className="btn sm" onClick={() => void u('accentColor', '')}>Reset</button>
+            </span>
+          </Row>
         </div>
-        <Row title="Accent color" desc="Overrides the theme’s accent. Clear it to use the theme’s own.">
-          <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <input type="color" value={s.accentColor || '#7c5cff'} onChange={(e) => void u('accentColor', e.target.value)} style={{ width: 40, height: 28, border: 0, background: 'none' }} />
-            <button className="btn sm" onClick={() => void u('accentColor', '')}>Reset</button>
-          </span>
-        </Row>
-      </div>
-      <div className="card">
+        <div className="card">
+          <h4>Fonts</h4>
+          <Row title="Interface font"><FontPick value={s.uiFontFamily ?? ''} options={UI_FONTS} onChange={(v) => void u('uiFontFamily', v)} /></Row>
+          <Row title="Interface font size">{num('uiFontSize', 11, 18)}</Row>
+          <Row title="Code font"><FontPick mono value={s.fontFamily} options={EDITOR_FONTS} onChange={(v) => void u('fontFamily', v)} /></Row>
+          <Row title="Code font size">{num('fontSize', 8, 32)}</Row>
+          <Row title="Font ligatures" desc="Joins characters like => and != in fonts that support it."><Switch on={s.ligatures} onChange={(v) => void u('ligatures', v)} /></Row>
+        </div>
+      </>}
+      {tab === 'Editor' && <div className="card">
         <h4>Editor</h4>
-        <Row title="Font size">{num('fontSize', 8, 32)}</Row>
-        <Row title="Font family" desc="A CSS font list. Monospace fonts work best."><input className="input" style={{ width: 300 }} defaultValue={s.fontFamily} onBlur={(e) => void u('fontFamily', e.target.value)} /></Row>
         <Row title="Tab size">{num('tabSize', 1, 8)}</Row>
-        <Row title="Interface font size">{num('uiFontSize', 11, 18)}</Row>
-        <Row title="Font ligatures"><Switch on={s.ligatures} onChange={(v) => void u('ligatures', v)} /></Row>
         <Row title="Minimap"><Switch on={s.minimap} onChange={(v) => void u('minimap', v)} /></Row>
         <Row title="Word wrap"><Switch on={s.wordWrap} onChange={(v) => void u('wordWrap', v)} /></Row>
         <Row title="Line numbers"><Switch on={s.lineNumbers} onChange={(v) => void u('lineNumbers', v)} /></Row>
         <Row title="Sticky scroll" desc="Keeps the current class or method header at the top."><Switch on={s.stickyScroll} onChange={(v) => void u('stickyScroll', v)} /></Row>
         <Row title="Breadcrumbs"><Switch on={s.breadcrumbs} onChange={(v) => void u('breadcrumbs', v)} /></Row>
-      </div>
-      <div className="card">
+        <Row title="Terminal font size">{num('terminalFontSize', 8, 28)}</Row>
+      </div>}
+      {tab === 'Files' && <div className="card">
         <h4>Files and checking</h4>
         <Row title="Auto save"><Seg value={s.autoSave} options={[['off', 'Off'], ['afterDelay', 'After a delay']]} onChange={(v) => void u('autoSave', v)} /></Row>
         <Row title="Format on save" desc="Runs cdt format when you save a .coy file."><Switch on={s.formatOnSave} onChange={(v) => void u('formatOnSave', v)} /></Row>
         <Row title="Check while typing" desc="Shows compiler errors as you type."><Switch on={s.checkOnType} onChange={(v) => void u('checkOnType', v)} /></Row>
-        <Row title="Terminal font size">{num('terminalFontSize', 8, 28)}</Row>
-      </div>
-      <div className="card">
-        <h4>Tester mode</h4>
-        <Row title="Tester mode" desc="Adds a Logs tab to the bottom panel: every backend call, event, console message and error. If something fails, press Copy report and paste it into the chat.">
-          <Switch on={s.testerMode} onChange={(v) => { void u('testerMode', v); if (v) S.showPanel('logs'); }} />
-        </Row>
-        {s.testerMode && <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-          <button className="btn sm primary" onClick={async () => S.toast((await copyReport()) ? 'Report copied' : 'Could not copy', 'ok')}>Copy report</button>
-          <button className="btn sm" onClick={async () => { try { const f = await saveReport(); if (f) S.toast(`Saved ${f}`, 'ok'); } catch (e) { S.toast(errText(e), 'err'); } }}>Save report…</button>
-          <button className="btn sm" onClick={() => S.showPanel('logs')}>Open logs</button>
-        </div>}
-        <div style={{ color: 'var(--faint)', marginTop: 8, fontSize: 12 }}>Logging runs all the time in memory (last 4000 lines); this switch only shows it. File contents and terminal text are not logged.</div>
-      </div>
-      <div className="card">
+      </div>}
+      {tab === 'Toolchain' && <div className="card">
         <h4>Toolchain</h4>
         <Row title="Toolchain folder" desc={info?.toolchain.dir ? `Using ${info.toolchain.dir}` : 'Not found. Pick the folder that has coyote and pvm.'}>
           <span style={{ display: 'flex', gap: 8 }}>
@@ -131,7 +153,26 @@ export function SettingsPage() {
           <button className="btn sm" onClick={() => void refresh()}><RefreshCw size={13} />Re-check</button>
           <button className="btn sm" onClick={async () => { S.showPanel('run'); try { S.out(await api.doctor()); } catch (e) { S.out(errText(e), 'err'); } }}>Run doctor</button>
         </div>
-      </div>
+      </div>}
+      {tab === 'Import' && <div className="card">
+        <h4>Import</h4>
+        <Row title="Project template" desc="Adds a .cytpl file to the New Project dialog."><button className="btn" onClick={() => void S.importTemplate()}>Import template…</button></Row>
+        <Row title="Solution" desc="Opens a .cysln file with all its projects."><button className="btn" onClick={() => void S.openSolution()}>Open solution…</button></Row>
+        <Row title="Older project" desc="Projects saved as JSON still open. Saving them in Studio writes XML."><button className="btn" onClick={() => void chooseProject()}>Open project…</button></Row>
+        <Row title="Library" desc="Adds a .lib file to the open project (also in the Libraries side bar)."><button className="btn" onClick={() => void S.addLibraryFromFile()}>Add library…</button></Row>
+      </div>}
+      {tab === 'Tester' && <div className="card">
+        <h4>Tester mode</h4>
+        <Row title="Tester mode" desc="Adds a Logs tab to the bottom panel: every backend call, event, console message and error. If something fails, press Copy report and paste it into the chat.">
+          <Switch on={s.testerMode} onChange={(v) => { void u('testerMode', v); if (v) S.showPanel('logs'); }} />
+        </Row>
+        {s.testerMode && <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+          <button className="btn sm primary" onClick={async () => S.toast((await copyReport()) ? 'Report copied' : 'Could not copy', 'ok')}>Copy report</button>
+          <button className="btn sm" onClick={async () => { try { const f = await saveReport(); if (f) S.toast(`Saved ${f}`, 'ok'); } catch (e) { S.toast(errText(e), 'err'); } }}>Save report…</button>
+          <button className="btn sm" onClick={() => S.showPanel('logs')}>Open logs</button>
+        </div>}
+        <div style={{ color: 'var(--faint)', marginTop: 8, fontSize: 12 }}>Logging runs all the time in memory (last 4000 lines); this switch only shows it. File contents and terminal text are not logged.</div>
+      </div>}
     </div>
   );
 }

@@ -5,6 +5,7 @@
 #include <set>
 
 #include "json.hpp"
+#include "projectxml.hpp"
 
 namespace coyote::pkg {
 
@@ -270,11 +271,11 @@ std::string Dependency::canonical() const {
 Manifest loadManifest(const std::string& text) {
     Json root;
     try {
-        root = parseJson(text);
+        root = parseProjectText(text);
     } catch (const JsonError& e) {
-        throw ManifestError{e.line, e.col, "invalid JSON: " + e.message};
+        throw ManifestError{e.line, e.col, std::string(looksLikeXml(text) ? "invalid XML: " : "invalid JSON: ") + e.message};
     }
-    if (root.kind != Json::Object) bad(root, "packages.json must contain a JSON object");
+    if (root.kind != Json::Object) bad(root, "a project file must contain an object");
 
     static const std::set<std::string> known = {"schemaVersion", "name", "version", "entry", "type", "requires", "workflows", "dependencies",
                                                 "description", "output", "run", "editor", "cyprojVersion", "projectType"};

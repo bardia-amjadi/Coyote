@@ -43,6 +43,15 @@ Template templateFromProject(const std::string& dir, const std::string& projectN
 // Returns the paths written, relative to `dir`.
 std::vector<std::string> applyTemplate(const Template& t, const std::string& dir, const std::string& projectName);
 
+// The templates that ship inside the toolchain (generated from templates/ by tools/make_builtin_templates.py).
+// id is "<kind>/<name>", e.g. "vui/calculator"; projectType is console-app, library or windows-app-vui.
+struct BuiltinTemplate {
+    std::string id;
+    std::string projectType;
+    Template tpl;   // tpl.name is the title shown to people
+};
+const std::vector<BuiltinTemplate>& builtinTemplates();
+
 // Folder of the user's templates: $COYOTE_TEMPLATES, else ~/coyote/templates.
 std::string userTemplatesDir();
 // Names of the *.cytpl files of the user's template folder (sorted, without the extension).

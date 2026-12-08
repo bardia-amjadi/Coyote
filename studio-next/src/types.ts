@@ -1,9 +1,9 @@
 // Shapes of the data the Rust side sends (see src-tauri/src/*.rs). Keep in step with them.
 export interface Toolchain { dir: string | null; tools: Record<string, string>; missing: string[] }
 export type Settings = {
-  toolchainDir: string; recent: string[]; theme: string; accentColor: string; fontSize: number; fontFamily: string; uiFontSize: number;
+  toolchainDir: string; recent: string[]; theme: string; accentColor: string; fontSize: number; fontFamily: string; uiFontFamily: string; uiFontSize: number;
   tabSize: number; minimap: boolean; wordWrap: boolean; autoSave: 'off' | 'afterDelay'; formatOnSave: boolean; checkOnType: boolean;
-  lineNumbers: boolean; stickyScroll: boolean; ligatures: boolean; breadcrumbs: boolean; terminalFontSize: number; testerMode: boolean; lastProjectDir: string;
+  lineNumbers: boolean; stickyScroll: boolean; ligatures: boolean; breadcrumbs: boolean; terminalFontSize: number; testerMode: boolean; lastProjectDir: string; pinned: string[];
   [k: string]: unknown;
 };
 export interface AppInfo { version: string; toolchain: Toolchain; platform: string; settings: Settings; defaults: Settings; home: string; docs: string | null; shell: string }
@@ -31,4 +31,4 @@ export type DebugEvent =
 export interface ProjectReply { root: string | null; manifest: ManifestInfo | null }
 export interface SolutionProject { path: string; dir: string; name: string; type: string; projectType: string; requires: string[]; ok: boolean }
 export interface SolutionInfo { file: string; name: string; startup: string; projects: SolutionProject[]; error: string | null }
-export interface TemplateInfo { id: string; title: string; source: 'built-in' | 'user'; description: string }
+export interface TemplateInfo { id: string; title: string; source: 'built-in' | 'user'; description: string; projectType: string }

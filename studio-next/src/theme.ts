@@ -65,6 +65,24 @@ export const THEMES: Theme[] = [
       accent: '#ffd400', accent2: '#ffd400', onAccent: '#000000', err: '#ff5c5c', warn: '#ffd400', ok: '#5cff8a', info: '#6fc3df', editor: '#000000', status: '#000000', statusFg: '#ffffff', debug: '#ff7a00' },
     syntax: { comment: '7ca668', keyword: '569cd6', control: 'c586c0', type: '4ec9b0', function: 'dcdcaa', variable: '9cdcfe', property: '9cdcfe', string: 'ce9178', escape: 'd7ba7d', number: 'b5cea8', operator: 'ffffff', invalid: 'ff5c5c' },
   },
+  {
+    id: 'nord', name: 'Nord', base: 'dark',
+    ui: { bg: '#2e3440', rail: '#272c36', panel: '#2b303b', panel2: '#323946', raise: '#3b4252', hover: '#353c4a', sel: '#434c5e', fg: '#e5e9f0', muted: '#a3adbf', faint: '#7b869a', border: '#3b4252',
+      accent: '#88c0d0', accent2: '#81a1c1', onAccent: '#2e3440', err: '#bf616a', warn: '#ebcb8b', ok: '#a3be8c', info: '#81a1c1', editor: '#2b303b', status: '#3b4252', statusFg: '#d8dee9', debug: '#d08770' },
+    syntax: { comment: '616e88', keyword: '81a1c1', control: 'b48ead', type: '8fbcbb', function: '88c0d0', variable: 'e5e9f0', property: 'd8dee9', string: 'a3be8c', escape: 'ebcb8b', number: 'b48ead', operator: '81a1c1', invalid: 'bf616a' },
+  },
+  {
+    id: 'forest', name: 'Forest', base: 'dark',
+    ui: { bg: '#121a15', rail: '#0d140f', panel: '#16201a', panel2: '#1b2820', raise: '#243428', hover: '#1e2c23', sel: '#2b4535', fg: '#dfeae2', muted: '#90a698', faint: '#5f7567', border: '#243428',
+      accent: '#4ade80', accent2: '#a3e635', onAccent: '#08140c', err: '#fb7185', warn: '#fbbf24', ok: '#4ade80', info: '#67e8f9', editor: '#101812', status: '#17261c', statusFg: '#bcd4c2', debug: '#c2410c' },
+    syntax: { comment: '5f7a68', keyword: '86efac', control: 'f9a8d4', type: '67e8f9', function: 'fde68a', variable: 'dfeae2', property: 'a7f3d0', string: 'fdba74', escape: 'f0abfc', number: 'bef264', operator: '90a698', invalid: 'fb7185' },
+  },
+  {
+    id: 'rose', name: 'Rosé', base: 'light',
+    ui: { bg: '#fdf6f6', rail: '#f6e9ea', panel: '#fffafa', panel2: '#f8ecee', raise: '#f0dcdf', hover: '#f6e6e8', sel: '#f3cfd6', fg: '#3b2530', muted: '#7d5a66', faint: '#a88793', border: '#ecd5d9',
+      accent: '#d6336c', accent2: '#e8590c', onAccent: '#ffffff', err: '#c92a2a', warn: '#b7791f', ok: '#2f9e44', info: '#1c7ed6', editor: '#ffffff', status: '#d6336c', statusFg: '#ffffff', debug: '#c2410c' },
+    syntax: { comment: 'a88793', keyword: 'c2255c', control: '9c36b5', type: '0b7285', function: 'a16207', variable: '3b2530', property: '1864ab', string: 'd9480f', escape: '9c36b5', number: '2b8a3e', operator: '7d5a66', invalid: 'c92a2a' },
+  },
 ];
 
 export const themeById = (id: string): Theme => THEMES.find((t) => t.id === id) ?? THEMES[0];

@@ -59,3 +59,11 @@ Verified on Linux: `cargo test` (22 tests), `tsc --noEmit` (strict), `vitest` (1
 ## Not done yet (later rounds)
 
 Real multi-project solutions (a solution file, build order, project references), Vision designer: more controls, resize handles, binding/handler helpers, find references / rename, the app window of the old Studio (replaced by the Output panel with an input line), Android.
+
+## 0.15.0: start page, new-project wizard, settings
+* **Splash and start page.** Studio opens on a loading screen, then the start page: Open a solution, Create a solution, Settings on the right; recent projects on the left (search, pin, remove from list, delete from disk after a confirmation; right click or the row buttons). Pinned projects stay on top. "Back to the workbench" returns to the IDE. Opening a folder or project from the start page goes to the IDE.
+* **New Project is two steps.** Step 1 the type (Console app, Library, Windows App (VUI)); step 2 name, location and a template of that type (built in: Blank, plus Notepad, Calculator, Counter, Login form, Guess game ... depending on the type; your own `.cytpl` files appear too).
+* **Context menus work.** The 0.14.0 menu closed on mouse press before the click arrived; fixed (`components/ui.tsx`).
+* **Settings has tabs:** Appearance (nine themes, accent, interface font and code font drop-downs with a Custom option, sizes, ligatures), Editor, Files, Toolchain, Import (template, solution, older project, library), Tester.
+* **Libraries side bar:** "Add library from file..." copies a `.lib` into `<project>/.coyote/libs` and adds it to `requires`; libraries of the open solution can be added with one click (only the name is required; the solution build packs them first).
+* **Project files are XML** ([projects.md](projects.md)); JSON projects still open and are rewritten as XML on the next save. The classic Electron Studio cannot read XML projects.

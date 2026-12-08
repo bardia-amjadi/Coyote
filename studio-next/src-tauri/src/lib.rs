@@ -6,6 +6,7 @@ pub mod debug;
 pub mod diag;
 pub mod git;
 pub mod project;
+pub mod projectxml;
 pub mod runner;
 pub mod search;
 pub mod settings;
@@ -120,6 +121,16 @@ async fn dialog_open_file(start: Option<String>) -> R<Option<String>> {
 }
 
 #[tauri::command]
+async fn dialog_open_lib() -> R<Option<String>> {
+    Ok(rfd::FileDialog::new().add_filter("Coyote library", &["lib"]).pick_file().map(|p| s(&p)))
+}
+
+#[tauri::command]
+async fn lib_add_file(root: String, file: String) -> R<String> {
+    actions::add_foreign_lib(Path::new(&root), Path::new(&file))
+}
+
+#[tauri::command]
 async fn dialog_open_project() -> R<Option<String>> {
     Ok(rfd::FileDialog::new().add_filter("Coyote project", &["cyproj", "json"]).pick_file().and_then(|p| p.parent().map(s)))
 }
@@ -229,6 +240,20 @@ async fn project_root(file: String) -> R<Value> {
 #[tauri::command]
 async fn project_new(st: State<'_, AppState>, parent: String, name: String, kind: String) -> R<String> {
     actions::new_project(&st.tc(), Path::new(&parent), &name, &kind)
+}
+
+#[tauri::command]
+async fn project_delete(st: State<'_, AppState>, path: String) -> R<()> {
+    let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_default();
+    project::delete_project_folder(Path::new(&path), Path::new(&home))?;
+    // forget it in the recent and pinned lists as well
+    let mut g = st.settings.lock().map_err(|e| e.to_string())?;
+    for k in ["recent", "pinned"] {
+        if let Some(Value::Array(a)) = g.data.get(k).cloned() {
+            g.set(k, Value::Array(a.into_iter().filter(|x| x.as_str() != Some(path.as_str())).collect()));
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -589,7 +614,7 @@ pub fn run() {
             app_info, set_setting, take_open_path, tool_versions, tool_doctor,
             dialog_open_folder, dialog_open_file, dialog_open_project, dialog_save_as,
             fs_list, fs_read, fs_write, fs_create, fs_mkdir, fs_rename, fs_delete, fs_reveal, fs_files, fs_search,
-            project_open, project_root, project_new, solution_read, solution_cmd, run_solution, template_list, template_save, template_import, template_export, template_remove, dialog_template_file, dialog_open_solution, project_save, project_create_file, project_clean, lib_pack, lang_libs,
+            project_open, project_root, project_new, project_delete, dialog_open_lib, lib_add_file, solution_read, solution_cmd, run_solution, template_list, template_save, template_import, template_export, template_remove, dialog_template_file, dialog_open_solution, project_save, project_create_file, project_clean, lib_pack, lang_libs,
             tool_check, tool_check_text, tool_format_text, tool_format, tool_show_ml,
             run_file, run_workflow, run_cpm, run_stdin, run_close_stdin, run_stop,
             debug_start, debug_break, debug_step, debug_stack, debug_vars, debug_globals,

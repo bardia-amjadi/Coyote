@@ -13,7 +13,7 @@ const emit = (event: string, payload: unknown) => listeners.get(event)?.forEach(
 const files = { ...MOCK_FILES };
 const ROOT = '/demo/CounterApp';
 const settings: Record<string, unknown> = {
-  toolchainDir: '', recent: [ROOT, '/demo/Calculator', '/demo/Library'], theme: 'midnight', accentColor: '', fontSize: 14, fontFamily: '', uiFontSize: 13, tabSize: 4,
+  toolchainDir: '', recent: [ROOT, '/demo/Calculator', '/demo/Library', '/demo/Notes', '/demo/Suite'], pinned: ['/demo/Suite'], theme: 'midnight', accentColor: '', fontSize: 14, fontFamily: '', uiFontFamily: '', uiFontSize: 13, tabSize: 4,
   minimap: true, wordWrap: false, autoSave: 'off', formatOnSave: false, checkOnType: true, lineNumbers: true, stickyScroll: true, ligatures: false, breadcrumbs: true, terminalFontSize: 13, testerMode: false, lastProjectDir: '',
 };
 const info = (): AppInfo => ({
@@ -41,9 +41,13 @@ const manifestInfo = () => {
 const sln: SolutionInfo = { file: `${ROOT}/Suite.cysln`, name: 'Suite', startup: 'CounterApp', error: null, projects: [
   { path: 'CounterApp', dir: ROOT, name: 'CounterApp', type: 'app', projectType: 'windows-app-vui', requires: ['Core'], ok: true },
   { path: 'Core', dir: `${ROOT}/../Core`, name: 'Core', type: 'library', projectType: '', requires: [], ok: true }] };
+const T = (id: string, title: string, description: string, projectType: string): TemplateInfo => ({ id, title, description, projectType, source: 'built-in' });
 const templates: TemplateInfo[] = [
-  { id: 'console', title: 'Console App', source: 'built-in', description: '' }, { id: 'library', title: 'Library', source: 'built-in', description: '' },
-  { id: 'vui', title: 'Windows App (VUI)', source: 'built-in', description: '' }, { id: 'Dashboard Starter', title: 'Dashboard Starter', source: 'user', description: 'Window with a sidebar and three pages.' }];
+  T('console/blank', 'Blank', 'An empty program that prints one line.', 'console-app'), T('console/guess', 'Number guessing game', 'Guess a number between 1 and 100.', 'console-app'), T('console/todo', 'To-do list', 'A small command line list.', 'console-app'),
+  T('library/blank', 'Blank library', 'One class with one method.', 'library'), T('library/mathhelpers', 'Math helpers', 'Clamp, Gcd, IsPrime and Factorial.', 'library'), T('library/texthelpers', 'Text helpers', 'IsPalindrome, WordCount, Title.', 'library'),
+  T('vui/blank', 'Blank window', 'An empty window with one label.', 'windows-app-vui'), T('vui/counter', 'Counter', 'The classic Vision hello world.', 'windows-app-vui'), T('vui/notepad', 'Notepad', 'Open, edit and save a text file.', 'windows-app-vui'),
+  T('vui/calculator', 'Calculator', 'Display, digits and operators.', 'windows-app-vui'), T('vui/login', 'Login form', 'Two text boxes and a Sign in button.', 'windows-app-vui'), T('vui/converter', 'Temperature converter', 'Celsius and Fahrenheit.', 'windows-app-vui'),
+  { id: 'Dashboard Starter', title: 'Dashboard Starter', source: 'user', description: 'Window with a sidebar and three pages.', projectType: '' }];
 let timer: ReturnType<typeof setTimeout> | null = null;
 export async function invokeMock(cmd: string, a: Record<string, unknown>): Promise<unknown> {
   await new Promise((r) => setTimeout(r, 8));
@@ -54,6 +58,8 @@ export async function invokeMock(cmd: string, a: Record<string, unknown>): Promi
     case 'tool_versions': return { coyote: 'Coyote compiler 0.12.0', pvm: 'pvm 0.12.0', cpm: 'cpm 0.12.0', cpx: 'cpx 0.12.0', cdt: 'cdt 0.12.0', 'coyote-llvm': null };
     case 'tool_doctor': return 'toolchain ok\nstandard libraries: 15 found\nvisionui: found';
     case 'dialog_open_folder': case 'dialog_open_project': return ROOT;
+    case 'dialog_open_lib': return '/downloads/Fancy.Math.lib';
+    case 'lib_add_file': return 'Fancy.Math';
     case 'dialog_open_file': return `${ROOT}/src/main.coy`;
     case 'dialog_save_as': return `${ROOT}/untitled.coy`;
     case 'fs_list': return listDir(a.dir as string);
@@ -81,8 +87,8 @@ export async function invokeMock(cmd: string, a: Record<string, unknown>): Promi
     }
     case 'run_solution': emit('run:out', { phase: 'run', text: `Hello from the mock solution (${a.workflow})\n` }); timer = setTimeout(() => emit('run:exit', { code: 0, phase: 'run' }), 700); return null;
     case 'template_list': return templates;
-    case 'template_save': if (!a.file) templates.push({ id: String(a.name), title: String(a.name), source: 'user', description: String(a.description) }); return `saved template '${a.name}'`;
-    case 'template_import': templates.push({ id: 'Imported', title: 'Imported', source: 'user', description: 'From a file' }); return 'imported';
+    case 'template_save': if (!a.file) templates.push({ id: String(a.name), title: String(a.name), source: 'user', description: String(a.description), projectType: '' }); return `saved template '${a.name}'`;
+    case 'template_import': templates.push({ id: 'Imported', title: 'Imported', source: 'user', description: 'From a file', projectType: '' }); return 'imported';
     case 'template_export': return 'exported';
     case 'template_remove': { const i = templates.findIndex((t) => t.id === a.name); if (i >= 0) templates.splice(i, 1); return 'removed'; }
     case 'dialog_template_file': return a.save ? '/home/demo/MyApp.cytpl' : '/home/demo/shared.cytpl';

@@ -72,3 +72,6 @@ Tool limits in the container: a foreground command is killed after 2 minutes (ru
 
 ## 8. Memory
 The owner's persistent memory file `/areas/coyote-lang.md` holds the decision log (read it with the memory tools; append one line per delivery).
+
+## 0.15.0 (Dec 2026)
+XML project files, built-in templates, start page/wizard/settings tabs, library add, Tauri setup app (`installer-app/`, CI job `setup-app` + steps in `windows-installer`). Same honesty rule: Linux-verified except the Windows-only code (`installer-app/src-tauri/src/win.rs`), which has never been compiled, and nothing has been run on Windows. See docs/installer.md, docs/projects.md, docs/studio-next.md.

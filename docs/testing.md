@@ -39,6 +39,11 @@ features, DLL calls, HTTP; `SelfTestUi` = dialogs, you answer questions) and the
 
 `tests/run.sh` has two more sections. `solutions/<name>/` holds a `.cysln` and its projects; `expected.out` means `cpx -q -C dir start` must print it, `expected.err` means `cpx check` must fail with those lines (basic, chain, cycle, missing, badkey). The template section round-trips export, import, list, create, never-overwrite, unsafe paths, remove and `cpm sln`. The Studio Rust tests cover `read_solution`, the template list/`new_project --template` and the ancestor library folders.
 
+## 0.15.0
+
+`tests/run.sh` section "XML project files": read XML, write XML, `cpm convert`, bad XML with line numbers, JSON still read, built-in templates (`cpm template list`, `cpm init --template calculator` etc. create and check). `tools/make_builtin_templates.py --check` fails when `src/pkg/builtin_templates.cpp` is out of date with `templates/`.
+Studio Rust tests: XML project round trip, `delete_project_folder` guards, `add_foreign_lib`. Setup app: `cd installer-app/src-tauri && cargo test` (payload reader behind an .exe, damaged entries, path escapes, install with dependencies, uninstaller stub, PATH edit, python payload builder), `cd installer-app && npm run build`.
+
 ## New Studio tests (0.13.0)
 
 `cd studio-next && npm test` (vitest: paths, themes incl. Monaco color format, XML round trip of the designer model, fuzzy matching, key matching) and `cd studio-next/src-tauri && cargo test` (toolchain discovery, settings, project file, search, runner, debug protocol, git, diagnostics, PTY). `npm run build` also type-checks. Not covered: Windows, the GUI itself (checked by hand with screenshots).
