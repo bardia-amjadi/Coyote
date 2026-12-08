@@ -79,6 +79,10 @@ Declaring `build` or `start` yourself replaces the default. **Source files are n
 renamed or rewritten**; the only thing cpx creates on its own is the `.coyote/out` build directory.
 There is no structured-layout generator or migration command yet.
 
+## Solutions (0.14.0)
+
+With no project file in the folder and exactly one `*.cysln`, or with `-S <file>`, `cpx check|list|build|start` work on the whole solution: libraries are packed into `<solution>/.coyote/libs` in dependency order, `start` runs the startup project. See [solutions](solutions.md).
+
 ## Not implemented
 
 Passing extra arguments through to a step, environment variables per step, parallel steps,

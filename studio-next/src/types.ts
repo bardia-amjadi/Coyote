@@ -29,3 +29,6 @@ export type DebugEvent =
   | { event: 'inputRequested' }
   | { event: 'exited'; code?: number };
 export interface ProjectReply { root: string | null; manifest: ManifestInfo | null }
+export interface SolutionProject { path: string; dir: string; name: string; type: string; projectType: string; requires: string[]; ok: boolean }
+export interface SolutionInfo { file: string; name: string; startup: string; projects: SolutionProject[]; error: string | null }
+export interface TemplateInfo { id: string; title: string; source: 'built-in' | 'user'; description: string }

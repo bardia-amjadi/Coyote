@@ -1,0 +1,8 @@
+use "Standard"
+use "Base"
+
+public class Mid {
+    public shared method Name(): string {
+        return "mid+" + Base.Name()
+    }
+}

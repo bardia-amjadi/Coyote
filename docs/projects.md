@@ -75,3 +75,7 @@ only when you write it yourself; existing programs without a namespace keep work
 
 `File > New Project` creates `<Name>/<Name>.cyproj` with `src/main.coy`. Opening a folder (or the `.cyproj` file itself)
 opens the project.
+
+## Solutions and templates (0.14.0)
+
+Several projects can be grouped in a `.cysln` solution ([solutions](solutions.md)); a project can be saved as a `.cytpl` template and new projects created from it ([templates](templates.md)).

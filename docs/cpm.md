@@ -89,3 +89,8 @@ directory is deleted.
 * `cpm layout --structured` lists the root `.coy` files (other than the entry) that would move into
   `src/`; `--apply` performs the move. Moving files never happens as a side effect of any other
   command. Imports are not rewritten (there are none yet).
+
+## Solutions and templates (0.14.0)
+
+* `cpm sln new <name> [projects...]`, `add <project>`, `remove <name>`, `startup <name>` edit `<name>.cysln` ([solutions](solutions.md)).
+* `cpm template list|export|import|show|remove` and `cpm init <name> --template <name|file.cytpl>` ([templates](templates.md)).

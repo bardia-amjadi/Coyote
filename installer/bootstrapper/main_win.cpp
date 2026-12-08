@@ -139,12 +139,16 @@ void setAssociation(const fs::path& dir, bool studio, bool on) {
         RegDeleteTreeW(HKEY_CURRENT_USER, kClassKey);
         RegDeleteKeyW(HKEY_CURRENT_USER, L"Software\\Classes\\.coy");
         RegDeleteKeyW(HKEY_CURRENT_USER, L"Software\\Classes\\.cyproj");
+        RegDeleteKeyW(HKEY_CURRENT_USER, L"Software\\Classes\\.cysln");
+        RegDeleteKeyW(HKEY_CURRENT_USER, L"Software\\Classes\\.cytpl");
         SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
         return;
     }
     std::wstring opener = studio ? (dir / L"studio" / L"CoyoteStudio.exe").wstring() : L"notepad.exe";
     setRegString(HKEY_CURRENT_USER, L"Software\\Classes\\.coy", nullptr, L"Coyote.Source");
     setRegString(HKEY_CURRENT_USER, L"Software\\Classes\\.cyproj", nullptr, L"Coyote.Source");
+    setRegString(HKEY_CURRENT_USER, L"Software\\Classes\\.cysln", nullptr, L"Coyote.Source");   // solutions (0.14.0)
+    setRegString(HKEY_CURRENT_USER, L"Software\\Classes\\.cytpl", nullptr, L"Coyote.Source");   // project templates (0.14.0)
     setRegString(HKEY_CURRENT_USER, kClassKey, nullptr, L"Coyote source file");
     setRegString(HKEY_CURRENT_USER, (std::wstring(kClassKey) + L"\\DefaultIcon").c_str(), nullptr, (dir / L"coyote.ico").wstring());
     setRegString(HKEY_CURRENT_USER, (std::wstring(kClassKey) + L"\\shell\\open\\command").c_str(), nullptr, L"\"" + opener + L"\" \"%1\"");

@@ -94,6 +94,17 @@ pub fn user_libs_dir() -> PathBuf {
     PathBuf::from(home).join("coyote").join("libs")
 }
 
+/// Where `cpm template` keeps the user's templates: $COYOTE_TEMPLATES, else ~/coyote/templates.
+pub fn user_templates_dir() -> PathBuf {
+    if let Ok(e) = std::env::var("COYOTE_TEMPLATES") {
+        if !e.is_empty() {
+            return PathBuf::from(e);
+        }
+    }
+    let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_default();
+    PathBuf::from(home).join("coyote").join("templates")
+}
+
 /// Every directory `use "Name"` searches (see docs/libraries.md), most specific first.
 pub fn lib_dirs(tc: &Toolchain, project_root: Option<&Path>) -> Vec<PathBuf> {
     let mut v = Vec::new();
@@ -101,7 +112,10 @@ pub fn lib_dirs(tc: &Toolchain, project_root: Option<&Path>) -> Vec<PathBuf> {
         v.extend(std::env::split_paths(&e).filter(|p| !p.as_os_str().is_empty()));
     }
     if let Some(r) = project_root {
-        v.push(r.join(".coyote").join("libs"));
+        // like the compiler: the project folder and every folder above it (a solution keeps its packed libraries in its own folder)
+        for a in r.ancestors() {
+            v.push(a.join(".coyote").join("libs"));
+        }
     }
     if let Some(d) = &tc.dir {
         let d = PathBuf::from(d);
@@ -310,7 +324,7 @@ pub fn run_cpm(tc: &Toolchain, slot: &RunSlot, root: &Path, args: &[String], emi
     run_tool(slot, tc.need("cpm")?, a, root.to_path_buf(), emit)
 }
 
-/// `cpm init` for a new project of the given kind ("app", "library" or "vui").
+/// `cpm init` for a new project of the given kind ("app", "library", "vui", or "template:<name or file>").
 pub fn new_project(tc: &Toolchain, parent: &Path, name: &str, kind: &str) -> Result<String, String> {
     let dir = parent.join(name);
     if dir.is_dir() && std::fs::read_dir(&dir).map(|mut r| r.next().is_some()).unwrap_or(false) {
@@ -319,12 +333,39 @@ pub fn new_project(tc: &Toolchain, parent: &Path, name: &str, kind: &str) -> Res
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let mut args = svec(&["-C", &s(&dir), "init", name]);
     match kind {
+        k if k.starts_with("template:") => args.extend(svec(&["--template", &k["template:".len()..]])),
         "vui" => args.push("--vision".into()),
         "library" => args.extend(svec(&["--cyproj", "--library"])),
         _ => args.push("--cyproj".into()),
     }
     let r = runner::capture(&tc.need("cpm")?, &args, Some(&dir));
     if r.code == 0 { Ok(s(&dir)) } else { Err(text_of(&r)) }
+}
+
+/// One of the `cpm template` or `cpm sln` commands, run in `dir`; Ok is its output.
+pub fn cpm_capture(tc: &Toolchain, dir: &Path, args: &[&str]) -> Result<String, String> {
+    let mut a = svec(&["-C", &s(dir)]);
+    a.extend(svec(args));
+    let r = runner::capture(&tc.need("cpm")?, &a, Some(dir));
+    if r.code == 0 { Ok(text_of(&r)) } else { Err(text_of(&r)) }
+}
+
+/// The templates `cpm template list` knows: `id <TAB> title <TAB> built-in|user [<TAB> description]` per line.
+pub fn template_list(tc: &Toolchain) -> Result<Vec<Value>, String> {
+    let out = cpm_capture(tc, &std::env::temp_dir(), &["template", "list"])?;
+    Ok(out
+        .lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.trim_end_matches('\r').split('\t').collect();
+            (f.len() >= 3).then(|| json!({"id": f[0], "title": f[1], "source": f[2], "description": f.get(3).copied().unwrap_or("")}))
+        })
+        .collect())
+}
+
+/// Runs the solution file `file` with cpx (`build`, `start`, `check`, ...).
+pub fn run_solution(tc: &Toolchain, slot: &RunSlot, file: &Path, workflow: &str, emit: Emit) -> Result<(), String> {
+    let dir = file.parent().unwrap_or(Path::new(".")).to_path_buf();
+    run_tool(slot, tc.need("cpx")?, svec(&["-S", &s(file), workflow]), dir, emit)
 }
 
 #[cfg(all(test, unix))]
@@ -346,6 +387,28 @@ mod tests {
         }
         tc.dir = Some(s(d));
         tc
+    }
+
+    #[test]
+    fn templates_are_listed_and_used() {
+        let d = tempfile::tempdir().unwrap();
+        let tc = tc_with(d.path(), &[("cpm", r#"if [ "$3" = template ]; then printf 'console\tConsole App\tbuilt-in\nMy App\tMy App\tuser\tdemo\n'; else echo "$@" > "$2/args.txt"; fi"#)]);
+        let l = template_list(&tc).unwrap();
+        assert_eq!(l.len(), 2);
+        assert_eq!(l[1]["id"], "My App");
+        assert_eq!(l[1]["source"], "user");
+        assert_eq!(l[1]["description"], "demo");
+        let made = new_project(&tc, d.path(), "Shiny", "template:My App").unwrap();
+        let args = std::fs::read_to_string(Path::new(&made).join("args.txt")).unwrap();
+        assert!(args.contains("init Shiny --template My App"), "{args}");
+    }
+
+    #[test]
+    fn lib_dirs_include_ancestors() {
+        let tc = Toolchain::default();
+        let dirs = lib_dirs(&tc, Some(Path::new("/sln/App")));
+        assert!(dirs.contains(&PathBuf::from("/sln/App/.coyote/libs")));
+        assert!(dirs.contains(&PathBuf::from("/sln/.coyote/libs")));
     }
 
     #[test]

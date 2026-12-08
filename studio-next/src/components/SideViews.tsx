@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Bug, Rocket, Check, CaseSensitive, ChevronDown, ChevronRight, Regex, WholeWord, Plus, Minus, Undo2, GitCommitHorizontal, GitBranch, Package, Play, Pause, StepForward, ArrowDownToLine, ArrowUpFromLine, Square, RefreshCw, Circle, Boxes, Hammer, Eraser, Archive, Download, FolderTree, Braces, Box, FileCode2 } from 'lucide-react';
+import { Bug, Rocket, Check, CaseSensitive, ChevronDown, ChevronRight, Regex, WholeWord, Plus, Minus, Undo2, GitCommitHorizontal, GitBranch, Package, Play, Pause, StepForward, ArrowDownToLine, ArrowUpFromLine, Square, RefreshCw, Circle, Boxes, Hammer, Eraser, Archive, Download, FolderTree, Braces, Box, FileCode2, Layers, Star, Trash2, FolderPlus, FileArchive, Upload, ListChecks } from 'lucide-react';
 import { api, errText } from '../api';
 import * as S from '../store';
 import { useStore } from '../store';
@@ -141,12 +141,45 @@ export function DebugView() {
 }
 
 // ====================================================== project
+function SolutionBlock() {
+  const sln = useStore((s) => s.solution);
+  const active = useStore((s) => s.projectRoot);
+  const running = useStore((s) => s.running);
+  if (!sln) return null;
+  const sameDir = (a: string, b: string | null) => !!b && a.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase() === b.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+  return (
+    <>
+      <div className="section-title"><Layers size={12} />Solution · {sln.name}</div>
+      {sln.error && <div style={{ padding: '0 16px 6px', color: 'var(--err)' }}>{sln.error}</div>}
+      <div style={{ padding: '2px 14px 8px', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <button className="btn sm" disabled={running || !!sln.error} onClick={() => void S.runSolutionCommand('build')}><Hammer size={13} />Build solution</button>
+        <button className="btn sm" disabled={running || !!sln.error} onClick={() => void S.runSolutionCommand('start')}><Play size={13} className="tool-run" />Run startup</button>
+        <button className="btn sm" disabled={running || !!sln.error} onClick={() => void S.runSolutionCommand('check')}><ListChecks size={13} />Check</button>
+      </div>
+      {sln.projects.map((p) => (
+        <div key={p.path} className="tree-row" style={{ paddingLeft: 14 }} title={p.dir} onClick={() => void S.setActiveProject(p.dir)}>
+          {p.name === sln.startup ? <Star size={14} className="tool-run" /> : p.type === 'library' ? <Package size={14} className="ficon" /> : <Rocket size={14} className="ficon" />}
+          <span className="name" style={{ fontWeight: sameDir(p.dir, active) ? 700 : 400 }}>{p.name}</span>
+          <span style={{ color: 'var(--faint)', fontSize: 11 }}>{p.type === 'library' ? 'library' : p.projectType || 'app'}</span>
+          {p.name === sln.startup && <span className="tag startup">startup</span>}
+          {p.type !== 'library' && p.name !== sln.startup && <button className="iconbtn" title="Set as startup project" onClick={(e) => { e.stopPropagation(); void S.setStartupProject(p.name); }}><Star size={13} /></button>}
+          <button className="iconbtn" title="Remove from the solution (files stay)" onClick={(e) => { e.stopPropagation(); void S.removeFromSolution(p.name); }}><Trash2 size={13} /></button>
+        </div>
+      ))}
+      {!sln.projects.length && !sln.error && <div style={{ padding: '0 16px', color: 'var(--faint)' }}>No projects yet.</div>}
+      <div className="tree-row" style={{ paddingLeft: 14 }} onClick={() => S.setNewProjectOpen(true)}><FolderPlus size={14} /><span className="name">New project in solution…</span></div>
+      <div className="tree-row" style={{ paddingLeft: 14 }} onClick={() => void S.addExistingProject()}><Plus size={14} /><span className="name">Add existing project…</span></div>
+    </>
+  );
+}
+
 export function ProjectSide() {
   const m = useStore((s) => s.manifest);
   const root = useStore((s) => s.projectRoot);
   const running = useStore((s) => s.running);
   const projects = useStore((s) => s.projects);
-  if (!root || !m?.ok) return <div className="empty">This folder has no project file.<br />A project is a folder with a <code>.cyproj</code> file.<div><button className="btn" onClick={() => S.setNewProjectOpen(true)}>New Project…</button></div></div>;
+  const sln = useStore((s) => s.solution);
+  if (!root || !m?.ok) return <div>{sln ? <SolutionBlock /> : <div className="empty">This folder has no project file.<br />A project is a folder with a <code>.cyproj</code> file.</div>}<div className="empty"><button className="btn" onClick={() => S.setNewProjectOpen(true)}>New Project…</button> <button className="btn" onClick={() => void S.newSolution()}>New Solution…</button></div></div>;
   const p = m.manifest ?? {};
   return (
     <div style={{ padding: '4px 0' }}>
@@ -155,7 +188,8 @@ export function ProjectSide() {
         <div style={{ color: 'var(--muted)' }}>{String(p.projectType ?? p.type ?? 'app')} · v{String(p.version ?? '1.0.0')}</div>
         <button className="btn sm" style={{ marginTop: 10 }} onClick={S.openProjectPage}>Properties…</button>
       </div>
-      {projects.length > 1 && <>
+      <SolutionBlock />
+      {!sln && projects.length > 1 && <>
         <div className="section-title">Solution · {projects.length} projects</div>
         {projects.map((d) => <div key={d} className="tree-row" style={{ paddingLeft: 14 }} onClick={() => void S.setActiveProject(d)} title={d}><Rocket size={14} className={d === root ? 'tool-run' : 'ficon'} /><span className="name" style={{ fontWeight: d === root ? 700 : 400 }}>{base(d)}</span>{d === root && <span className="tag">active</span>}</div>)}
       </>}
@@ -163,6 +197,11 @@ export function ProjectSide() {
       {[['Run project', <Play size={14} className="tool-run" key="a" />, () => S.runEntry()], ['Build', <Hammer size={14} key="b" />, () => S.runWorkflowByName('build')], ['Restore packages', <Download size={14} key="c" />, () => S.runCpmCommand(['install'])], ['Clean', <Eraser size={14} key="d" />, () => S.cleanProject()]].map(([t, ic, fn]) => (
         <div key={String(t)} className="tree-row" style={{ paddingLeft: 14, opacity: running ? 0.5 : 1 }} onClick={() => (fn as () => void)()}>{ic as React.ReactNode}<span className="name">{String(t)}</span></div>))}
       {p.type === 'library' && <div className="tree-row" style={{ paddingLeft: 14 }} onClick={async () => { const x = await api.libPack(root, true); S.showPanel('run'); S.out(`${x.output}\n`, x.ok ? 'info' : 'err'); await S.loadLibs(root); }}><Archive size={14} /><span className="name">Pack and install library</span></div>}
+      <div className="section-title">Templates</div>
+      <div className="tree-row" style={{ paddingLeft: 14 }} onClick={() => void S.saveAsTemplate()}><FileArchive size={14} /><span className="name">Save project as template…</span></div>
+      <div className="tree-row" style={{ paddingLeft: 14 }} onClick={() => void S.exportProjectAsTemplate()}><Upload size={14} /><span className="name">Export as template file…</span></div>
+      <div className="tree-row" style={{ paddingLeft: 14 }} onClick={() => void S.importTemplate()}><Download size={14} /><span className="name">Import template file…</span></div>
+      {!sln && <div className="tree-row" style={{ paddingLeft: 14 }} onClick={() => void S.newSolution()}><Layers size={14} /><span className="name">New solution…</span></div>}
       <div className="section-title">Requires</div>
       {(Array.isArray(p.requires) ? p.requires : []).map((r: string) => <div key={r} className="tree-row" style={{ paddingLeft: 14 }}><Package size={14} className="ficon" /><span className="name">{r}</span></div>)}
       {!(Array.isArray(p.requires) && p.requires.length) && <div style={{ padding: '0 16px', color: 'var(--faint)' }}>No libraries required.</div>}

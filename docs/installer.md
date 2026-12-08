@@ -6,7 +6,7 @@ choose **components**, an install folder and a few options, then it installs. Pe
 | File | Role |
 |---|---|
 | `setup_core.hpp/.cpp` | portable: manifest reader, selection with dependencies, SHA-256, PATH edits, command line. Tested on Linux. |
-| `main_win.cpp` | the window, download, extraction, registry (PATH, `.coy`/`.cyproj` association, Add/Remove Programs), Start Menu shortcut, uninstall |
+| `main_win.cpp` | the window, download, extraction, registry (PATH, `.coy`/`.cyproj`/`.cysln`/`.cytpl` association, Add/Remove Programs), Start Menu shortcut, uninstall |
 | `tests/run.sh` | tests of the portable core |
 | `tools/make_setup_layout.py` | builds the folder to ship: `Coyote-Setup.exe`, `components.json`, one zip per component |
 

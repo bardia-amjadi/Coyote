@@ -9,7 +9,7 @@ use "./My.lib"                 # by path, relative to the file that writes it
 Shell.PrintLine("Hello world")
 ```
 
-`use` is allowed only at the top level of a file. A library's exported classes and methods (`export class`, `export method`) become visible, exactly as the exports of a namespace do (see [language](language.md), *Namespaces, `use` and `export`*). `use "Name"` also finds namespaces of your own project and installed packages; if a name matches more than one kind it is reported as ambiguous. Name lookup is case-insensitive on the file name (`use "Standard"` finds `standard.lib`).
+`use` is allowed only at the top level of a file. A library's exported classes and methods (`public class`, `public method`) become visible, exactly as the exports of a namespace do (see [language](language.md), *Namespaces, `use` and `export`*). `use "Name"` also finds namespaces of your own project and installed packages; if a name matches more than one kind it is reported as ambiguous. Name lookup is case-insensitive on the file name (`use "Standard"` finds `standard.lib`).
 
 ### Where `use "Name"` looks (first match wins)
 

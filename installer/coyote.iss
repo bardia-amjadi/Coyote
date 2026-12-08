@@ -73,7 +73,7 @@ Name: "vscode"; Description: "VS Code extension package (.vsix, installed by you
 [Tasks]
 Name: "addtopath"; Description: "Add Coyote to the PATH (use coyote, pvm, cpm, cpx and cdt from any terminal)"
 Name: "desktopicon"; Description: "Create a desktop shortcut for Coyote Studio"; Components: studio; Flags: unchecked
-Name: "assoc"; Description: "Open .coy files with Coyote Studio"; Components: studio
+Name: "assoc"; Description: "Open .coy, .cysln (solution) and .cytpl (template) files with Coyote Studio"; Components: studio
 
 [InstallDelete]
 ; An update replaces the old files of a component completely (nothing stale is left behind).
@@ -112,6 +112,15 @@ Root: HKA; Subkey: "Software\Classes\.coy"; ValueType: string; ValueName: ""; Va
 Root: HKA; Subkey: "Software\Classes\Coyote.Source"; ValueType: string; ValueName: ""; ValueData: "Coyote source file"; Flags: uninsdeletekey; Tasks: assoc
 Root: HKA; Subkey: "Software\Classes\Coyote.Source\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\coyote.ico"; Tasks: assoc
 Root: HKA; Subkey: "Software\Classes\Coyote.Source\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\studio\CoyoteStudio.exe"" ""%1"""; Tasks: assoc
+; .cysln solutions open their folder in Studio; .cytpl templates are imported (0.14.0).
+Root: HKA; Subkey: "Software\Classes\.cysln"; ValueType: string; ValueName: ""; ValueData: "Coyote.Solution"; Flags: uninsdeletevalue; Tasks: assoc
+Root: HKA; Subkey: "Software\Classes\Coyote.Solution"; ValueType: string; ValueName: ""; ValueData: "Coyote solution"; Flags: uninsdeletekey; Tasks: assoc
+Root: HKA; Subkey: "Software\Classes\Coyote.Solution\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\coyote.ico"; Tasks: assoc
+Root: HKA; Subkey: "Software\Classes\Coyote.Solution\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\studio\CoyoteStudio.exe"" ""%1"""; Tasks: assoc
+Root: HKA; Subkey: "Software\Classes\.cytpl"; ValueType: string; ValueName: ""; ValueData: "Coyote.Template"; Flags: uninsdeletevalue; Tasks: assoc
+Root: HKA; Subkey: "Software\Classes\Coyote.Template"; ValueType: string; ValueName: ""; ValueData: "Coyote project template"; Flags: uninsdeletekey; Tasks: assoc
+Root: HKA; Subkey: "Software\Classes\Coyote.Template\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\coyote.ico"; Tasks: assoc
+Root: HKA; Subkey: "Software\Classes\Coyote.Template\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\studio\CoyoteStudio.exe"" ""%1"""; Tasks: assoc
 ; PATH (per-user installs edit the user PATH, all-users installs the system PATH).
 Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{code:PathWith|HKCU}"; Check: NeedsAddPath(False); Tasks: addtopath; Flags: preservestringtype
 Root: HKLM; Subkey: "SYSTEM\CurrentControlSet\Control\Session Manager\Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{code:PathWith|HKLM}"; Check: NeedsAddPath(True); Tasks: addtopath; Flags: preservestringtype

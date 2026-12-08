@@ -82,7 +82,7 @@ def main():
             os.replace(path, os.path.join(out, "_to-upload-" + d["zip"]))   # served from the URL, not shipped with the setup
         comps.append(c)
     manifest = {"product": "Coyote", "version": version, "components": comps,
-                "tasks": [{"id": "addtopath", "title": "Add Coyote to my PATH"}, {"id": "assoc", "title": "Open .coy and .cyproj files with Coyote"}]}
+                "tasks": [{"id": "addtopath", "title": "Add Coyote to my PATH"}, {"id": "assoc", "title": "Open .coy, .cysln and .cytpl files with Coyote"}]}
     with open(os.path.join(out, "components.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2); f.write("\n")
     if os.path.exists(J("coyote.ico")): shutil.copy(J("coyote.ico"), out)

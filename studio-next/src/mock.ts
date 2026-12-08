@@ -1,6 +1,6 @@
 // A stand-in for the Rust side so the UI can run in a normal browser (npm run dev) and be screenshotted. Never used inside Tauri.
 import { MOCK_FILES } from './mockdata';
-import type { AppInfo, Entry } from './types';
+import type { AppInfo, Entry, SolutionInfo, TemplateInfo } from './types';
 
 const listeners = new Map<string, Set<(p: unknown) => void>>();
 export function listenMock(event: string, fn: (p: unknown) => void) {
@@ -38,6 +38,12 @@ const manifestInfo = () => {
     settings: { hasOutput: true, directory: 'bin', name: 'CounterApp', kind: 'native', mode: 'auto', keepUnused: false, file: 'bin/CounterApp', args: [] } };
 };
 
+const sln: SolutionInfo = { file: `${ROOT}/Suite.cysln`, name: 'Suite', startup: 'CounterApp', error: null, projects: [
+  { path: 'CounterApp', dir: ROOT, name: 'CounterApp', type: 'app', projectType: 'windows-app-vui', requires: ['Core'], ok: true },
+  { path: 'Core', dir: `${ROOT}/../Core`, name: 'Core', type: 'library', projectType: '', requires: [], ok: true }] };
+const templates: TemplateInfo[] = [
+  { id: 'console', title: 'Console App', source: 'built-in', description: '' }, { id: 'library', title: 'Library', source: 'built-in', description: '' },
+  { id: 'vui', title: 'Windows App (VUI)', source: 'built-in', description: '' }, { id: 'Dashboard Starter', title: 'Dashboard Starter', source: 'user', description: 'Window with a sidebar and three pages.' }];
 let timer: ReturnType<typeof setTimeout> | null = null;
 export async function invokeMock(cmd: string, a: Record<string, unknown>): Promise<unknown> {
   await new Promise((r) => setTimeout(r, 8));
@@ -65,6 +71,22 @@ export async function invokeMock(cmd: string, a: Record<string, unknown>): Promi
       return { results, truncated: false, error: null };
     }
     case 'project_open': case 'project_root': return { root: ROOT, manifest: manifestInfo() };
+    case 'solution_read': return sln;
+    case 'solution_cmd': {
+      const args = a.args as string[];
+      if (args[0] === 'startup') sln.startup = args[1];
+      if (args[0] === 'remove') sln.projects = sln.projects.filter((p) => p.name !== args[1]);
+      if (args[0] === 'add') sln.projects.push({ path: args[1], dir: `${ROOT}/../${args[1]}`, name: args[1], type: 'app', projectType: '', requires: [], ok: true });
+      return `${args[0]} ok`;
+    }
+    case 'run_solution': emit('run:out', { phase: 'run', text: `Hello from the mock solution (${a.workflow})\n` }); timer = setTimeout(() => emit('run:exit', { code: 0, phase: 'run' }), 700); return null;
+    case 'template_list': return templates;
+    case 'template_save': if (!a.file) templates.push({ id: String(a.name), title: String(a.name), source: 'user', description: String(a.description) }); return `saved template '${a.name}'`;
+    case 'template_import': templates.push({ id: 'Imported', title: 'Imported', source: 'user', description: 'From a file' }); return 'imported';
+    case 'template_export': return 'exported';
+    case 'template_remove': { const i = templates.findIndex((t) => t.id === a.name); if (i >= 0) templates.splice(i, 1); return 'removed'; }
+    case 'dialog_template_file': return a.save ? '/home/demo/MyApp.cytpl' : '/home/demo/shared.cytpl';
+    case 'dialog_open_solution': return `${ROOT}/..`;
     case 'project_new': return `${a.parent}/${a.name}`;
     case 'project_save': { const m = JSON.parse(files[`${ROOT}/CounterApp.cyproj`]); Object.assign(m, a.patch); files[`${ROOT}/CounterApp.cyproj`] = JSON.stringify(m, null, 2); return manifestInfo(); }
     case 'lang_libs': return { dirs: ['/opt/coyote/libs'], libs: [] };

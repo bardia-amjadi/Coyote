@@ -101,7 +101,9 @@ add_library(coyote_pkg STATIC
   src/pkg/sha256.cpp
   src/pkg/resolver.cpp
   src/pkg/lib.cpp
-  src/pkg/process.cpp)
+  src/pkg/process.cpp
+  src/pkg/solution.cpp
+  src/pkg/template.cpp)
 target_include_directories(coyote_pkg PUBLIC src/pkg)
 coyote_target_defaults(coyote_pkg)
 

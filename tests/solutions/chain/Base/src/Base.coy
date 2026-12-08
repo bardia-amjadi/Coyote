@@ -1,0 +1,7 @@
+use "Standard"
+
+public class Base {
+    public shared method Name(): string {
+        return "base"
+    }
+}

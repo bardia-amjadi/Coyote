@@ -31,6 +31,47 @@ pub fn find_project_root(start: &Path) -> Option<PathBuf> {
     }
 }
 
+/// The solution of a folder: its only `*.cysln` file, read for the Solution view. `None` when the folder has none.
+/// Errors in the file are reported in `error` (the toolchain's own validation is `cpx check`).
+pub fn read_solution(dir: &Path) -> Option<Value> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| p.is_file() && p.extension().map(|x| x.eq_ignore_ascii_case("cysln")).unwrap_or(false))
+        .collect();
+    files.sort();
+    let file = files.into_iter().next()?;
+    let fs = file.to_string_lossy().into_owned();
+    let fail = |e: String| Some(json!({"file": fs, "name": file.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), "startup": "", "projects": [], "error": e}));
+    let text = match std::fs::read_to_string(&file) { Ok(t) => t, Err(e) => return fail(e.to_string()) };
+    let v: Value = match serde_json::from_str(&text) { Ok(v) => v, Err(e) => return fail(e.to_string()) };
+    let mut projects = Vec::new();
+    for p in v.get("projects").and_then(Value::as_array).cloned().unwrap_or_default() {
+        let Some(path) = p.as_str() else { continue };
+        let candidate = dir.join(path);
+        let pdir = if candidate.is_file() { candidate.parent().map(Path::to_path_buf).unwrap_or_else(|| dir.to_path_buf()) } else { candidate };
+        let info = read_manifest(&pdir);
+        let m = info.manifest.unwrap_or(Value::Null);
+        projects.push(json!({
+            "path": path,
+            "dir": pdir.to_string_lossy(),
+            "name": m.get("name").and_then(Value::as_str).unwrap_or(path),
+            "type": m.get("type").and_then(Value::as_str).unwrap_or("app"),
+            "projectType": m.get("projectType").and_then(Value::as_str).unwrap_or(""),
+            "requires": m.get("requires").cloned().unwrap_or(json!([])),
+            "ok": info.ok,
+        }));
+    }
+    Some(json!({
+        "file": fs,
+        "name": v.get("name").and_then(Value::as_str).unwrap_or(""),
+        "startup": v.get("startup").and_then(Value::as_str).unwrap_or(""),
+        "projects": projects,
+        "error": Value::Null,
+    }))
+}
+
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct BuildSettings {
@@ -208,6 +249,22 @@ mod tests {
         std::fs::create_dir_all(d.path().join("src")).unwrap();
         std::fs::write(d.path().join("src/main.coy"), "").unwrap();
         d
+    }
+
+    #[test]
+    fn solution_is_read() {
+        let d = tempfile::tempdir().unwrap();
+        assert!(read_solution(d.path()).is_none());
+        std::fs::create_dir_all(d.path().join("App")).unwrap();
+        create_project_file(&d.path().join("App"), "App", "src/main.coy").unwrap();
+        std::fs::write(d.path().join("Suite.cysln"), r#"{"schemaVersion":1,"name":"Suite","projects":["App"],"startup":"App"}"#).unwrap();
+        let v = read_solution(d.path()).unwrap();
+        assert_eq!(v["name"], "Suite");
+        assert_eq!(v["startup"], "App");
+        assert_eq!(v["projects"][0]["name"], "App");
+        assert_eq!(v["projects"][0]["ok"], true);
+        std::fs::write(d.path().join("Suite.cysln"), "{").unwrap();
+        assert!(read_solution(d.path()).unwrap()["error"].is_string());
     }
 
     #[test]

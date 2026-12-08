@@ -1,0 +1,4 @@
+use "Standard"
+use "Mid"
+
+Shell.PrintLine(Mid.Name())

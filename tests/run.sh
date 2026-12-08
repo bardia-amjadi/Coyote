@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Coyote test suite.      tests/run.sh <build-dir> [options] [name-filter]
+#   cases/<name>.coy + cases/<name>.out   run on the PVM; stdout must equal the .out file (exit code 0)
+#   cases/<name>.in   (optional)          fed to stdin;  cases/<name>.rc (optional) the expected exit code (default 0)
+#   projects/<name>/main.coy (+ other files) + expected.out   multi-file programs run on the PVM
+#   solutions/<name>/ (a .cysln + its projects) + expected.out (cpx start) or expected.err (cpx check must fail)
+#   errors/<name>.coy + errors/<name>.err  must FAIL to compile; every non-empty line of the .err file must appear in the diagnostics
+# Options:
+#   --gc-stress   also run every case with the garbage collector forced before each allocation
+#   --native      also compare PVM and native backend with tools/diff-native.sh (needs clang; programs outside the native subset are skipped)
+#   --bless       (re)write the .out files from the current output (review the diff before committing!)
+# Exit code: number of failed tests (0 = all passed).
+set -u
+here="$(cd "$(dirname "$0")" && pwd)"
+bin="${1:?usage: tests/run.sh <build-dir> [--gc-stress] [--native] [--bless] [filter]}"; shift
+gc=0; native=0; bless=0; filter=""
+for a in "$@"; do
+  case "$a" in --gc-stress) gc=1;; --native) native=1;; --bless) bless=1;; *) filter="$a";; esac
+done
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+pass=0; fail=0
+ok()  { pass=$((pass+1)); echo "  ok    $1"; }
+# Line endings do not matter (Windows checkouts and consoles may use CRLF).
+same() { cmp -s <(tr -d '\r' <"$1") <(tr -d '\r' <"$2"); }
+bad() { fail=$((fail+1)); echo "  FAIL  $1"; [ -n "${2:-}" ] && echo "$2" | sed 's/^/        /' | head -12; }
+
+echo "== cases (PVM)"
+for src in "$here"/cases/*.coy; do
+  n="$(basename "$src" .coy)"; [[ -n "$filter" && "$n" != *"$filter"* ]] && continue
+  in=/dev/null; [ -f "$here/cases/$n.in" ] && in="$here/cases/$n.in"
+  if [ $bless = 1 ]; then "$bin/coyote" run "$src" <"$in" >"$here/cases/$n.out" 2>/dev/null; echo "  blessed $n"; continue; fi
+  if [ ! -f "$here/cases/$n.out" ]; then bad "$n" "missing $n.out (run with --bless)"; continue; fi
+  "$bin/coyote" run "$src" <"$in" >"$tmp/$n.out" 2>"$tmp/$n.err"; rc=$?
+  want=0; [ -f "$here/cases/$n.rc" ] && want="$(tr -d '[:space:]' <"$here/cases/$n.rc")"
+  if [ "$rc" != "$want" ]; then bad "$n" "exit code $rc, expected $want: $(head -3 "$tmp/$n.err")"
+  elif ! same "$tmp/$n.out" "$here/cases/$n.out"; then bad "$n" "$(diff "$here/cases/$n.out" "$tmp/$n.out")"
+  else ok "$n"; fi
+  if [ $gc = 1 ]; then
+    if "$bin/coyote" build "$src" -o "$tmp/$n.ml" 2>/dev/null; then
+      "$bin/pvm" --gc-stress --allow-all "$tmp/$n.ml" <"$in" >"$tmp/$n.gc" 2>/dev/null
+      if same "$tmp/$n.gc" "$here/cases/$n.out"; then ok "$n (gc-stress)"; else bad "$n (gc-stress)" "$(diff "$here/cases/$n.out" "$tmp/$n.gc")"; fi
+    else bad "$n (gc-stress)" "compile failed"; fi
+  fi
+done
+
+echo "== projects (several files)"
+for d in "$here"/projects/*/; do
+  n="$(basename "$d")"; [[ -n "$filter" && "$n" != *"$filter"* ]] && continue
+  if [ $bless = 1 ]; then "$bin/coyote" run "$d/main.coy" >"$d/expected.out" 2>/dev/null; echo "  blessed $n"; continue; fi
+  "$bin/coyote" run "$d/main.coy" >"$tmp/$n.out" 2>"$tmp/$n.err" </dev/null
+  if same "$tmp/$n.out" "$d/expected.out"; then ok "project $n"; else bad "project $n" "$(diff "$d/expected.out" "$tmp/$n.out"; head -3 "$tmp/$n.err")"; fi
+done
+
+echo "== solutions (several projects)"
+# solutions/<name>/ holds a .cysln and its projects. expected.out: `cpx start` must print it; expected.err: `cpx check` must fail with those lines.
+for d in "$here"/solutions/*/; do
+  n="$(basename "$d")"; [[ -n "$filter" && "$n" != *"$filter"* ]] && continue
+  rm -rf "$tmp/sln-$n"; cp -r "$d" "$tmp/sln-$n"
+  if [ -f "$d/expected.out" ]; then
+    "$bin/cpx" -q -C "$tmp/sln-$n" start </dev/null 2>"$tmp/$n.err" | grep -v '^packed ' >"$tmp/$n.out"
+    if same "$tmp/$n.out" "$d/expected.out"; then ok "solution $n"; else bad "solution $n" "$(diff "$d/expected.out" "$tmp/$n.out"; head -3 "$tmp/$n.err")"; fi
+  else
+    if "$bin/cpx" -q -C "$tmp/sln-$n" check >"$tmp/$n.diag" 2>&1; then bad "solution $n" "was accepted"; continue; fi
+    missing=""
+    while IFS= read -r line; do
+      [ -z "$line" ] && continue
+      grep -qF -- "$line" "$tmp/$n.diag" || missing="$missing"$'\n'"missing diagnostic: $line"
+    done <"$d/expected.err"
+    if [ -n "$missing" ]; then bad "solution $n" "$missing$(cat "$tmp/$n.diag")"; else ok "solution $n"; fi
+  fi
+done
+
+echo "== project templates (cpm template)"
+if [ -z "$filter" ] || [[ "template" == *"$filter"* ]]; then
+  t="$tmp/tpl"; mkdir -p "$t/p" "$t/q"; export COYOTE_TEMPLATES="$t/store"
+  "$bin/cpm" -C "$t/p" init MyApp --vision >/dev/null; echo "notes" >"$t/p/readme.txt"; printf '\000\001\377' >"$t/p/logo.bin"
+  chk() { if eval "$2"; then ok "template: $1"; else bad "template: $1" "$(eval "$2" 2>&1 | head -3)"; fi; }
+  chk "export to a file" '"$bin/cpm" -C "$t/p" template export -o "$t/my.cytpl" --name "My App" --description demo >/dev/null && [ -s "$t/my.cytpl" ]'
+  chk "import" '"$bin/cpm" template import "$t/my.cytpl" >/dev/null && "$bin/cpm" template list | grep -q "^My App"'
+  chk "import refuses a duplicate" '! "$bin/cpm" template import "$t/my.cytpl" 2>/dev/null && "$bin/cpm" template import "$t/my.cytpl" --force >/dev/null'
+  chk "new project from a template" '"$bin/cpm" -C "$t/q" init Shiny --template "My App" >/dev/null && [ -f "$t/q/Shiny.cyproj" ] && grep -q Shiny "$t/q/windows/MainWindow.xml" && ! grep -rq MyApp "$t/q" && cmp -s "$t/p/logo.bin" "$t/q/logo.bin"'
+  chk "template never overwrites" '! "$bin/cpm" -C "$t/q" init Shiny --template "My App" 2>/dev/null'
+  chk "built-in template name" '"$bin/cpm" -C "$t/r" init Lib --template library >/dev/null && grep -q library "$t/r/packages.json"'
+  chk "unsafe template is refused" 'echo "{\"schemaVersion\":1,\"name\":\"x\",\"files\":[{\"path\":\"../e\",\"text\":\"\"}]}" >"$t/bad.cytpl" && ! "$bin/cpm" template import "$t/bad.cytpl" 2>/dev/null'
+  chk "remove" '"$bin/cpm" template remove "My App" >/dev/null && ! "$bin/cpm" template list | grep -q "^My App"'
+  chk "sln add/startup/remove" 'cp -r "$here/solutions/chain" "$t/s" && "$bin/cpm" -C "$t/s" sln startup App >/dev/null && "$bin/cpm" -C "$t/s" sln remove App >/dev/null && ! grep -q "\"App\"" "$t/s/Chain.cysln" && "$bin/cpm" -C "$t/s" sln add App >/dev/null && grep -q "\"App\"" "$t/s/Chain.cysln"'
+  unset COYOTE_TEMPLATES
+fi
+
+echo "== errors (must not compile)"
+for src in "$here"/errors/*.coy; do
+  n="$(basename "$src" .coy)"; [[ -n "$filter" && "$n" != *"$filter"* ]] && continue
+  if "$bin/coyote" check "$src" >"$tmp/$n.diag" 2>&1; then bad "$n" "compiled without errors"; continue; fi
+  missing=""
+  while IFS= read -r line; do
+    [ -z "$line" ] && continue
+    grep -qF -- "$line" "$tmp/$n.diag" || missing="$missing"$'\n'"missing diagnostic: $line"
+  done <"$here/errors/$n.err"
+  if [ -n "$missing" ]; then bad "$n" "$missing"; else ok "$n"; fi
+done
+
+if [ $native = 1 ]; then
+  echo "== native vs PVM"
+  out="$("$here/../tools/diff-native.sh" "$bin" "$here"/cases/*.coy 2>&1)"; echo "$out" | sed 's/^/  /'
+  n=$(echo "$out" | grep -c ": DIFFERENT"); fail=$((fail+n))
+fi
+
+echo "== $pass passed, $fail failed"
+exit $fail

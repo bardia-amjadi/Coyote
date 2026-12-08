@@ -1,0 +1,8 @@
+# Library 'Core': build it with `coyote lib pack .`, then `use "Core"` (or `use "./path/Core.lib"`).
+use "Standard"
+
+public class Core {
+    public shared method Greet(string who) {
+        Shell.PrintLine("Hello, " + who + "!")
+    }
+}

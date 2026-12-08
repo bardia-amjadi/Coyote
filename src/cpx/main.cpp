@@ -10,6 +10,7 @@
 
 #include "manifest.hpp"
 #include "process.hpp"
+#include "solution.hpp"
 
 #ifndef COYOTE_VERSION
 #define COYOTE_VERSION "0.0.0"
@@ -34,7 +35,10 @@ void usage(std::ostream& os) {
        << "  cpx [options] list         list the workflows\n"
        << "  cpx [options] check        validate packages.json\n"
        << "options:\n"
-       << "  -C <dir>   use the project in <dir> instead of the current directory\n"
+       << "  -C <dir>   use the project (or solution) in <dir> instead of the current directory\n"
+       << "  -S <file>  use the solution file <file> (*.cysln); also chosen when the folder has no project file but one *.cysln\n"
+       << "in a solution: build packs the libraries then builds every project; start builds what the startup project needs and runs it;\n"
+       << "  list shows the projects in build order; check validates the solution; any other workflow runs in every project that has it\n"
        << "  -q         do not print the steps being run\n"
        << "exit codes: 0 ok; a failing step's own exit code; 64 usage or packages.json error;\n"
        << "            127 a step's program could not be started\n";
@@ -119,11 +123,109 @@ bool readManifestText(const std::string& dir, std::string& out, std::string& pat
     return true;
 }
 
+
+// ---- solutions -----------------------------------------------------------------------------------
+
+int cannotRun(const std::string& what, const std::string& why) {
+    std::cerr << "cpx: error: " << what << ": " << why << "\n";
+    return kExitCannotRun;
+}
+
+// Runs `workflow` of one project in its own folder. Returns 0 or the exit code to stop with.
+int runInProject(const SolutionProject& p, const std::string& workflow, const std::string& siblingDir, bool quiet) {
+    std::error_code ec;
+    std::filesystem::current_path(p.dir, ec);
+    if (ec) return cannotRun(p.manifest.name, "cannot enter '" + p.dir + "': " + ec.message());
+    if (!quiet) std::cerr << "cpx: [" << p.manifest.name << "] " << workflow << "\n";
+    Runner r{p.manifest, siblingDir, quiet};
+    return r.run(workflow);
+}
+
+// A library project of a solution: pack it into <solution>/.coyote/libs.
+int packLibrary(const Solution& s, const SolutionProject& p, const std::string& siblingDir, bool quiet) {
+    std::error_code ec;
+    std::filesystem::create_directories(solutionLibsDir(s), ec);
+    if (ec) return cannotRun("cannot create '" + solutionLibsDir(s) + "'", ec.message());
+    std::filesystem::current_path(p.dir, ec);
+    if (!quiet) std::cerr << "cpx: [" << p.manifest.name << "] pack -> " << (std::filesystem::path(solutionLibsDir(s)) / solutionLibFile(p)).string() << "\n";
+    std::vector<std::string> argv{"coyote", "lib", "pack", p.dir, "-o", (std::filesystem::path(solutionLibsDir(s)) / solutionLibFile(p)).string()};
+    ProcessResult pr = runProcess(argv, siblingDir);
+    if (!pr.started) return cannotRun("[" + p.manifest.name + "] pack", pr.error);
+    if (pr.exitCode != 0) std::cerr << "cpx: [" << p.manifest.name << "] pack failed with exit code " << pr.exitCode << "\n";
+    return pr.exitCode;
+}
+
+int buildProjects(const Solution& s, const std::vector<int>& plan, const std::string& siblingDir, bool quiet) {
+    for (int i : plan) {
+        const SolutionProject& p = s.projects[static_cast<size_t>(i)];
+        int rc = p.manifest.type == "library" ? packLibrary(s, p, siblingDir, quiet) : runInProject(p, "build", siblingDir, quiet);
+        if (rc != 0) return rc;
+    }
+    return 0;
+}
+
+int solutionMain(const std::string& file, const std::string& command, const std::string& workflow, const std::string& argv0, bool quiet) {
+    Solution s;
+    try {
+        s = loadSolution(file);
+    } catch (const SolutionError& e) {
+        std::cerr << file;
+        if (e.line > 0) std::cerr << ":" << e.line << ":" << e.col;
+        std::cerr << ": error: " << e.message << "\n";
+        return kExitUsage;
+    }
+    const std::string sibling = executableDir(argv0.c_str());
+    if (command == "check") {
+        std::cout << "solution ok: " << s.name << ", " << s.projects.size() << " project(s)"
+                  << (s.startupIndex >= 0 ? ", startup " + s.projects[static_cast<size_t>(s.startupIndex)].manifest.name : std::string(", no startup project")) << "\n";
+        return 0;
+    }
+    if (command == "list") {
+        for (int i : s.order) {
+            const SolutionProject& p = s.projects[static_cast<size_t>(i)];
+            std::cout << p.manifest.name << "  " << p.manifest.type << "  " << p.path << (i == s.startupIndex ? "  (startup)" : "");
+            if (!p.refs.empty()) {
+                std::cout << "  uses";
+                for (int r : p.refs) std::cout << " " << s.projects[static_cast<size_t>(r)].manifest.name;
+            }
+            std::cout << "\n";
+        }
+        return 0;
+    }
+    if (workflow == "build") return buildProjects(s, s.order, sibling, quiet);
+    if (workflow == "start") {
+        if (s.startupIndex < 0) {
+            std::cerr << "cpx: error: " << s.file << ": no startup project. Set \"startup\" to the name of the app to run.\n";
+            return kExitUsage;
+        }
+        std::vector<int> plan = buildPlan(s, s.startupIndex);
+        plan.pop_back();  // the startup project itself is built by its own `start` workflow
+        int rc = buildProjects(s, plan, sibling, quiet);
+        if (rc != 0) return rc;
+        return runInProject(s.projects[static_cast<size_t>(s.startupIndex)], "start", sibling, quiet);
+    }
+    // any other workflow: every project that declares it, in build order
+    bool any = false;
+    for (int i : s.order) {
+        const SolutionProject& p = s.projects[static_cast<size_t>(i)];
+        if (!p.manifest.workflows.count(workflow)) continue;
+        any = true;
+        int rc = runInProject(p, workflow, sibling, quiet);
+        if (rc != 0) return rc;
+    }
+    if (!any) {
+        std::cerr << "cpx: error: no project of the solution has a workflow named '" << workflow << "'\n";
+        return kExitUsage;
+    }
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     std::vector<std::string> args(argv + 1, argv + argc);
     std::string dir = ".";
+    std::string solutionFile;
     bool quiet = false;
     std::vector<std::string> rest;
     for (size_t i = 0; i < args.size(); ++i) {
@@ -131,6 +233,11 @@ int main(int argc, char** argv) {
         if (a == "--help" || a == "-h") { usage(std::cout); return 0; }
         if (a == "--version") { std::cout << "cpx " COYOTE_VERSION "\n"; return 0; }
         if (a == "-q") { quiet = true; continue; }
+        if (a == "-S") {
+            if (i + 1 >= args.size()) { std::cerr << "cpx: error: '-S' needs a solution file\n"; return kExitUsage; }
+            solutionFile = args[++i];
+            continue;
+        }
         if (a == "-C") {
             if (i + 1 >= args.size()) { std::cerr << "cpx: error: '-C' needs a directory\n"; return kExitUsage; }
             dir = args[++i];
@@ -152,6 +259,14 @@ int main(int argc, char** argv) {
         workflow = command;
         command = "run";
     }
+
+    // A folder with no project file but a solution file is a solution.
+    if (solutionFile.empty() && coyote::pkg::findManifestFile(dir).empty()) {
+        std::vector<std::string> slns = findSolutionFiles(dir);
+        if (slns.size() > 1) { std::cerr << "cpx: error: '" << dir << "' has several solution files; choose one with -S <file>\n"; return kExitUsage; }
+        if (slns.size() == 1) solutionFile = (std::filesystem::path(dir) / slns[0]).string();
+    }
+    if (!solutionFile.empty()) return solutionMain(solutionFile, command, workflow, argv[0], quiet);
 
     std::string text, path;
     if (!readManifestText(dir, text, path)) return kExitUsage;

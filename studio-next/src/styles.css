@@ -257,3 +257,9 @@ kbd.k2 { margin-left: 6px; }
 .out-line.log-event { color: var(--accent); }
 .out-line[class*='log-'] { white-space: pre-wrap; word-break: break-word; font-size: 12px; }
 .statusbar .st.tester { background: var(--warn); color: #000; font-weight: 700; letter-spacing: .06em; }
+
+/* ---------- templates and solutions ---------- */
+.tile .tile-actions { position: absolute; top: 8px; right: 8px; display: flex; gap: 2px; opacity: 0; transition: opacity .12s; }
+.tile:hover .tile-actions, .tile.on .tile-actions { opacity: 1; }
+label.check { display: flex; align-items: center; gap: 8px; margin: 2px 0 10px; color: var(--muted); font-size: 12.5px; }
+.tag.startup { background: var(--accent-soft); color: var(--accent); }

@@ -35,6 +35,10 @@ GC stress and as native executables, the self-test apps (`SelfTest` = native sub
 features, DLL calls, HTTP; `SelfTestUi` = dialogs, you answer questions) and the `cpx` project flow. See [windows-verification.md](windows-verification.md).
 
 
+## Solutions and templates (0.14.0)
+
+`tests/run.sh` has two more sections. `solutions/<name>/` holds a `.cysln` and its projects; `expected.out` means `cpx -q -C dir start` must print it, `expected.err` means `cpx check` must fail with those lines (basic, chain, cycle, missing, badkey). The template section round-trips export, import, list, create, never-overwrite, unsafe paths, remove and `cpm sln`. The Studio Rust tests cover `read_solution`, the template list/`new_project --template` and the ancestor library folders.
+
 ## New Studio tests (0.13.0)
 
 `cd studio-next && npm test` (vitest: paths, themes incl. Monaco color format, XML round trip of the designer model, fuzzy matching, key matching) and `cd studio-next/src-tauri && cargo test` (toolchain discovery, settings, project file, search, runner, debug protocol, git, diagnostics, PTY). `npm run build` also type-checks. Not covered: Windows, the GUI itself (checked by hand with screenshots).

@@ -1,6 +1,6 @@
 // The only place that talks to the Rust side. Outside Tauri (plain browser: `npm run dev`, screenshots) a small mock answers instead.
 import { log, briefArgs, briefValue } from './lib/log';
-import type { AppInfo, Diagnostic, Entry, GitLog, GitStatus, LibsReply, ManifestInfo, ProjectReply, SearchOpts, SearchResult } from './types';
+import type { AppInfo, Diagnostic, Entry, GitLog, GitStatus, LibsReply, ManifestInfo, ProjectReply, SearchOpts, SearchResult, SolutionInfo, TemplateInfo } from './types';
 
 type Unlisten = () => void;
 const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -65,6 +65,16 @@ export const api = {
   projectOpen: (dir: string) => call<ProjectReply>('project_open', { dir }),
   projectRoot: (file: string) => call<ProjectReply>('project_root', { file }),
   projectNew: (parent: string, name: string, kind: string) => call<string>('project_new', { parent, name, kind }),
+  solutionRead: (dir: string) => call<SolutionInfo | null>('solution_read', { dir }),
+  solutionCmd: (dir: string, args: string[]) => call<string>('solution_cmd', { dir, args }),
+  runSolution: (file: string, workflow: string) => call<void>('run_solution', { file, workflow }),
+  pickSolution: () => call<string | null>('dialog_open_solution'),
+  templateList: () => call<TemplateInfo[]>('template_list'),
+  templateSave: (root: string, name: string, description: string, file?: string) => call<string>('template_save', { root, name, description, file }),
+  templateImport: (file: string, force: boolean) => call<string>('template_import', { file, force }),
+  templateExport: (name: string, file: string) => call<string>('template_export', { name, file }),
+  templateRemove: (name: string) => call<string>('template_remove', { name }),
+  pickTemplateFile: (save: boolean, defaultName?: string) => call<string | null>('dialog_template_file', { save, default: defaultName }),
   projectSave: (root: string, patch: Record<string, unknown>) => call<ManifestInfo>('project_save', { root, patch }),
   projectCreateFile: (dir: string, name: string, entry: string) => call<{ file: string; manifest: ManifestInfo }>('project_create_file', { dir, name, entry }),
   projectClean: (root: string) => call<string[]>('project_clean', { root }),

@@ -232,6 +232,78 @@ async fn project_new(st: State<'_, AppState>, parent: String, name: String, kind
 }
 
 #[tauri::command]
+async fn solution_read(dir: String) -> R<Value> {
+    Ok(project::read_solution(Path::new(&dir)).unwrap_or(Value::Null))
+}
+
+/// `cpm sln <args>` in `dir`: new, add, remove, startup.
+#[tauri::command]
+async fn solution_cmd(st: State<'_, AppState>, dir: String, args: Vec<String>) -> R<String> {
+    let mut a = vec!["sln"];
+    a.extend(args.iter().map(String::as_str));
+    actions::cpm_capture(&st.tc(), Path::new(&dir), &a)
+}
+
+#[tauri::command]
+async fn run_solution(app: AppHandle, st: State<'_, AppState>, file: String, workflow: String) -> R<()> {
+    actions::run_solution(&st.tc(), &st.run, Path::new(&file), &workflow, emitter(&app))
+}
+
+#[tauri::command]
+async fn template_list(st: State<'_, AppState>) -> R<Vec<Value>> {
+    actions::template_list(&st.tc())
+}
+
+/// Saves the project in `root` as a template: into the user's template folder, or into `file` when given.
+#[tauri::command]
+async fn template_save(st: State<'_, AppState>, root: String, name: String, description: String, file: Option<String>) -> R<String> {
+    let mut a = vec!["template", "export", "--name", &name, "--description", &description];
+    if let Some(f) = file.as_deref() {
+        a.extend(["-o", f]);
+    }
+    actions::cpm_capture(&st.tc(), Path::new(&root), &a)
+}
+
+#[tauri::command]
+async fn template_import(st: State<'_, AppState>, file: String, force: bool) -> R<String> {
+    let mut a = vec!["template", "import", file.as_str()];
+    if force {
+        a.push("--force");
+    }
+    actions::cpm_capture(&st.tc(), &std::env::temp_dir(), &a)
+}
+
+/// Writes the user template `name` to `file` (a copy of its .cytpl).
+#[tauri::command]
+async fn template_export(st: State<'_, AppState>, name: String, file: String) -> R<String> {
+    // `show` checks that the template exists and is valid before the file is copied
+    actions::cpm_capture(&st.tc(), &std::env::temp_dir(), &["template", "show", &name])?;
+    let src = actions::user_templates_dir().join(format!("{name}.cytpl"));
+    std::fs::copy(&src, &file).map_err(|e| e.to_string())?;
+    Ok(format!("exported {name} to {file}"))
+}
+
+#[tauri::command]
+async fn template_remove(st: State<'_, AppState>, name: String) -> R<String> {
+    actions::cpm_capture(&st.tc(), &std::env::temp_dir(), &["template", "remove", &name])
+}
+
+#[tauri::command]
+async fn dialog_template_file(save: bool, default: Option<String>) -> R<Option<String>> {
+    let d = rfd::FileDialog::new().add_filter("Coyote template", &["cytpl"]);
+    Ok(if save {
+        d.set_file_name(default.unwrap_or_else(|| "template.cytpl".into())).save_file().map(|p| s(&p))
+    } else {
+        d.pick_file().map(|p| s(&p))
+    })
+}
+
+#[tauri::command]
+async fn dialog_open_solution() -> R<Option<String>> {
+    Ok(rfd::FileDialog::new().add_filter("Coyote solution", &["cysln"]).pick_file().and_then(|p| p.parent().map(s)))
+}
+
+#[tauri::command]
 async fn project_save(root: String, patch: Value) -> R<project::ManifestInfo> {
     project::save_project(Path::new(&root), &patch)
 }
@@ -517,7 +589,7 @@ pub fn run() {
             app_info, set_setting, take_open_path, tool_versions, tool_doctor,
             dialog_open_folder, dialog_open_file, dialog_open_project, dialog_save_as,
             fs_list, fs_read, fs_write, fs_create, fs_mkdir, fs_rename, fs_delete, fs_reveal, fs_files, fs_search,
-            project_open, project_root, project_new, project_save, project_create_file, project_clean, lib_pack, lang_libs,
+            project_open, project_root, project_new, solution_read, solution_cmd, run_solution, template_list, template_save, template_import, template_export, template_remove, dialog_template_file, dialog_open_solution, project_save, project_create_file, project_clean, lib_pack, lang_libs,
             tool_check, tool_check_text, tool_format_text, tool_format, tool_show_ml,
             run_file, run_workflow, run_cpm, run_stdin, run_close_stdin, run_stop,
             debug_start, debug_break, debug_step, debug_stack, debug_vars, debug_globals,

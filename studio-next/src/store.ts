@@ -3,11 +3,11 @@ import { create } from 'zustand';
 import { api, errText, listen } from './api';
 import { applyTheme } from './theme';
 import { setMonacoTheme, initMonaco } from './lib/monaco';
-import { base, dirOf, isCodeBehind, join, keyOf, norm } from './lib/paths';
+import { base, dirOf, isCodeBehind, join, keyOf, norm, rel } from './lib/paths';
 import { disposeModel, ensureModel, markSaved, modelOf, reloadModel, savedText, setMarkers } from './lib/models';
 import { indexFile, forgetFile, loadLibs, loadWorkspace, setLangProject, setLangSettings, registerModelFile } from './lang/workspace';
 import { monaco } from './lib/monaco';
-import type { AppInfo, DebugEvent, DebugFrame, DebugVar, Diagnostic, GitStatus, ManifestInfo, Settings } from './types';
+import type { AppInfo, DebugEvent, DebugFrame, DebugVar, Diagnostic, GitStatus, ManifestInfo, Settings, SolutionInfo, TemplateInfo } from './types';
 
 export type DocKind = 'file' | 'virtual' | 'settings' | 'project' | 'designer' | 'diff' | 'welcome';
 export interface Doc { key: string; kind: DocKind; path: string; title: string; dirty: boolean; readOnly: boolean; extra?: string }
@@ -54,7 +54,9 @@ interface State {
   cursor: { line: number; col: number };
   focusLine: { key: string; line: number; col: number; n: number } | null;
   terminalCount: number;
-  projects: string[]; // every project folder found in the opened folder (a "solution")
+  projects: string[]; // every project folder found in the opened folder
+  solution: SolutionInfo | null; // the .cysln of the opened folder
+  templates: TemplateInfo[];
 }
 
 const emptyDebug: DebugState = { phase: 'idle', file: '', line: 0, stack: [], vars: [], globals: [], frame: 0 };
@@ -66,7 +68,7 @@ export const useStore = create<State>(() => ({
   docs: {}, groups: [{ id: 1, tabs: [], active: null }], activeGroup: 1,
   sideView: 'explorer', sideOpen: true, sideWidth: 280, panelOpen: false, panelTab: 'run', panelHeight: 260,
   treeVersion: 0, expanded: {}, selected: '', output: [], running: false, debug: emptyDebug, breakpoints: {}, problems: {}, git: null,
-  palette: { open: false, mode: 'commands', query: '' }, toasts: [], prompt: null, confirm: null, newProjectOpen: false, cursor: { line: 1, col: 1 }, focusLine: null, terminalCount: 0, projects: [],
+  palette: { open: false, mode: 'commands', query: '' }, toasts: [], prompt: null, confirm: null, newProjectOpen: false, cursor: { line: 1, col: 1 }, focusLine: null, terminalCount: 0, projects: [], solution: null, templates: [],
 }));
 
 const get = useStore.getState;
@@ -153,6 +155,8 @@ export async function initApp() {
 
 // ------------------------------------------------------------------ projects and folders
 export async function openPath(p: string) {
+  if (/\.cytpl$/i.test(p)) return importTemplate(p);
+  if (/\.cysln$/i.test(p)) return openFolder(dirOf(p));
   if (/\.(coy|xml|json|cyproj|md|txt)$/i.test(p)) {
     const r = await api.projectRoot(p);
     if (r.root && !get().root) await openFolder(r.root, true);
@@ -169,8 +173,9 @@ export async function openFolder(dir: string, quiet = false) {
   await closeEverything();
   const r = await api.projectOpen(dir);
   const projectRoot = r.root;
-  set({ root: dir, projectRoot, manifest: r.manifest, expanded: { [norm(dir)]: true }, selected: dir, treeVersion: get().treeVersion + 1, problems: {}, breakpoints: {}, git: null, projects: [] });
+  set({ root: dir, projectRoot, manifest: r.manifest, expanded: { [norm(dir)]: true }, selected: dir, treeVersion: get().treeVersion + 1, problems: {}, breakpoints: {}, git: null, projects: [], solution: null });
   void findProjects(dir);
+  void loadSolution(dir, !projectRoot);
   setLangProject(projectRoot ?? dir, (r.manifest?.manifest?.name as string) ?? base(dir));
   void api.setSetting('lastProjectDir', dir);
   set((s) => ({ settings: { ...s.settings, lastProjectDir: dir } }));
@@ -228,13 +233,150 @@ async function closeEverything() {
   set({ docs: {}, groups: [{ id: 1, tabs: [], active: null }], activeGroup: 1, problems: {} });
 }
 
-export async function newProject(parent: string, name: string, kind: string) {
+/** `addToSolution`: the new project joins the open solution (its folder is where the project is created) instead of replacing the workspace. */
+export async function newProject(parent: string, name: string, kind: string, addToSolution = false) {
   try {
     const dir = await api.projectNew(parent, name, kind);
     set({ newProjectOpen: false });
+    const sln = get().solution;
+    if (addToSolution && sln && get().root) {
+      const root = get().root as string;
+      await api.solutionCmd(root, ['add', rel(root, dir)]);
+      await loadSolution(root, false);
+      await refreshTree();
+      await setActiveProject(dir);
+      toast(`Added ${name} to ${sln.name}`, 'ok');
+      return;
+    }
     await openFolder(dir, true);
     toast(`Created ${name}`, 'ok');
   } catch (e) { toast(errText(e), 'err'); }
+}
+
+// ------------------------------------------------------------------ solutions (a .cysln file and the projects it lists)
+export async function loadSolution(dir: string, selectStartup = false) {
+  try {
+    const sln = await api.solutionRead(dir);
+    if (get().root !== dir) return;
+    set({ solution: sln });
+    if (sln && selectStartup && !sln.error) {
+      const p = sln.projects.find((x) => x.name === sln.startup) ?? sln.projects[0];
+      if (p) await setActiveProject(p.dir);
+    }
+  } catch { /* no solution */ }
+}
+
+async function solutionDo(args: string[], done?: string) {
+  const root = get().root;
+  if (!root) return;
+  try {
+    await api.solutionCmd(root, args);
+    await loadSolution(root, false);
+    if (done) toast(done, 'ok');
+  } catch (e) { toast(errText(e), 'err'); }
+}
+
+export async function newSolution() {
+  const name = await askText('New solution', 'MySolution', 'Name', 'Create');
+  if (!name) return;
+  if (!/^[A-Za-z][A-Za-z0-9_.-]*$/.test(name)) return toast('Start with a letter; use letters, digits, “_”, “.” or “-”.', 'err');
+  const parent = await api.pickFolder();
+  if (!parent) return;
+  const dir = join(parent, name);
+  try {
+    await api.mkdir(dir);
+    await api.solutionCmd(dir, ['new', name]);
+    await openFolder(dir, true);
+    set({ sideView: 'project', sideOpen: true });
+    toast(`Created solution ${name}. Add projects with New Project… or Add Existing Project…`, 'ok');
+  } catch (e) { toast(errText(e), 'err'); }
+}
+
+export async function openSolution() {
+  const d = await api.pickSolution();
+  if (d) await openFolder(d);
+}
+
+export async function addExistingProject() {
+  const root = get().root;
+  if (!root || !get().solution) return toast('Open a solution first (File → New Solution…)', 'info');
+  const d = await api.pickFolder();
+  if (!d) return;
+  await solutionDo(['add', rel(root, d)], `Added ${base(d)}`);
+}
+export const removeFromSolution = (name: string) => solutionDo(['remove', name], `Removed ${name}`);
+export const setStartupProject = (name: string) => solutionDo(['startup', name], `Startup project: ${name}`);
+
+/** Runs a cpx command (build, start, check, list) on the whole solution. */
+export async function runSolutionCommand(workflow: string) {
+  const sln = get().solution;
+  if (!sln) return toast('Open a solution first', 'info');
+  if (get().running) return toast('Something is already running', 'info');
+  await saveAll();
+  clearOutput();
+  showPanel('run');
+  out(`> cpx ${workflow}  (solution ${sln.name})\n`, 'cmd');
+  set({ running: true });
+  try { await api.runSolution(sln.file, workflow); } catch (e) { set({ running: false }); out(`${errText(e)}\n`, 'err'); }
+}
+
+// ------------------------------------------------------------------ project templates (.cytpl files, made and read by `cpm template`)
+export async function loadTemplates() {
+  try { set({ templates: await api.templateList() }); } catch { /* no toolchain yet */ }
+}
+
+/** Saves the active project into the user's template folder, so New Project offers it. */
+export async function saveAsTemplate() {
+  const root = get().projectRoot;
+  if (!root) return toast('Open a project first', 'info');
+  await saveAll();
+  const name = await askText('Save project as template', get().manifest?.manifest?.name ?? base(root), 'Template name', 'Next');
+  if (!name) return;
+  const description = (await askText('Save project as template', '', 'Description (shown in New Project)', 'Save')) ?? '';
+  try {
+    await api.templateSave(root, name, description);
+    await loadTemplates();
+    toast(`Template “${name}” saved. It is in the New Project dialog now.`, 'ok');
+  } catch (e) { toast(errText(e), 'err'); }
+}
+
+/** Writes the active project as a single .cytpl file to share. */
+export async function exportProjectAsTemplate() {
+  const root = get().projectRoot;
+  if (!root) return toast('Open a project first', 'info');
+  await saveAll();
+  const name = get().manifest?.manifest?.name ?? base(root);
+  const file = await api.pickTemplateFile(true, `${name}.cytpl`);
+  if (!file) return;
+  try { await api.templateSave(root, name, '', file); toast(`Template written to ${file}`, 'ok'); }
+  catch (e) { toast(errText(e), 'err'); }
+}
+
+export async function exportTemplate(id: string) {
+  const file = await api.pickTemplateFile(true, `${id}.cytpl`);
+  if (!file) return;
+  try { await api.templateExport(id, file); toast(`Template written to ${file}`, 'ok'); }
+  catch (e) { toast(errText(e), 'err'); }
+}
+
+export async function importTemplate(path?: string) {
+  const file = path ?? (await api.pickTemplateFile(false));
+  if (!file) return;
+  try {
+    await api.templateImport(file, false);
+  } catch (e) {
+    if (!/already exists/.test(errText(e))) return toast(errText(e), 'err');
+    if ((await askConfirm('Replace template?', `${errText(e).replace(/^cpm: error: /, '')}\nReplace it with the imported one?`, 'Replace')) !== 'yes') return;
+    try { await api.templateImport(file, true); } catch (e2) { return toast(errText(e2), 'err'); }
+  }
+  await loadTemplates();
+  toast('Template imported. It is in the New Project dialog now.', 'ok');
+}
+
+export async function removeTemplate(id: string) {
+  if ((await askConfirm('Delete template', `Delete the template “${id}”? Projects made from it are not affected.`, 'Delete', { danger: true })) !== 'yes') return;
+  try { await api.templateRemove(id); await loadTemplates(); toast(`Deleted template ${id}`, 'ok'); }
+  catch (e) { toast(errText(e), 'err'); }
 }
 
 // ------------------------------------------------------------------ documents and tabs
@@ -628,5 +770,5 @@ export function goTo(line: number, col = 1) {
 export const setCursor = (line: number, col: number) => set({ cursor: { line, col } });
 export const setPanelHeight = (h: number) => set({ panelHeight: Math.max(120, Math.min(h, 700)) });
 export const setSideWidth = (w: number) => set({ sideWidth: Math.max(200, Math.min(w, 560)) });
-export const setNewProjectOpen = (open: boolean) => set({ newProjectOpen: open });
+export const setNewProjectOpen = (open: boolean) => { set({ newProjectOpen: open }); if (open) void loadTemplates(); };
 export { loadLibs };
