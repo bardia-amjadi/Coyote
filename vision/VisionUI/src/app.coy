@@ -27,8 +27,10 @@ public class ApplicationBuilder {
 public class Application {
     public field Settings Configuration = new Settings()
     public field Logger Log = new Logger()
+    public field StyleRegistry Styles = new StyleRegistry()      # style packs and components (styles/ and models/ of the project, or added from code)
     hidden field array<Window> windows = new array<Window>(0)
     hidden field boolean prepared = false
+    hidden field boolean filesLoaded = false
 
     # Registers a window: the XML file ("~" = the folder of appsettings.json) and the code behind it.
     # The first mapped window is the main window.
@@ -60,14 +62,25 @@ public class Application {
 
     # Shows a mapped window (creating it on first use).
     public method Open(string name) {
+        LoadProjectFiles()
         Window? w = WindowNamed(name)
         if (w == null) { throw "VisionUI: no window named '" + name + "' is mapped" }
         w!.Realize()
     }
 
+    # Reads the project's styles/ and models/ folders (once). Prepare does this; call it yourself before Open.
+    public method LoadProjectFiles() {
+        if (filesLoaded) { return }
+        filesLoaded = true
+        if (here.Configuration.BaseDirectory == "") { return }
+        Styles.AddDirectory(Path.Combine(here.Configuration.BaseDirectory, "styles"))
+        Styles.AddDirectory(Path.Combine(here.Configuration.BaseDirectory, "models"))
+    }
+
     # Creates and shows the main window. Run does this itself; call it earlier to work with the window before Run (tests).
     public method Prepare() {
         if (prepared) { return }
+        LoadProjectFiles()
         if (windows.length == 0) { throw "VisionUI: no window is mapped (app.Map(\"~/windows/MainWindow.xml\", new MainWindow()))" }
         Log.Debug("ui backend: " + UiHost.Backend())
         windows[0].Realize()

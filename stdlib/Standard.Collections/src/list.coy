@@ -81,6 +81,80 @@ public class List<T> {
     }
     # A copy of the elements as an array.
     # Sorts the list in place with a comparer (stable): compare(a, b) is negative when a goes before b, 0 when equal, positive otherwise.
+    # Adds every element of another list.
+    method AddList(List<T> other) {
+        int i = 0
+        while (i < other.Count) {
+            items.push(other.Get(i))
+            i = i + 1
+        }
+    }
+    # Calls the function for every element, in order.
+    method ForEach(fn(T) action) {
+        in (var v of items) { action(v) }
+    }
+    # true when the test is true for some element / for every element.
+    method Any(fn(T) : boolean test): boolean {
+        in (var v of items) {
+            if (test(v)) { return true }
+        }
+        return false
+    }
+    method All(fn(T) : boolean test): boolean {
+        in (var v of items) {
+            if (!test(v)) { return false }
+        }
+        return true
+    }
+    # Index of the first element the test accepts, or -1.
+    method FindIndex(fn(T) : boolean test): int {
+        int i = 0
+        while (i < items.length) {
+            if (test(items[i])) { return i }
+            i = i + 1
+        }
+        return -1
+    }
+    # A new list with the elements the test accepts.
+    method Where(fn(T) : boolean test): List<T> {
+        var r = new List<T>()
+        in (var v of items) {
+            if (test(v)) { r.Add(v) }
+        }
+        return r
+    }
+    # Removes every element the test accepts; returns how many were removed.
+    method RemoveAll(fn(T) : boolean test): int {
+        array<T> keep = new array<T>(0)
+        in (var v of items) {
+            if (!test(v)) { keep.push(v) }
+        }
+        int removed = items.length - keep.length
+        items = keep
+        return removed
+    }
+    # A new list with count elements starting at start (shorter at the end of the list).
+    method Slice(int start, int count): List<T> {
+        var r = new List<T>()
+        int i = start
+        while (i < start + count && i < items.length) {
+            if (i >= 0) { r.Add(items[i]) }
+            i = i + 1
+        }
+        return r
+    }
+    # Exchanges two elements.
+    method Swap(int a, int b) {
+        T tmp = items[a]
+        items[a] = items[b]
+        items[b] = tmp
+    }
+    # A copy of the list.
+    method Copy(): List<T> {
+        var r = new List<T>()
+        r.AddAll(items)
+        return r
+    }
     method Sort(fn(T, T) : int compare) { items = Sorted(items, compare) }
     method ToArray(): array<T> { return items.copy() }
 }
@@ -171,4 +245,58 @@ public class Pair<A, B> {
         here.first = first
         here.second = second
     }
+}
+
+# Generic helpers over lists (a generic method cannot live inside a class, so these are top-level; the type arguments are inferred):
+#   List<string> names = MapList(people, (Person p) : string => p.Name)       int n = ReduceList(xs, 0, (int a, int b) : int => a + b)
+public method MapList<T, R>(List<T> source, fn(T) : R convert): List<R> {
+    var r = new List<R>()
+    int i = 0
+    while (i < source.Count) {
+        r.Add(convert(source.Get(i)))
+        i = i + 1
+    }
+    return r
+}
+public method ReduceList<T, R>(List<T> source, R start, fn(R, T) : R combine): R {
+    R acc = start
+    int i = 0
+    while (i < source.Count) {
+        acc = combine(acc, source.Get(i))
+        i = i + 1
+    }
+    return acc
+}
+public method FromArray<T>(array<T> values): List<T> {
+    var r = new List<T>()
+    r.AddAll(values)
+    return r
+}
+
+# A key -> value table (a thin, safer wrapper over map<K, V>). K is int, long, byte, string, char, boolean or Guid.
+public class Dictionary<K, V> {
+    field map<K, V> data = new map<K, V>()
+
+    constructor() { }
+    property int Count { get { return data.length } }
+    # Adds or replaces.
+    method Set(K key, V value) { data[key] = value }
+    # Adds a new key; false (and no change) when the key exists.
+    method Add(K key, V value): boolean {
+        if (data.containsKey(key)) { return false }
+        data[key] = value
+        return true
+    }
+    # The value for a key (a runtime error when missing: check ContainsKey or use GetOr).
+    method Get(K key): V { return data[key] }
+    method GetOr(K key, V fallback): V {
+        if (data.containsKey(key)) { return data[key] }
+        return fallback
+    }
+    method ContainsKey(K key): boolean { return data.containsKey(key) }
+    method Remove(K key): boolean { return data.remove(key) }
+    method Clear() { data = new map<K, V>() }
+    # Keys and values in insertion order.
+    method Keys(): array<K> { return data.keys() }
+    method Values(): array<V> { return data.values() }
 }

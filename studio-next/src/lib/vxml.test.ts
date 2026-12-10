@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cloneNode, decodeEntities, encodeAttr, findNode, getAttr, moveNode, newNode, nudge, parseXml, removeNode, serializeXml, setAttr, XmlError } from './vxml';
+import { cloneNode, decodeEntities, encodeAttr, findNode, getAttr, moveNode, newNode, nudge, parseXml, removeNode, serializeXml, setAttr, XmlError, TOOLBOX, ATTRS_BY_TAG, DESIGNS, DESIGN_LOOK, STYLE_PACKS, PACK_STYLES, designOf, isContainer } from './vxml';
 
 const SRC = `<Window ns="A.B" name="MainWindow">
     <Meta>
@@ -57,5 +57,25 @@ describe('vxml', () => {
     expect(() => parseXml('<Window>\n text\n</Window>')).toThrow(/text between/);
     expect(() => parseXml('<Window a=1 />')).toThrow(/quoted/);
     expect(() => parseXml('')).toThrow(/root element/);
+  });
+});
+
+describe('0.17 controls and design packs', () => {
+  it('every toolbox tag has attribute specs, and every design a look', () => {
+    for (const t of TOOLBOX) expect(ATTRS_BY_TAG[t.tag], t.tag).toBeTruthy();
+    for (const d of DESIGNS) expect(DESIGN_LOOK[d], d).toBeTruthy();
+    for (const p of STYLE_PACKS) expect(DESIGN_LOOK[p], p).toBeTruthy();
+    for (const tag of Object.keys(PACK_STYLES)) expect(ATTRS_BY_TAG[tag], tag).toBeTruthy();
+  });
+  it('reads the design from both import forms', () => {
+    expect(designOf('VisionUI.Designs.Nord')).toBe('Nord');
+    expect(designOf('VisionUI.Packages.Designs.Material')).toBe('Material');
+    expect(designOf('Nothing.Here')).toBe('Default');
+  });
+  it('a group box holds controls; a style import survives a round trip', () => {
+    expect(isContainer(newNode('GroupBox'))).toBe(true);
+    const src = '<Window ns="A" name="W">\n    <Meta>\n        <Import src="VisionUI.Designs.Nord" type="Style" />\n    </Meta>\n    <GroupBox text="G">\n        <ToggleButton text="x" />\n    </GroupBox>\n</Window>\n';
+    const tree = parseXml(src);
+    expect(serializeXml(tree)).toBe(src);
   });
 });

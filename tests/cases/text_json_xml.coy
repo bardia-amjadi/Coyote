@@ -1,0 +1,52 @@
+# Standard.Text.Json and Standard.Text.Xml: parse, read, build, write, round trip, strict mode, errors.
+use "Standard"
+use "Standard.Text.Json"
+use "Standard.Text.Xml"
+
+var cfg = Json.Parse("{ \"name\": \"Coyote\", \"port\": 8080, \"pi\": 3.5, \"on\": true, \"tags\": [\"a\", \"b\"], \"server\": { \"ports\": [80, 443] }, // comment\n \"nothing\": null, }", "cfg")
+Shell.PrintLine(cfg.GetString("name", "?") + " " + cfg.GetInt("port", 0) + " " + cfg.GetDouble("pi", 0.0) + " " + cfg.GetBool("on", false))
+Shell.PrintLine("missing: " + cfg.GetInt("nope", -1) + " tags=" + cfg.Find("tags")!.Count + " second=" + cfg.Path("tags.1")!.AsString("") + " https=" + cfg.Path("server.ports.1")!.AsInt(0))
+Shell.PrintLine("null? " + cfg.Find("nothing")!.IsNull() + " object? " + cfg.Find("server")!.IsObject())
+
+var o = Json.Object()
+o.Set("title", Json.String("Say \"hi\"\n"))
+o.Set("n", Json.Int(3))
+var arr = Json.Array()
+arr.Add(Json.Bool(true))
+arr.Add(Json.Null())
+arr.Add(Json.Number(2.5))
+o.Set("list", arr)
+o.Set("empty", Json.Object())
+o.Set("n", Json.Int(4))
+Shell.PrintLine(o.ToText(0))
+Shell.PrintLine(o.ToText(2))
+var back = Json.Parse(o.ToText(2), "back")
+Shell.PrintLine("round trip same: " + (back.ToText(0) == o.ToText(0)))
+o.RemoveKey("empty")
+Shell.PrintLine(o.ToText(0))
+
+array<string> bad = ["{\"a\":1,}", "[1 2]", "{\"a\":1} // x", "[1,,2]", "{\"a\" 1}", "[1, 2"]
+in (var b of bad) {
+    try {
+        Json.ParseStrict(b, "strict")
+        Shell.PrintLine("accepted: " + b)
+    } catch (e) { Shell.PrintLine("strict error: " + e.Message) }
+}
+Shell.PrintLine("strict ok: " + Json.ParseStrict("{\"a\":[1,2,{\"b\":null}]}", "s").ToText(0))
+
+var x = Xml.Parse("<?xml version=\"1.0\"?><app name=\"Demo\"><window id=\"main\" title=\"A &amp; B\"><label>Hello</label></window><window id=\"second\" /></app>", "x")
+Shell.PrintLine(x.Name + " " + x.Attr("name", "") + " windows=" + x.ChildrenNamed("window").length)
+Shell.PrintLine(x.Find("window/label")!.Text + " | " + x.Child("window")!.Attr("title", ""))
+var root = Xml.Create("project")
+root.Set("name", "A<B")
+var item = root.AddChild("item")
+item.Set("id", "1")
+item.Text = "x & y"
+root.AddChild("empty")
+Shell.PrintLine(root.ToText(0))
+Shell.PrintLine(Xml.WriteDocument(root, 2))
+var again = Xml.Parse(root.ToText(0), "again")
+Shell.PrintLine("xml round trip same: " + (again.ToText(0) == root.ToText(0)))
+root.Remove("name")
+Shell.PrintLine(root.ToText(0))
+try { Xml.Parse("<a><b></a>", "bad.xml") } catch (e) { Shell.PrintLine("xml error: " + e.Message) }

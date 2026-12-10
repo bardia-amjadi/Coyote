@@ -156,6 +156,9 @@ The `Community` family (`use "Community"` for all of it, or `use "Community.Text
 * **`Community.Text`**: `Regex`. `new Regex("(\\d+)-(\\d+)")`, then `IsMatch`, `Match`, `MatchFrom`, `Matches`, `Replace` (`$1`, `${name}`, `$0`, `$$`), `ReplaceFirst`, `Split`; `new Regex(pattern, RegexOptions.IgnoreCase + RegexOptions.Multiline)`, `Regex.Escape`, `Regex.IsMatchText`, `Regex.ReplaceText`. A `Match` has `Success Value Index Length Groups`, `Text(n)`, `GetGroup(n)`, `GetNamed("name")`. Supported: literals, `.`, `[sets]` and ranges, `\d \w \s` (and capitals), `\b \B \A \z \Z ^ $`, groups, `(?:)`, named groups `(?<n>)`, `|`, `* + ? {n,m}` with lazy `?` versions, back references `\1` and `\k<n>`, look-ahead `(?= )` `(?! )`, inline flags `(?i) (?m) (?s) (?i: )`, escapes `\n \t \xHH \uHHHH`. Not supported: look-behind, atomic groups, possessive quantifiers, `\p{..}`. It is a backtracking engine: a pattern such as `(a*)*b` on a long text of `a` takes exponential time, so every search stops with an error after `StepLimit` steps (default 20 million). Case folding covers ASCII, Latin-1, Greek and Cyrillic. Positions are in characters, as in Standard.Text.
 * **`Community.Timer`**: `Stopwatch` (`StartNew Start Stop Reset Restart ElapsedMs`), and cooperative timers: `Timer.After(ms, fn)`, `Timer.Every(ms, fn)`, `Timer.RunAll()`, `Timer.StopAll()`, or your own `Timers` loop (`Add RunOnce Run RunFor RequestStop Count`). Programs have one thread, so timers fire only while a timer loop runs. `ElapsedMs()` and `DueIn()` return `long` (0.7).
 
+## Standard.Text.Json and Standard.Text.Xml (0.17.0)
+`use "Standard.Text.Json"` (parse, query, build and write JSON) and `use "Standard.Text.Xml"` (parse, query, write XML). They were moved out of VisionUI, are part of the `Standard` umbrella, and are covered by `tests/cases/text_json_xml.coy`. Libraries inside `Standard` must `use "Standard.Text"`, not `use "Standard"` (cycle).
+
 ## Not implemented
 
 

@@ -1,0 +1,395 @@
+# Standard.Text.Json: a JSON reader and writer. The reader is forgiving (used for appsettings.json).
+# Forgiving means: // and /* */ comments are skipped, a missing comma between members is accepted, trailing commas are accepted.
+use "Standard.Text"
+hand:text length(string s): int
+hand:text substring(string s, int start, int count): string
+hand:text charAt(string s, int index): char
+
+# One JSON value. Kind: 0 null, 1 boolean, 2 number, 3 string, 4 array, 5 object.
+public class JsonValue {
+    public field int Kind = 0
+    public field string Text = ""            # the text of a string, the source text of a number, "true"/"false" for a boolean
+    public field array<JsonValue> Items = new array<JsonValue>(0)   # array items, or object member values
+    public field array<string> Keys = new array<string>(0)          # object member names (parallel to Items)
+
+    public method IsNull(): boolean { return Kind == 0 }
+    public method IsObject(): boolean { return Kind == 5 }
+    public method IsArray(): boolean { return Kind == 4 }
+    # Number of array items or object members.
+    property int Count { get { return Items.length } }
+    # The array item at an index (null when out of range).
+    public method At(int index): JsonValue? {
+        if (index < 0 || index >= Items.length) { return null }
+        return Items[index]
+    }
+    # Typed reads of this value. A value of another kind gives the fallback.
+    public method AsString(string fallback): string {
+        if (Kind == 3 || Kind == 2 || Kind == 1) { return Text }
+        return fallback
+    }
+    public method AsInt(int fallback): int {
+        if (Kind == 2) { return int(Text) }
+        return fallback
+    }
+    public method AsDouble(double fallback): double {
+        if (Kind == 2) { return double(Text) }
+        return fallback
+    }
+    public method AsBool(boolean fallback): boolean {
+        if (Kind == 1) { return Text == "true" }
+        return fallback
+    }
+    # Typed reads of an object member: `cfg.GetInt("port", 8080)`.
+    public method GetString(string key, string fallback): string {
+        JsonValue? v = Find(key)
+        if (v == null) { return fallback }
+        return v!.AsString(fallback)
+    }
+    public method GetInt(string key, int fallback): int {
+        JsonValue? v = Find(key)
+        if (v == null) { return fallback }
+        return v!.AsInt(fallback)
+    }
+    public method GetDouble(string key, double fallback): double {
+        JsonValue? v = Find(key)
+        if (v == null) { return fallback }
+        return v!.AsDouble(fallback)
+    }
+    public method GetBool(string key, boolean fallback): boolean {
+        JsonValue? v = Find(key)
+        if (v == null) { return fallback }
+        return v!.AsBool(fallback)
+    }
+    # A value by dotted path: v.Path("server.ports.0") (object members by name, array items by number); null when missing.
+    public method Path(string path): JsonValue? {
+        JsonValue cur = here
+        in (var part of path.Split(".")) {
+            if (part != "") {
+                JsonValue? next = null
+                if (cur.Kind == 5) { next = cur.Find(part) }
+                else if (cur.Kind == 4) { next = cur.At(int(part)) }
+                if (next == null) { return null }
+                cur = next!
+            }
+        }
+        return cur
+    }
+    # Building: obj.Set("name", Json.String("x")) / list.Add(Json.Number(3)). Set replaces an existing member.
+    public method Set(string key, JsonValue value) {
+        if (Kind != 5) { throw "Json: Set works on an object" }
+        int i = 0
+        while (i < Keys.length) {
+            if (Keys[i] == key) {
+                Items[i] = value
+                return
+            }
+            i = i + 1
+        }
+        Keys.push(key)
+        Items.push(value)
+    }
+    public method Add(JsonValue value) {
+        if (Kind != 4) { throw "Json: Add works on an array" }
+        Items.push(value)
+    }
+    # Removes an object member.
+    public method RemoveKey(string key) {
+        array<string> ks = new array<string>(0)
+        array<JsonValue> vs = new array<JsonValue>(0)
+        int i = 0
+        while (i < Keys.length) {
+            if (Keys[i] != key) {
+                ks.push(Keys[i])
+                vs.push(Items[i])
+            }
+            i = i + 1
+        }
+        Keys = ks
+        Items = vs
+    }
+    # The JSON text of this value (indent = spaces per level, 0 = compact).
+    public method ToText(int indent): string { return Json.Stringify(here, indent) }
+    # The member of an object with this name, or null.
+    public method Find(string key): JsonValue? {
+        int i = 0
+        while (i < Keys.length) {
+            if (Keys[i] == key) { return Items[i] }
+            i = i + 1
+        }
+        return null
+    }
+}
+
+class JsonReader {
+    field string text = ""
+    field int pos = 0
+    field int n = 0
+    field string source = "JSON"
+    field boolean Strict = false
+
+    constructor(string t, string src) {
+        text = t
+        n = length(t)
+        source = src
+    }
+
+    method Fail(string msg) {
+        int line = 1
+        int i = 0
+        while (i < pos && i < n) {
+            if (charAt(text, i) == '\n') { line = line + 1 }
+            i = i + 1
+        }
+        throw source + ": line " + line + ": " + msg
+    }
+
+    method SkipSpace() {
+        boolean more = true
+        while (more) {
+            more = false
+            while (pos < n && (charAt(text, pos) == ' ' || charAt(text, pos) == '\t' || charAt(text, pos) == '\r' || charAt(text, pos) == '\n')) { pos = pos + 1 }
+            if (Strict && pos + 1 < n && charAt(text, pos) == '/' && (charAt(text, pos + 1) == '/' || charAt(text, pos + 1) == '*')) { Fail("comments are not allowed in strict JSON") }
+            if (pos + 1 < n && charAt(text, pos) == '/' && charAt(text, pos + 1) == '/') {
+                while (pos < n && charAt(text, pos) != '\n') { pos = pos + 1 }
+                more = true
+            } else if (pos + 1 < n && charAt(text, pos) == '/' && charAt(text, pos + 1) == '*') {
+                pos = pos + 2
+                while (pos + 1 < n && !(charAt(text, pos) == '*' && charAt(text, pos + 1) == '/')) { pos = pos + 1 }
+                pos = pos + 2
+                more = true
+            }
+        }
+    }
+
+    method AtEnd(): boolean { return pos >= n }
+
+    method Hex(char c): int {
+        if (c >= '0' && c <= '9') { return int(c) - int('0') }
+        if (c >= 'a' && c <= 'f') { return int(c) - int('a') + 10 }
+        if (c >= 'A' && c <= 'F') { return int(c) - int('A') + 10 }
+        Fail("bad hex digit in \\u escape")
+        return 0
+    }
+
+    method ReadString(): string {
+        pos = pos + 1
+        string r = ""
+        while (true) {
+            if (pos >= n) { Fail("the string is not closed") }
+            char c = charAt(text, pos)
+            if (c == '"') { pos = pos + 1; return r }
+            if (c == '\\') {
+                pos = pos + 1
+                if (pos >= n) { Fail("the string is not closed") }
+                char e = charAt(text, pos)
+                if (e == 'n') { r = r + "\n" }
+                else if (e == 't') { r = r + "\t" }
+                else if (e == 'r') { r = r + "\r" }
+                else if (e == 'u') {
+                    if (pos + 4 >= n) { Fail("bad \\u escape") }
+                    int code = Hex(charAt(text, pos + 1)) * 4096 + Hex(charAt(text, pos + 2)) * 256 + Hex(charAt(text, pos + 3)) * 16 + Hex(charAt(text, pos + 4))
+                    r = r + string(char(code))
+                    pos = pos + 4
+                } else { r = r + string(e) }
+                pos = pos + 1
+            } else {
+                r = r + string(c)
+                pos = pos + 1
+            }
+        }
+        return r
+    }
+
+    method Value(): JsonValue {
+        SkipSpace()
+        if (pos >= n) { Fail("a value is missing") }
+        char c = charAt(text, pos)
+        var v = new JsonValue()
+        if (c == '{') {
+            v.Kind = 5
+            pos = pos + 1
+            boolean sawComma = false
+            while (true) {
+                SkipSpace()
+                if (pos >= n) { Fail("the object is not closed") }
+                if (charAt(text, pos) == '}') {
+                    if (Strict && sawComma) { Fail("a trailing comma is not allowed in strict JSON") }
+                    pos = pos + 1
+                    break
+                }
+                if (charAt(text, pos) == ',') {
+                    if (Strict && (v.Keys.length == 0 || sawComma)) { Fail("an unexpected ','") }
+                    sawComma = true
+                    pos = pos + 1
+                    continue
+                }
+                if (Strict && v.Keys.length > 0 && !sawComma) { Fail("',' is expected between members") }
+                sawComma = false
+                if (charAt(text, pos) != '"') { Fail("a member name in double quotes is expected") }
+                string key = ReadString()
+                SkipSpace()
+                if (pos >= n || charAt(text, pos) != ':') { Fail("':' is expected after the member name '" + key + "'") }
+                pos = pos + 1
+                v.Keys.push(key)
+                v.Items.push(Value())
+            }
+        } else if (c == '[') {
+            v.Kind = 4
+            pos = pos + 1
+            boolean sawComma = false
+            while (true) {
+                SkipSpace()
+                if (pos >= n) { Fail("the array is not closed") }
+                if (charAt(text, pos) == ']') {
+                    if (Strict && sawComma) { Fail("a trailing comma is not allowed in strict JSON") }
+                    pos = pos + 1
+                    break
+                }
+                if (charAt(text, pos) == ',') {
+                    if (Strict && (v.Items.length == 0 || sawComma)) { Fail("an unexpected ','") }
+                    sawComma = true
+                    pos = pos + 1
+                    continue
+                }
+                if (Strict && v.Items.length > 0 && !sawComma) { Fail("',' is expected between items") }
+                sawComma = false
+                v.Items.push(Value())
+            }
+        } else if (c == '"') {
+            v.Kind = 3
+            v.Text = ReadString()
+        } else {
+            int start = pos
+            while (pos < n) {
+                char d = charAt(text, pos)
+                if (d == ',' || d == '}' || d == ']' || d == ' ' || d == '\t' || d == '\r' || d == '\n' || d == ':') { break }
+                pos = pos + 1
+            }
+            string word = substring(text, start, pos - start)
+            if (word == "true" || word == "false") { v.Kind = 1; v.Text = word }
+            else if (word == "null") { v.Kind = 0 }
+            else if (length(word) > 0 && ((charAt(word, 0) >= '0' && charAt(word, 0) <= '9') || charAt(word, 0) == '-')) { v.Kind = 2; v.Text = word }
+            else { pos = start; Fail("unexpected '" + word + "'") }
+        }
+        return v
+    }
+}
+
+public class Json {
+    # Parses JSON text; 'source' names the file in error messages.
+    public shared method Parse(string text, string source): JsonValue {
+        var r = new JsonReader(text, source)
+        var v = r.Value()
+        r.SkipSpace()
+        return v
+    }
+
+    # Strict parsing: comments, missing and trailing commas are errors.
+    public shared method ParseStrict(string text, string source): JsonValue {
+        var r = new JsonReader(text, source)
+        r.Strict = true
+        var v = r.Value()
+        r.SkipSpace()
+        if (r.AtEnd() == false) { r.Fail("unexpected text after the value") }
+        return v
+    }
+    public shared method Null(): JsonValue { return new JsonValue() }
+    public shared method Bool(boolean b): JsonValue {
+        var v = new JsonValue()
+        v.Kind = 1
+        if (b) { v.Text = "true" } else { v.Text = "false" }
+        return v
+    }
+    public shared method Number(double d): JsonValue {
+        var v = new JsonValue()
+        v.Kind = 2
+        v.Text = "" + d
+        return v
+    }
+    public shared method Int(int i): JsonValue {
+        var v = new JsonValue()
+        v.Kind = 2
+        v.Text = "" + i
+        return v
+    }
+    public shared method String(string s): JsonValue {
+        var v = new JsonValue()
+        v.Kind = 3
+        v.Text = s
+        return v
+    }
+    public shared method Object(): JsonValue {
+        var v = new JsonValue()
+        v.Kind = 5
+        return v
+    }
+    public shared method Array(): JsonValue {
+        var v = new JsonValue()
+        v.Kind = 4
+        return v
+    }
+    # Makes text safe inside a JSON string (without the quotes).
+    public shared method Escape(string s): string {
+        string r = ""
+        int i = 0
+        while (i < length(s)) {
+            char c = charAt(s, i)
+            if (c == '"') { r = r + "\\\"" }
+            else if (c == '\\') { r = r + "\\\\" }
+            else if (c == '\n') { r = r + "\\n" }
+            else if (c == '\r') { r = r + "\\r" }
+            else if (c == '\t') { r = r + "\\t" }
+            else if (int(c) < 32) { r = r + "\\u00" + HexDigit(int(c) / 16) + HexDigit(int(c) % 16) }
+            else { r = r + string(c) }
+            i = i + 1
+        }
+        return r
+    }
+    hidden shared method HexDigit(int d): string {
+        if (d < 10) { return "" + d }
+        return string(char(int('a') + d - 10))
+    }
+    # Writes a value as JSON text. indent = spaces per level (0 = compact).
+    public shared method Stringify(JsonValue v, int indent): string { return Write(v, indent, 0) }
+    hidden shared method Pad(int n): string {
+        string r = ""
+        int i = 0
+        while (i < n) {
+            r = r + " "
+            i = i + 1
+        }
+        return r
+    }
+    hidden shared method Write(JsonValue v, int indent, int level): string {
+        if (v.Kind == 0) { return "null" }
+        if (v.Kind == 1 || v.Kind == 2) { return v.Text }
+        if (v.Kind == 3) { return "\"" + Escape(v.Text) + "\"" }
+        string nl = "\n"
+        string pad = Pad(indent * (level + 1))
+        string padEnd = Pad(indent * level)
+        string colon = ": "
+        if (indent == 0) {
+            nl = ""
+            pad = ""
+            padEnd = ""
+            colon = ":"
+        }
+        if (v.Items.length == 0) {
+            if (v.Kind == 4) { return "[]" }
+            return "{}"
+        }
+        string s = ""
+        if (v.Kind == 4) { s = "[" } else { s = "{" }
+        int i = 0
+        while (i < v.Items.length) {
+            if (i > 0) { s = s + "," }
+            s = s + nl + pad
+            if (v.Kind == 5) { s = s + "\"" + Escape(v.Keys[i]) + "\"" + colon }
+            s = s + Write(v.Items[i], indent, level + 1)
+            i = i + 1
+        }
+        s = s + nl + padEnd
+        if (v.Kind == 4) { return s + "]" }
+        return s + "}"
+    }
+}

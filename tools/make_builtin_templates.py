@@ -51,6 +51,10 @@ def collect():
                     p = os.path.join(root, n)
                     rel = os.path.relpath(p, d).replace(os.sep, '/')
                     files.append((rel, open(p, 'rb').read().replace(b'\r\n', b'\n')))
+            if t == 'vui':  # every Windows App template carries the design packs it imports, and an empty models/ folder
+                for pk in ('Material', 'Bootstrap'):
+                    files.append((f'styles/{pk}.xml', open(os.path.join(ROOT, 'vision', 'styles', f'{pk}.xml'), 'rb').read().replace(b'\r\n', b'\n')))
+                files.append(('models/.gitkeep', b''))
             files.sort()
             items.append((f'{t}/{tid}', meta['title'], meta['description'], TYPES[t], files))
     return items

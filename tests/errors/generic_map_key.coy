@@ -1,0 +1,3 @@
+use "Standard"
+class P { }
+var d = new Dictionary<P, int>()

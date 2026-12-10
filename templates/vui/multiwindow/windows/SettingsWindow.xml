@@ -1,0 +1,10 @@
+<Window ns="$namespace$.Windows" name="SettingsWindow">
+    <Meta>
+        <Basic title="Settings" width="360" height="200" />
+        <Import src="VisionUI.Designs.Material" type="Style" />
+    </Meta>
+
+    <Label text="Settings" style="Material.Subheading" margin="8" />
+    <Label text="Your name" style="Material.Muted" />
+    <TextBox id="name" text="World" onChange="NameChanged" />
+</Window>

@@ -138,6 +138,68 @@ PY
   chk "bad application version is an error" '! "$bin/cpx" -q -C "$x/bad" check 2>"$x/bad2.err"; grep -qi "version" "$x/bad2.err"'
 fi
 
+echo "== Vision design packs (vision/styles)"
+if [ -z "$filter" ] || [[ "packs" == *"$filter"* ]]; then
+  pk="$tmp/packs"; mkdir -p "$pk/styles" "$pk/models"
+  cp "$here/../vision/styles/"*.xml "$pk/styles/"
+  printf '{ "Targeting": { "Platform": "Windows" }, "Logging": { "Level": "Error" } }' >"$pk/appsettings.json"
+  cat >"$pk/main.coy" <<'COY'
+use "Standard"
+use "VisionUI"
+var builder = ApplicationBuilder.Create()
+builder.Configuration.Setup("appsettings.json")
+var app = builder.Build()
+app.LoadProjectFiles()
+int n = 0
+in (var p of app.Styles.Packs) {
+    string ns = p.Ns
+    string name = ns.Substring(17, ns.Length() - 17)
+    string xml = "<Window ns=\"T\" name=\"W\"><Meta><Basic title=\"" + name + "\" width=\"400\" height=\"300\" /><Import src=\"" + ns + "\" type=\"Style\" /></Meta>" +
+        "<Label text=\"Hi\" style=\"" + name + ".Heading\" /><Button text=\"Go\" style=\"" + name + ".DangerButton\" /><Card style=\"" + name + ".Card\"><Link text=\"x\" style=\"" + name + ".Link\" /></Card></Window>"
+    var a = ApplicationBuilder.Create().Build()
+    a.Styles = app.Styles
+    a.MapText(xml, name + ".xml", new Window())
+    a.Prepare()
+    n = n + 1
+}
+Shell.PrintLine("packs ok: " + n)
+COY
+  if absbin="$(cd "$bin" && pwd)"; (cd "$pk" && "$absbin/coyote" run main.coy >out.txt 2>err.txt) && grep -q "packs ok: 8" "$pk/out.txt"; then ok "all 8 design packs load and apply"; else bad "design packs" "$(cat "$pk/out.txt" "$pk/err.txt" | head -5)"; fi
+  # the setup layout: Material + Bootstrap travel with Vision UI, every other pack is its own optional component
+  st="$tmp/stage"; mkdir -p "$st/bin" "$st/libs" "$st/docs" "$st/samples" "$st/assets" "$st/studio" "$st/vision/libs" "$st/vision/styles" "$st/extras"
+  : >"$st/bin/coyote.exe"; : >"$st/libs/standard.lib"; : >"$st/studio/CoyoteStudio.exe"; : >"$st/vision/libs/visionui.lib"; : >"$st/coyote.ico"; echo 0.0.0 >"$st/VERSION"
+  cp "$here/../vision/styles/"*.xml "$st/vision/styles/"
+  if python3 "$here/../tools/make_setup_layout.py" "$st" "$tmp/stage-out" >/dev/null && python3 -c "
+import json,sys
+ids=[c['id'] for c in json.load(open(sys.argv[1]))['components']]
+sys.exit(0 if 'pack-nord' in ids and 'pack-material' not in ids and 'studioclassic' not in ids and 'vision' in ids else 1)" "$tmp/stage-out/components.json"; then ok "setup layout: design packs are components"; else bad "setup layout" "pack components wrong"; fi
+  if python3 "$here/../tools/make_style_packs.py" --check >/dev/null; then ok "design packs up to date"; else bad "design packs out of date" "run python3 tools/make_style_packs.py"; fi
+fi
+
+echo "== website (tools/make_site.py)"
+if [ -z "$filter" ] || [[ "site" == *"$filter"* ]]; then
+  if python3 -c "import markdown" 2>/dev/null; then
+    if python3 "$here/../tools/make_site.py" "$tmp/site" >/dev/null && [ -f "$tmp/site/index.html" ] && [ -f "$tmp/site/learn/01-hello.html" ]; then echo "  ok    site builds"; pass=$((pass+1)); else echo "  FAIL  site build"; fail=$((fail+1)); fi
+  else echo "  skip  (python 'markdown' not installed)"; fi
+fi
+
+echo "== learning lessons (docs/learn: every runnable snippet runs)"
+if [ -z "$filter" ] || [[ "learn" == *"$filter"* ]]; then
+  ln="$tmp/learn"; mkdir -p "$ln"
+  python3 - "$here/../docs/learn" "$ln" <<'PY'
+import re, sys, os, glob
+n = 0
+for f in sorted(glob.glob(os.path.join(sys.argv[1], '*.md'))):
+    for i, m in enumerate(re.finditer(r'```coy\n(.*?)```', open(f, encoding='utf-8').read(), re.S)):
+        open(os.path.join(sys.argv[2], f"{os.path.basename(f)[:-3]}-{i}.coy"), 'w').write(m.group(1)); n += 1
+print(n)
+PY
+  for f in "$ln"/*.coy; do
+    b="$(basename "$f" .coy)"
+    if "$bin/coyote" run "$f" >"$ln/$b.out" 2>"$ln/$b.err" </dev/null; then ok "lesson $b"; else bad "lesson $b" "$(head -3 "$ln/$b.err")"; fi
+  done
+fi
+
 echo "== errors (must not compile)"
 for src in "$here"/errors/*.coy; do
   n="$(basename "$src" .coy)"; [[ -n "$filter" && "$n" != *"$filter"* ]] && continue

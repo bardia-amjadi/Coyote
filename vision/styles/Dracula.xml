@@ -1,0 +1,29 @@
+<StylePack ns="VisionUI.Designs.Dracula">
+  <!-- Dracula: colors, font and spacing of a window, then named styles: style="Dracula.Heading" -->
+  <Design name="Dracula" background="#282A36" foreground="#F8F8F2" accent="#BD93F9" muted="#8F94B8" surface="#343746" secondary="#44475A" secondaryText="#F8F8F2"
+          success="#50FA7B" danger="#FF5555" warning="#F1FA8C" info="#8BE9FD" font="Segoe UI" fontSize="10" padding="16" spacing="12" buttonHeight="38" />
+
+  <Style ns="Dracula.Heading" base="x:Label"><Attribute fontSize="22" bold="true" /></Style>
+  <Style ns="Dracula.Subheading" base="x:Label"><Attribute fontSize="15" bold="true" /></Style>
+  <Style ns="Dracula.Muted" base="x:Label"><Attribute color="muted" /></Style>
+  <Style ns="Dracula.Caption" base="x:Label"><Attribute fontSize="9" color="muted" /></Style>
+  <Style ns="Dracula.Success" base="x:Label"><Attribute color="success" bold="true" /></Style>
+  <Style ns="Dracula.Danger" base="x:Label"><Attribute color="danger" bold="true" /></Style>
+  <Style ns="Dracula.Warning" base="x:Label"><Attribute color="warning" bold="true" /></Style>
+  <Style ns="Dracula.Info" base="x:Label"><Attribute color="info" bold="true" /></Style>
+  <Style ns="Dracula.Banner" base="x:Label"><Attribute background="accent" color="black" fontSize="14" bold="true" valign="middle" align="center" height="52" /></Style>
+
+  <Style ns="Dracula.Primary" base="x:Button"><Attribute background="accent" color="black" /></Style>
+  <Style ns="Dracula.Secondary" base="x:Button"><Attribute background="secondary" color="secondaryText" /></Style>
+  <Style ns="Dracula.SuccessButton" base="x:Button"><Attribute background="success" color="white" /></Style>
+  <Style ns="Dracula.DangerButton" base="x:Button"><Attribute background="danger" color="white" /></Style>
+  <Style ns="Dracula.WarningButton" base="x:Button"><Attribute background="warning" color="black" /></Style>
+  <Style ns="Dracula.InfoButton" base="x:Button"><Attribute background="info" color="black" /></Style>
+  <Style ns="Dracula.Wide" base="x:Button"><Attribute width="stretch" /></Style>
+
+  <Style ns="Dracula.Card" base="x:Card"><Attribute padding="16" spacing="12" /></Style>
+  <Style ns="Dracula.Toolbar" base="x:StackPanel"><Attribute orientation="horizontal" spacing="12" margin="4" /></Style>
+  <Style ns="Dracula.Link" base="x:Link"><Attribute color="accent" /></Style>
+  <Style ns="Dracula.Input" base="x:TextBox"><Attribute height="32" /></Style>
+  <Style ns="Dracula.Group" base="x:GroupBox"><Attribute margin="4" /></Style>
+</StylePack>

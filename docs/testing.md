@@ -58,3 +58,7 @@ two-way text box and check box, enabled/visible bindings, `attach`, handler fall
 `selftest/SelfTestVision` is the same idea on the real backend (Windows) and is part of `selftest/run-selftest.bat`.
 
 0.16.0 adds: `vision_controls` (headless native controls and events) and the "application section / cpm stamp" checks in the XML group of `tests/run.sh`. Stamping itself (UpdateResource) cannot run on Linux.
+
+
+## 0.17.0 additions
+`tests/run.sh` also checks: design packs, the setup layout, the learning lessons (every runnable `coy` block in `docs/learn` compiles and runs), and that `tools/make_site.py` builds the website (needs `pip install markdown`).

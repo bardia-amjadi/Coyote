@@ -1,0 +1,11 @@
+<Component ns="$namespace$.Models.Components" name="AccentButton">
+    <Meta>
+        <Basic title="Accent button" />
+        <Attributes>
+            <Normal allow="id,text,visible,enabled" />
+            <Events allow="onClick" />
+        </Attributes>
+    </Meta>
+
+    <Button width="170" align="center" margin="12" />
+</Component>

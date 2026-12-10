@@ -1,0 +1,49 @@
+# VisionUI 0.17: file open / save / folder / message dialogs and the new controls (toggle, number, date picker, link, group box), headless backend.
+use "Standard"
+use "VisionUI"
+
+class Demo : Window {
+    constructor() {
+        here.Handle("Changed", (EventArgs e) : EventResults => here.Log("change " + e.Source!.Id + " value=" + e.Value, e))
+        here.Handle("Clicked", (EventArgs e) : EventResults => here.Log("click " + e.Source!.Id, e))
+    }
+    method Log(string s, EventArgs e): EventResults {
+        Shell.PrintLine("  event: " + s)
+        return EventResults.Handled
+    }
+}
+
+string xml = "<Window ns=\"T\" name=\"Demo\"><Meta><Basic title=\"Dialogs\" width=\"420\" height=\"400\" /></Meta>" +
+    "<GroupBox id=\"grp\" text=\"Options\" />" +
+    "<ToggleButton id=\"tg\" text=\"Dark\" onChange=\"Changed\" />" +
+    "<NumberBox id=\"num\" text=\"5\" onChange=\"Changed\" />" +
+    "<DatePicker id=\"date\" text=\"2026-12-09\" onChange=\"Changed\" />" +
+    "<Link id=\"lnk\" text=\"Docs\" onClick=\"Clicked\" />" +
+    "</Window>"
+
+var builder = ApplicationBuilder.Create()
+builder.Configuration.SetupText("{ \"Targeting\": { \"Platform\": \"Windows\" }, \"Logging\": { \"Level\": \"Error\" } }")
+var app = builder.Build()
+var w = new Demo()
+app.MapText(xml, "demo.xml", w)
+app.Prepare()
+Shell.PrintLine(w.Dump())
+
+w.Find("tg")!.Click()
+w.Find("num")!.Type("12")
+w.Find("date")!.Type("2027-01-31")
+w.Find("lnk")!.Click()
+app.Run()
+Shell.PrintLine("toggle=" + w.Find("tg")!.Checked + " number=" + w.Find("num")!.Text + " date=" + w.Find("date")!.Text)
+
+Shell.PrintLine("open (nothing queued): '" + Dialogs.OpenFile(w, "Open", "Text|*.txt", "") + "'")
+Dialogs.Answer("C:\\docs\\a.txt")
+Shell.PrintLine("open: " + Dialogs.OpenFile(w, "Open", "Text|*.txt", ""))
+Dialogs.Answer("C:\\out\\b.png")
+Shell.PrintLine("save: " + Dialogs.SaveFile(w, "Save", "PNG|*.png", "", "b.png"))
+Dialogs.Answer("C:\\projects")
+Shell.PrintLine("folder: " + Dialogs.BrowseFolder(w, "Pick a folder"))
+Dialogs.Answer("7")
+Shell.PrintLine("confirm answered No: " + Dialogs.Confirm(w, "Delete?", "Sure"))
+Dialogs.Answer("6")
+Shell.PrintLine("confirm answered Yes: " + Dialogs.Confirm(w, "Delete?", "Sure"))

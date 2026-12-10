@@ -1,7 +1,7 @@
 <Window ns="$namespace$.Windows" name="MainWindow">
     <Meta>
         <Basic title="Notepad" width="520" height="300" />
-        <Import src="VisionUI.Packages.Designs.Material" />
+        <Import src="VisionUI.Designs.Material" type="Style" />
     </Meta>
 
     <Label text="File" color="muted" />

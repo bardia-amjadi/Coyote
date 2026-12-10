@@ -1,0 +1,29 @@
+<StylePack ns="VisionUI.Designs.Bootstrap">
+  <!-- Bootstrap: colors, font and spacing of a window, then named styles: style="Bootstrap.Heading" -->
+  <Design name="Bootstrap" background="#FFFFFF" foreground="#212529" accent="#0D6EFD" muted="#6C757D" surface="#F8F9FA" secondary="#E9ECEF" secondaryText="#212529"
+          success="#198754" danger="#DC3545" warning="#FFC107" info="#0DCAF0" font="Segoe UI" fontSize="10" padding="16" spacing="10" buttonHeight="38" />
+
+  <Style ns="Bootstrap.Heading" base="x:Label"><Attribute fontSize="22" bold="true" /></Style>
+  <Style ns="Bootstrap.Subheading" base="x:Label"><Attribute fontSize="15" bold="true" /></Style>
+  <Style ns="Bootstrap.Muted" base="x:Label"><Attribute color="muted" /></Style>
+  <Style ns="Bootstrap.Caption" base="x:Label"><Attribute fontSize="9" color="muted" /></Style>
+  <Style ns="Bootstrap.Success" base="x:Label"><Attribute color="success" bold="true" /></Style>
+  <Style ns="Bootstrap.Danger" base="x:Label"><Attribute color="danger" bold="true" /></Style>
+  <Style ns="Bootstrap.Warning" base="x:Label"><Attribute color="warning" bold="true" /></Style>
+  <Style ns="Bootstrap.Info" base="x:Label"><Attribute color="info" bold="true" /></Style>
+  <Style ns="Bootstrap.Banner" base="x:Label"><Attribute background="accent" color="white" fontSize="14" bold="true" valign="middle" align="center" height="52" /></Style>
+
+  <Style ns="Bootstrap.Primary" base="x:Button"><Attribute background="accent" color="white" /></Style>
+  <Style ns="Bootstrap.Secondary" base="x:Button"><Attribute background="secondary" color="secondaryText" /></Style>
+  <Style ns="Bootstrap.SuccessButton" base="x:Button"><Attribute background="success" color="white" /></Style>
+  <Style ns="Bootstrap.DangerButton" base="x:Button"><Attribute background="danger" color="white" /></Style>
+  <Style ns="Bootstrap.WarningButton" base="x:Button"><Attribute background="warning" color="black" /></Style>
+  <Style ns="Bootstrap.InfoButton" base="x:Button"><Attribute background="info" color="black" /></Style>
+  <Style ns="Bootstrap.Wide" base="x:Button"><Attribute width="stretch" /></Style>
+
+  <Style ns="Bootstrap.Card" base="x:Card"><Attribute padding="16" spacing="10" /></Style>
+  <Style ns="Bootstrap.Toolbar" base="x:StackPanel"><Attribute orientation="horizontal" spacing="10" margin="4" /></Style>
+  <Style ns="Bootstrap.Link" base="x:Link"><Attribute color="accent" /></Style>
+  <Style ns="Bootstrap.Input" base="x:TextBox"><Attribute height="32" /></Style>
+  <Style ns="Bootstrap.Group" base="x:GroupBox"><Attribute margin="4" /></Style>
+</StylePack>

@@ -1,0 +1,29 @@
+<StylePack ns="VisionUI.Designs.Material">
+  <!-- Material: colors, font and spacing of a window, then named styles: style="Material.Heading" -->
+  <Design name="Material" background="#FAFAFA" foreground="#212121" accent="#6200EE" muted="#757575" surface="#FFFFFF" secondary="#EDE7F6" secondaryText="#4B00B5"
+          success="#2E7D32" danger="#B00020" warning="#ED6C02" info="#0288D1" font="Segoe UI" fontSize="10" padding="16" spacing="12" buttonHeight="40" />
+
+  <Style ns="Material.Heading" base="x:Label"><Attribute fontSize="22" bold="true" /></Style>
+  <Style ns="Material.Subheading" base="x:Label"><Attribute fontSize="15" bold="true" /></Style>
+  <Style ns="Material.Muted" base="x:Label"><Attribute color="muted" /></Style>
+  <Style ns="Material.Caption" base="x:Label"><Attribute fontSize="9" color="muted" /></Style>
+  <Style ns="Material.Success" base="x:Label"><Attribute color="success" bold="true" /></Style>
+  <Style ns="Material.Danger" base="x:Label"><Attribute color="danger" bold="true" /></Style>
+  <Style ns="Material.Warning" base="x:Label"><Attribute color="warning" bold="true" /></Style>
+  <Style ns="Material.Info" base="x:Label"><Attribute color="info" bold="true" /></Style>
+  <Style ns="Material.Banner" base="x:Label"><Attribute background="accent" color="white" fontSize="14" bold="true" valign="middle" align="center" height="52" /></Style>
+
+  <Style ns="Material.Primary" base="x:Button"><Attribute background="accent" color="white" /></Style>
+  <Style ns="Material.Secondary" base="x:Button"><Attribute background="secondary" color="secondaryText" /></Style>
+  <Style ns="Material.SuccessButton" base="x:Button"><Attribute background="success" color="white" /></Style>
+  <Style ns="Material.DangerButton" base="x:Button"><Attribute background="danger" color="white" /></Style>
+  <Style ns="Material.WarningButton" base="x:Button"><Attribute background="warning" color="black" /></Style>
+  <Style ns="Material.InfoButton" base="x:Button"><Attribute background="info" color="black" /></Style>
+  <Style ns="Material.Wide" base="x:Button"><Attribute width="stretch" /></Style>
+
+  <Style ns="Material.Card" base="x:Card"><Attribute padding="16" spacing="12" /></Style>
+  <Style ns="Material.Toolbar" base="x:StackPanel"><Attribute orientation="horizontal" spacing="12" margin="4" /></Style>
+  <Style ns="Material.Link" base="x:Link"><Attribute color="accent" /></Style>
+  <Style ns="Material.Input" base="x:TextBox"><Attribute height="32" /></Style>
+  <Style ns="Material.Group" base="x:GroupBox"><Attribute margin="4" /></Style>
+</StylePack>

@@ -1,7 +1,7 @@
 <Window ns="$namespace$.Windows" name="MainWindow">
     <Meta>
         <Basic title="Calculator" width="340" height="470" />
-        <Import src="VisionUI.Packages.Designs.Material" />
+        <Import src="VisionUI.Designs.Material" type="Style" />
     </Meta>
 
     <Label text="$Model.Expression" color="muted" align="right" margin="8" />

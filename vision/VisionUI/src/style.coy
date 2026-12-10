@@ -1,0 +1,213 @@
+# VisionUI styles and components.
+#
+# A style pack (styles/Material.xml) holds a <Design> (colors, font, spacing) and named <Style>s:
+#   <StylePack ns="VisionUI.Designs.Material">
+#     <Design background="#FAFAFA" foreground="#212121" accent="#6200EE" font="Segoe UI" fontSize="10" />
+#     <Style ns="Material.Label" base="x:Label"><Attribute color="muted"/></Style>
+#     <Style ns="Material.Button" base="x:Button" default="true"><Attribute fontSize="10"/></Style>   # default = every Button gets it
+#   </StylePack>
+# A file with a single <Style ns=... base=...> is a pack of one. Windows import packs in <Meta>: <Import src="VisionUI.Designs.Material" type="Style" />
+# and use a style with style="Material.Label" (several: style="A,B"). base="x:Label" is the built-in element; a base can also be another style.
+#
+# A component (models/Components/WarningButton.xml) is a control built from other controls, used like an element:
+#   <Component ns="MyApp.Models.Components" name="WarningButton">
+#     <Meta><Basic title="Warning Button"/><Attributes><Normal allow="text,id,name" deny="width"/><Events allow="*"/></Attributes></Meta>
+#     <Button style="secondary" width="90" />
+#   </Component>
+# <Import src="MyApp.Models.Components.WarningButton" type="Component" /> then <WarningButton text="Careful" onClick="Go" />.
+use "Standard"
+
+public class StyleDef {
+    public field string Ns = ""
+    public field string Base = ""          # a built-in element name (from "x:Label") or the ns of another style
+    public field boolean Builtin = true
+    public field boolean Auto = false      # default="true": applied to every element of the base kind in windows that import the pack
+    public field int Line = 0
+    public field array<string> AttrNames = new array<string>(0)
+    public field array<string> AttrValues = new array<string>(0)
+}
+
+public class StylePack {
+    public field string Ns = ""
+    public field string Source = ""
+    public field XmlNode? DesignNode = null
+    public field array<StyleDef> Styles = new array<StyleDef>(0)
+}
+
+public class ComponentDef {
+    public field string Ns = ""
+    public field string Name = ""
+    public field string Title = ""
+    public field string Source = ""
+    public field string NormalAllow = "*"
+    public field string NormalDeny = ""
+    public field string EventsAllow = "*"
+    public field string EventsDeny = ""
+    public field XmlNode? Root = null
+    public method FullName(): string {
+        if (Ns == "") { return Name }
+        return Ns + "." + Name
+    }
+}
+
+public class StyleRegistry {
+    public field array<StylePack> Packs = new array<StylePack>(0)
+    public field array<ComponentDef> Components = new array<ComponentDef>(0)
+
+    # Reads a style pack, a style or a component from XML text. 'source' names it in error messages.
+    public method AddText(string xml, string source) {
+        XmlNode x = Xml.Parse(xml, source)
+        if (x.Name == "Component") { AddComponent(x, source) }
+        else if (x.Name == "StylePack" || x.Name == "Styles") { AddPack(x, source) }
+        else if (x.Name == "Style") {
+            var p = new StylePack()
+            p.Ns = x.Attr("ns", "")
+            p.Source = source
+            p.Styles.push(ReadStyle(x, source))
+            Packs.push(p)
+        }
+        else { throw source + ": line " + x.Line + ": the root element must be <StylePack>, <Style> or <Component>, not <" + x.Name + ">" }
+    }
+
+    # Reads every .xml file below a folder (styles/, models/). Missing folder = nothing to read.
+    public method AddDirectory(string dir) {
+        if (!Directory.Exists(dir)) { return }
+        in (var name of Directory.List(dir)) {
+            string full = Path.Combine(dir, name)
+            if (name.EndsWith("/")) { AddDirectory(full) }
+            else if (name.Lower().EndsWith(".xml")) {
+                string text = File.ReadAllText(full)
+                XmlNode x = Xml.Parse(text, full)
+                if (x.Name == "Component" || x.Name == "StylePack" || x.Name == "Styles" || x.Name == "Style") { AddText(text, full) }
+            }
+        }
+    }
+
+    hidden method ReadStyle(XmlNode x, string source): StyleDef {
+        var s = new StyleDef()
+        s.Ns = x.Attr("ns", "")
+        s.Line = x.Line
+        if (s.Ns == "") { throw source + ": line " + x.Line + ": <Style> needs ns=\"Pack.Name\"" }
+        string b = x.Attr("base", "")
+        if (b == "") { throw source + ": line " + x.Line + ": style " + s.Ns + " needs base=\"x:Label\" (a built-in element) or the name of another style" }
+        if (b.StartsWith("x:")) {
+            s.Base = b.Substring(2, b.Length() - 2)
+        } else {
+            s.Base = b
+            s.Builtin = false
+        }
+        s.Auto = x.Attr("default", "false").Lower() == "true"
+        in (var a of x.Children) {
+            if (a.Name != "Attribute") { throw source + ": line " + a.Line + ": only <Attribute .../> is allowed inside <Style>" }
+            if (a.Has("name")) {
+                s.AttrNames.push(a.Attr("name", ""))
+                s.AttrValues.push(a.Attr("value", ""))
+            } else {
+                int i = 0
+                while (i < a.AttrNames.length) {
+                    s.AttrNames.push(a.AttrNames[i])
+                    s.AttrValues.push(a.AttrValues[i])
+                    i = i + 1
+                }
+            }
+        }
+        return s
+    }
+
+    hidden method AddPack(XmlNode x, string source) {
+        var p = new StylePack()
+        p.Ns = x.Attr("ns", "")
+        p.Source = source
+        if (p.Ns == "") { throw source + ": line " + x.Line + ": <" + x.Name + "> needs ns=\"...\"" }
+        in (var k of x.Children) {
+            if (k.Name == "Design") { p.DesignNode = k }
+            else if (k.Name == "Style") { p.Styles.push(ReadStyle(k, source)) }
+            else { throw source + ": line " + k.Line + ": only <Design> and <Style> are allowed inside <" + x.Name + ">" }
+        }
+        Packs.push(p)
+    }
+
+    hidden method AddComponent(XmlNode x, string source) {
+        var c = new ComponentDef()
+        c.Ns = x.Attr("ns", "")
+        c.Name = x.Attr("name", "")
+        c.Source = source
+        if (c.Name == "") { throw source + ": line " + x.Line + ": <Component> needs name=\"...\"" }
+        XmlNode? meta = x.Child("Meta")
+        if (meta != null) {
+            XmlNode? basic = meta!.Child("Basic")
+            if (basic != null) { c.Title = basic!.Attr("title", "") }
+            XmlNode? at = meta!.Child("Attributes")
+            if (at != null) {
+                XmlNode? nm = at!.Child("Normal")
+                if (nm != null) {
+                    c.NormalAllow = nm!.Attr("allow", "*")
+                    c.NormalDeny = nm!.Attr("deny", "")
+                }
+                XmlNode? ev = at!.Child("Events")
+                if (ev != null) {
+                    c.EventsAllow = ev!.Attr("allow", "*")
+                    c.EventsDeny = ev!.Attr("deny", "")
+                }
+            }
+        }
+        in (var k of x.Children) {
+            if (k.Name != "Meta") {
+                if (c.Root != null) { throw source + ": line " + k.Line + ": a component has exactly one root control (wrap several in a <StackPanel>)" }
+                c.Root = k
+            }
+        }
+        if (c.Root == null) { throw source + ": line " + x.Line + ": component " + c.Name + " has no control" }
+        Components.push(c)
+    }
+
+    # The pack with this ns; or, when a single style has this ns, a pack holding just that style.
+    public method FindPack(string src): StylePack? {
+        in (var p of Packs) {
+            if (p.Ns == src) { return p }
+        }
+        in (var p of Packs) {
+            in (var s of p.Styles) {
+                if (s.Ns == src) {
+                    var one = new StylePack()
+                    one.Ns = src
+                    one.Source = p.Source
+                    one.Styles.push(s)
+                    return one
+                }
+            }
+        }
+        return null
+    }
+
+    public method FindStyle(string name): StyleDef? {
+        in (var p of Packs) {
+            in (var s of p.Styles) {
+                if (s.Ns == name) { return s }
+            }
+        }
+        return null
+    }
+
+    public method FindComponent(string src): ComponentDef? {
+        in (var c of Components) {
+            if (c.FullName() == src) { return c }
+        }
+        return null
+    }
+}
+
+# Whether name is allowed by an allow list ("*", or "a,b,c") and not in a deny list.
+public class AttrRules {
+    public shared method Listed(string list, string name): boolean {
+        in (var part of list.Split(",")) {
+            string p = part.Trim()
+            if (p == name || p == "*") { return true }
+        }
+        return false
+    }
+    public shared method Allowed(string allow, string deny, string name): boolean {
+        if (deny != "" && Listed(deny, name)) { return false }
+        return Listed(allow, name)
+    }
+}

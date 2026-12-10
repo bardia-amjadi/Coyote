@@ -1,0 +1,74 @@
+# VisionUI 0.17: <Style> packs, <Component>s, <Import type="Style|Component">, allow/deny rules, and a second window (headless backend).
+use "Standard"
+use "VisionUI"
+
+class Main : Window {
+    constructor() {
+        here.Handle("OpenSettings", (EventArgs e) : EventResults => here.Go())
+        here.Handle("Warn", (EventArgs e) : EventResults => here.Said("warn clicked"))
+    }
+    method Go(): EventResults {
+        here.App!.Open("Settings")
+        return EventResults.Handled
+    }
+    method Said(string s): EventResults {
+        Shell.PrintLine("  event: " + s)
+        return EventResults.Handled
+    }
+}
+class SettingsWindow : Window {
+}
+
+string pack = "<StylePack ns=\"VisionUI.Designs.Demo\">" +
+    "<Design name=\"Demo\" background=\"#101820\" foreground=\"#F2F2F2\" accent=\"#FEE715\" muted=\"#9AA5B1\" font=\"Segoe UI\" fontSize=\"11\" />" +
+    "<Style ns=\"Demo.Label\" base=\"x:Label\"><Attribute color=\"muted\" /><Attribute bold=\"true\" /></Style>" +
+    "<Style ns=\"Demo.Heading\" base=\"Demo.Label\"><Attribute fontSize=\"20\" /></Style>" +
+    "<Style ns=\"Demo.Button\" base=\"x:Button\" default=\"true\"><Attribute width=\"150\" /></Style>" +
+    "</StylePack>"
+string comp = "<Component ns=\"T.Models.Components\" name=\"WarningButton\">" +
+    "<Meta><Basic title=\"Warning Button\" /><Attributes><Normal allow=\"text,id\" deny=\"width\" /><Events allow=\"onClick\" /></Attributes></Meta>" +
+    "<Button style=\"secondary\" width=\"90\" text=\"Careful\" />" +
+    "</Component>"
+string mainXml = "<Window ns=\"T\" name=\"Main\"><Meta><Basic title=\"Main\" width=\"400\" height=\"300\" />" +
+    "<Import src=\"VisionUI.Designs.Demo\" type=\"Style\" />" +
+    "<Import src=\"T.Models.Components.WarningButton\" type=\"Component\" /></Meta>" +
+    "<Label id=\"h\" text=\"Hello\" style=\"Demo.Heading\" />" +
+    "<Label id=\"plain\" text=\"plain\" />" +
+    "<Button id=\"b\" text=\"Settings\" onClick=\"OpenSettings\" />" +
+    "<WarningButton id=\"w\" text=\"Delete\" onClick=\"Warn\" />" +
+    "</Window>"
+string setXml = "<Window ns=\"T\" name=\"Settings\"><Meta><Basic title=\"Settings\" width=\"300\" height=\"200\" /></Meta><Label id=\"s\" text=\"Second window\" /></Window>"
+
+var builder = ApplicationBuilder.Create()
+builder.Configuration.SetupText("{ \"Targeting\": { \"Platform\": \"Windows\" }, \"Logging\": { \"Level\": \"Error\" } }")
+var app = builder.Build()
+app.Styles.AddText(pack, "demo-pack.xml")
+app.Styles.AddText(comp, "warning.xml")
+var main = new Main()
+app.MapText(mainXml, "main.xml", main)
+app.MapText(setXml, "settings.xml", new SettingsWindow())
+app.Prepare()
+Shell.PrintLine(main.Dump())
+
+main.Find("w")!.Click()
+main.Find("b")!.Click()
+app.Run()
+Shell.PrintLine("settings open: " + app.WindowNamed("Settings")!.Built)
+Shell.PrintLine(app.WindowNamed("Settings")!.Dump())
+
+# errors
+string bad1 = "<Window ns=\"T\" name=\"B1\"><Meta><Basic title=\"x\"/><Import src=\"T.Models.Components.WarningButton\" type=\"Component\" /></Meta><WarningButton width=\"200\" /></Window>"
+string bad2 = "<Window ns=\"T\" name=\"B2\"><Meta><Basic title=\"x\"/></Meta><Label style=\"Nope.Style\" text=\"x\" /></Window>"
+string bad3 = "<Window ns=\"T\" name=\"B3\"><Meta><Basic title=\"x\"/><Import src=\"Nothing.Here\" type=\"Style\" /></Meta></Window>"
+string bad4 = "<Window ns=\"T\" name=\"B4\"><Meta><Basic title=\"x\"/><Import src=\"VisionUI.Designs.Demo\" type=\"Style\" /></Meta><Button style=\"Demo.Heading\" text=\"x\" /></Window>"
+array<string> bads = [bad1, bad2, bad3, bad4]
+in (var b of bads) {
+    var a2 = ApplicationBuilder.Create().Build()
+    a2.Styles.AddText(pack, "demo-pack.xml")
+    a2.Styles.AddText(comp, "warning.xml")
+    try {
+        a2.MapText(b, "bad.xml", new Window())
+        a2.Prepare()
+        Shell.PrintLine("no error?")
+    } catch (e) { Shell.PrintLine("error: " + e.Message) }
+}

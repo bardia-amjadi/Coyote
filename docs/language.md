@@ -725,3 +725,7 @@ member assignment on `dyn` (`d.x = 1`), `dyn` method calls beyond the built-in a
   environment-dependent text. The parser reports several syntax errors per run: after an error it skips to the end of the broken
   statement (or declaration) and carries on, at most 50 errors, and never two on the same line; semantic analysis
   reports all errors it finds, without cascades from an earlier mistake. (Semantic analysis only runs when there are no syntax errors.)
+
+
+## Generics and collections (0.17.0)
+Generics are monomorphized. `map<K, V>` accepts any key type that supports equality (checked after the type arguments are substituted), `Dictionary<K,V>` and `List<T>` live in `Standard.Collections` (`MapList`, `ReduceList`, `FromArray`, ...). **Still missing:** generic methods declared inside a class. JSON and XML are in `Standard.Text.Json` and `Standard.Text.Xml` (see [libraries](libraries.md)).

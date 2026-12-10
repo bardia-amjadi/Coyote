@@ -375,7 +375,7 @@ app.Run()
         files.push_back({"windows/MainWindow.xml", fill(R"(<Window ns="@NS@" name="MainWindow">
     <Meta>
         <Basic title="@NAME@" width="420" height="480" />
-        <Import src="VisionUI.Packages.Designs.Material" />
+        <Import src="VisionUI.Designs.Material" type="Style" />
     </Meta>
 
     <Label text="@NAME@" background="accent" color="white" fontSize="14" bold="true" align="center" valign="middle" height="56" />
@@ -420,6 +420,11 @@ public class MainWindow : Window {
     }
 }
 )")});
+        // the folder structure of a Vision UI project: src, windows, models, styles (the design packs it can import)
+        for (const auto& b : builtinTemplates())
+            if (b.id == "vui/blank")
+                for (const auto& f : b.tpl.files)
+                    if (f.path.rfind("styles/", 0) == 0 || f.path.rfind("models/", 0) == 0) files.push_back({f.path, f.data});
     } else
         files.push_back({appEntry, "use \"Standard\"\n\nShell.PrintLine(\"Hello from " + name + "\")\n"});
     if (structured) files.push_back({"appsettings.json", "{\n  \"appName\": \"" + name + "\"\n}\n"});

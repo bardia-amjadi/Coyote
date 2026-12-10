@@ -25,6 +25,8 @@ public class Window {
     hidden field XmlNode? definition = null
     hidden field string source = ""
     hidden field Design design = new Design()
+    hidden field array<StylePack> usedPacks = new array<StylePack>(0)
+    hidden field array<ComponentDef> usedComponents = new array<ComponentDef>(0)
     hidden field Control? root = null
     hidden field array<Control> all = new array<Control>(0)
     hidden field array<string> handlerNames = new array<string>(0)
@@ -88,6 +90,12 @@ public class Window {
         if (v == "background" || v == "bg") { return design.Background }
         if (v == "muted") { return design.Muted }
         if (v == "surface") { return design.Surface }
+        if (v == "secondary") { return design.Secondary }
+        if (v == "secondarytext") { return design.SecondaryText }
+        if (v == "success") { return design.Success }
+        if (v == "danger") { return design.Danger }
+        if (v == "warning") { return design.Warning }
+        if (v == "info") { return design.Info }
         if (v == "white") { return 0xFFFFFF }
         if (v == "black") { return 0 }
         int n = length(v)
@@ -110,7 +118,123 @@ public class Window {
         return -1
     }
 
-    hidden method Make(XmlNode x): Control {
+    # ---- styles and components (XML level: a style adds attributes the element does not set itself; a component becomes its control) ----
+
+    hidden method Reg(): StyleRegistry {
+        if (App == null) { return new StyleRegistry() }
+        return App!.Styles
+    }
+
+    hidden method ApplyStyle(XmlNode x, StyleDef s, int depth) {
+        if (depth > 8) { throw source + ": line " + x.Line + ": style " + s.Ns + " is based on itself" }
+        string target = s.Base
+        if (!s.Builtin) {
+            StyleDef? parent = Reg().FindStyle(s.Base)
+            if (parent == null) { throw source + ": line " + x.Line + ": style " + s.Ns + " is based on the unknown style '" + s.Base + "'" }
+            target = BaseElement(parent!, 0)
+        }
+        if (target != x.Name) { throw source + ": line " + x.Line + ": style " + s.Ns + " is for <" + target + ">, not <" + x.Name + ">" }
+        int i = 0
+        while (i < s.AttrNames.length) {
+            if (!x.Has(s.AttrNames[i])) { x.Set(s.AttrNames[i], s.AttrValues[i]) }
+            i = i + 1
+        }
+        if (!s.Builtin) { ApplyStyle(x, Reg().FindStyle(s.Base)!, depth + 1) }
+    }
+
+    hidden method BaseElement(StyleDef s, int depth): string {
+        if (s.Builtin) { return s.Base }
+        if (depth > 8) { return "" }
+        StyleDef? p = Reg().FindStyle(s.Base)
+        if (p == null) { return "" }
+        return BaseElement(p!, depth + 1)
+    }
+
+    hidden method Expand(XmlNode raw): XmlNode {
+        XmlNode x = raw
+        in (var cd of usedComponents) {
+            if (x.Name == cd.Name || x.Name == cd.FullName()) { x = Instantiate(cd, raw) }
+        }
+        string named = x.Attr("style", "")
+        if (length(named) > 0) {
+            string left = ""
+            in (var part of named.Split(",")) {
+                string nm = part.Trim()
+                StyleDef? sd = null
+                in (var p of usedPacks) {
+                    in (var s of p.Styles) {
+                        if (s.Ns == nm) { sd = s }
+                    }
+                }
+                if (sd != null) { ApplyStyle(x, sd!, 0) }
+                else if (nm == "primary" || nm == "secondary") {
+                    if (left != "") { left = left + "," }
+                    left = left + nm
+                }
+                else if (nm != "") { throw source + ": line " + x.Line + ": unknown style '" + nm + "' (primary, secondary, or a style of an imported pack: <Import src=\"...\" type=\"Style\" />)" }
+            }
+            x.Set("style", left)
+        }
+        in (var p of usedPacks) {
+            in (var s of p.Styles) {
+                if (s.Auto && BaseElement(s, 0) == x.Name) { ApplyStyle(x, s, 0) }
+            }
+        }
+        return x
+    }
+
+    hidden method Instantiate(ComponentDef cd, XmlNode usage): XmlNode {
+        if (usage.Children.length > 0) { throw source + ": line " + usage.Line + ": <" + usage.Name + "> is a component and takes no child elements" }
+        XmlNode r = cd.Root!.Clone()
+        int i = 0
+        while (i < usage.AttrNames.length) {
+            string an = usage.AttrNames[i]
+            boolean isEvent = an.Length() > 2 && an.StartsWith("on")
+            boolean ok = false
+            if (isEvent) { ok = AttrRules.Allowed(cd.EventsAllow, cd.EventsDeny, an) }
+            else { ok = AttrRules.Allowed(cd.NormalAllow, cd.NormalDeny, an) }
+            if (!ok) {
+                string allowed = cd.NormalAllow
+                if (isEvent) { allowed = cd.EventsAllow }
+                throw source + ": line " + usage.Line + ": the component " + cd.Name + " does not allow the attribute '" + an + "' (allowed: " + allowed + ")"
+            }
+            r.Set(an, usage.AttrValues[i])
+            i = i + 1
+        }
+        if (length(usage.Text) > 0) { r.Text = usage.Text }
+        r.Line = usage.Line
+        return r
+    }
+
+    hidden method ApplyDesignNode(XmlNode d) {
+        design.Background = ParseColorOr(d, "background", design.Background)
+        design.Foreground = ParseColorOr(d, "foreground", design.Foreground)
+        design.Accent = ParseColorOr(d, "accent", design.Accent)
+        design.Muted = ParseColorOr(d, "muted", design.Muted)
+        design.Surface = ParseColorOr(d, "surface", design.Surface)
+        design.Secondary = ParseColorOr(d, "secondary", design.Secondary)
+        design.SecondaryText = ParseColorOr(d, "secondaryText", design.SecondaryText)
+        design.Success = ParseColorOr(d, "success", design.Success)
+        design.Danger = ParseColorOr(d, "danger", design.Danger)
+        design.Warning = ParseColorOr(d, "warning", design.Warning)
+        design.Info = ParseColorOr(d, "info", design.Info)
+        design.FontName = d.Attr("font", design.FontName)
+        design.FontSize = Int(d, "fontSize", design.FontSize)
+        design.Padding = Int(d, "padding", design.Padding)
+        design.Spacing = Int(d, "spacing", design.Spacing)
+        design.ButtonHeight = Int(d, "buttonHeight", design.ButtonHeight)
+        string nm = d.Attr("name", "")
+        if (nm != "") { design.Name = nm }
+    }
+
+    hidden method ParseColorOr(XmlNode d, string attr, int fallback): int {
+        int v = ParseColor(d, attr)
+        if (v < 0) { return fallback }
+        return v
+    }
+
+    hidden method Make(XmlNode raw): Control {
+        XmlNode x = Expand(raw)
         var c = new Control()
         c.Owner = here
         c.Line = x.Line
@@ -129,8 +253,13 @@ public class Window {
         else if (n == "ComboBox") { c.Kind = "combobox" }
         else if (n == "ListBox") { c.Kind = "listbox" }
         else if (n == "Separator") { c.Kind = "separator" }
+        else if (n == "ToggleButton") { c.Kind = "toggle" }
+        else if (n == "NumberBox") { c.Kind = "number" }
+        else if (n == "DatePicker") { c.Kind = "datepicker" }
+        else if (n == "Link") { c.Kind = "link" }
+        else if (n == "GroupBox") { c.Kind = "groupbox" }
         else if (n == "StackPanel" || n == "Card") { c.Kind = "stack" }
-        else { throw source + ": line " + x.Line + ": unknown element <" + n + "> (Label, Button, TextBox, CheckBox, RadioButton, ProgressBar, Slider, ComboBox, ListBox, Separator, StackPanel, Card)" }
+        else { throw source + ": line " + x.Line + ": unknown element <" + n + "> (Label, Button, TextBox, CheckBox, RadioButton, ProgressBar, Slider, ComboBox, ListBox, Separator, ToggleButton, NumberBox, DatePicker, Link, GroupBox, StackPanel, Card)" }
         c.Id = x.Attr("id", "")
         c.TextTemplate = x.Attr("text", x.Text)
         c.VisibleTemplate = x.Attr("visible", "true")
@@ -179,8 +308,6 @@ public class Window {
         if (look == "secondary" && c.Kind == "button") {
             if (c.Background < 0) { c.Background = design.Secondary }
             if (c.Color < 0) { c.Color = design.SecondaryText }
-        } else if (look != "" && look != "primary") {
-            throw source + ": line " + x.Line + ": style must be primary or secondary, not '" + look + "'"
         }
         string att = x.Attr("attach", "")
         if (length(att) > 0) {
@@ -218,6 +345,30 @@ public class Window {
         return c
     }
 
+    hidden method DoImport(XmlNode m) {
+        string src = m.Attr("src", "")
+        string kind = m.Attr("type", "Design").Lower()
+        if (kind == "design") {
+            design = Designs.Find(src)
+        } else if (kind == "style") {
+            StylePack? p = Reg().FindPack(src)
+            if (p == null) {
+                # a built-in design under its short name: VisionUI.Designs.Material = VisionUI.Packages.Designs.Material
+                if (src.StartsWith("VisionUI.Designs.")) { design = Designs.Find("VisionUI.Packages.Designs." + src.Substring(17, src.Length() - 17)) }
+                else { throw source + ": line " + m.Line + ": no style or style pack named '" + src + "' (put its file in the styles folder, or use VisionUI.Designs.Material, .Bootstrap, ...)" }
+            } else {
+                if (p!.DesignNode != null) { ApplyDesignNode(p!.DesignNode!) }
+                usedPacks.push(p!)
+            }
+        } else if (kind == "component") {
+            ComponentDef? cd = Reg().FindComponent(src)
+            if (cd == null) { throw source + ": line " + m.Line + ": no component named '" + src + "' (components live in the models folder: <Component ns=\"...\" name=\"...\">)" }
+            usedComponents.push(cd!)
+        } else {
+            throw source + ": line " + m.Line + ": Import type must be Design, Style or Component, not '" + m.Attr("type", "") + "'"
+        }
+    }
+
     # Creates the native window and its controls and shows it.
     public method Realize() {
         if (Built) { return }
@@ -234,7 +385,7 @@ public class Window {
                 Height = Int(basic!, "height", Height)
             }
             in (var m of meta!.Children) {
-                if (m.Name == "Import") { design = Designs.Find(m.Attr("src", "")) }
+                if (m.Name == "Import") { DoImport(m) }
             }
         }
         NativeId = UiHost.WindowCreate(Title, Width, Height)
@@ -288,7 +439,8 @@ public class Window {
 
     hidden method DefaultHeight(Control c): int {
         if (c.Kind == "button") { return design.ButtonHeight }
-        if (c.Kind == "textbox") { return 28 }
+        if (c.Kind == "textbox" || c.Kind == "number" || c.Kind == "datepicker") { return 28 }
+        if (c.Kind == "toggle") { return 30 }
         if (c.Kind == "checkbox" || c.Kind == "radio") { return 24 }
         if (c.Kind == "progress") { return 18 }
         if (c.Kind == "slider") { return 30 }
@@ -370,6 +522,8 @@ public class Window {
                     if (ww < 120) { ww = 120 }
                 }
                 else if (c.Kind == "checkbox" || c.Kind == "radio") { ww = CharWidth(c) * len + 32 }
+                else if (c.Kind == "toggle") { ww = CharWidth(c) * len + 28 }
+                else if (c.Kind == "link") { ww = CharWidth(c) * len + 8 }
                 else if (c.Kind == "separator") { ww = 100 }
                 else { ww = 200 }
                 if (ww < 24) { ww = 24 }
@@ -473,10 +627,10 @@ public class Window {
         e.Name = kind
         string handlerName = ""
         if (kind == "change") {
-            if (c.Kind == "textbox" || c.Kind == "memo" || c.Kind == "password") {
+            if (c.Kind == "textbox" || c.Kind == "memo" || c.Kind == "password" || c.Kind == "number" || c.Kind == "datepicker") {
                 e.Value = UiHost.ControlGetText(c.Handle)
                 c.UserText(e.Value)
-            } else if (c.Kind == "checkbox") {
+            } else if (c.Kind == "checkbox" || c.Kind == "toggle") {
                 boolean v = UiHost.ControlGetChecked(c.Handle)
                 if (v) { e.Value = "true" } else { e.Value = "false" }
                 c.UserChecked(v)

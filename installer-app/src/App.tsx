@@ -12,7 +12,7 @@ const TASKS: [string, string, string][] = [
   ['desktop', 'Desktop shortcut', ''],
 ];
 type Step = 'welcome' | 'components' | 'location' | 'look' | 'install' | 'done';
-const STEPS: [Step, string, typeof Package][] = [['welcome', 'Welcome', Sparkles], ['components', 'Components', Package], ['location', 'Location', HardDrive], ['look', 'Look', Palette], ['install', 'Install', Download], ['done', 'Finish', PartyPopper]];
+const STEPS: [Step, string, typeof Package][] = [['welcome', 'Welcome', Sparkles], ['look', 'Theme', Palette], ['components', 'Components', Package], ['location', 'Location', HardDrive], ['install', 'Install', Download], ['done', 'Finish', PartyPopper]];
 
 const size = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${Math.round(n / 1e6)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 
@@ -149,8 +149,8 @@ export default function App() {
             <div className="note">This install needs about <b>{size(need)}</b>.</div>
           </div>}
           {!st.error && step === 'look' && <div className="page">
-            <h2>Make it yours</h2>
-            <p className="lead">Pick a theme and fonts. This setup uses them right now, and Coyote Studio starts with them. You can change everything later in Studio’s Settings.</p>
+            <h2>Choose your theme</h2>
+            <p className="lead">Pick a theme and fonts first. This setup uses them right now, and Coyote Studio starts with them. You can change everything later in Studio’s Settings.</p>
             <div className="swatches">{THEMES.map((t) => (
               <div key={t.id} className={`swatch${o.theme === t.id ? ' on' : ''}`} onClick={() => setO({ ...o, theme: t.id })}>
                 <div className="prev" style={{ background: t.ui.editor }}><i style={{ background: '#' + t.syntax.keyword, width: '60%' }} /><i style={{ background: '#' + t.syntax.string, width: '80%' }} /><i style={{ background: '#' + t.syntax.function, width: '45%' }} /><i style={{ background: t.ui.accent, width: '30%' }} /></div>
@@ -176,7 +176,7 @@ export default function App() {
           {!st.error && step !== 'welcome' && step !== 'install' && step !== 'done' && <footer>
             <button className="btn" onClick={back}>Back</button>
             <span className="grow" />
-            {step === 'look' ? <button className="btn primary" onClick={() => void start()} disabled={!o.dir.trim()}>Install</button> : <button className="btn primary" onClick={next}>Next</button>}
+            {step === 'location' ? <button className="btn primary" onClick={() => void start()} disabled={!o.dir.trim()}>Install</button> : <button className="btn primary" onClick={next}>Next</button>}
           </footer>}
         </section>
       </div>

@@ -1,0 +1,19 @@
+window "Dialogs" 420x400 design=Default
+  stack vertical
+    groupbox "Options" visible bounds=12,12,396,22 id=grp
+    toggle "Dark" visible bounds=12,42,396,30 id=tg
+    number "5" visible bounds=12,80,396,28 id=num
+    datepicker "2026-12-09" visible bounds=12,116,396,28 id=date
+    link "Docs" visible bounds=12,152,396,22 id=lnk
+
+  event: change tg value=true
+  event: change num value=12
+  event: change date value=2027-01-31
+  event: click lnk
+toggle=true number=12 date=2027-01-31
+open (nothing queued): ''
+open: C:\docs\a.txt
+save: C:\out\b.png
+folder: C:\projects
+confirm answered No: false
+confirm answered Yes: true

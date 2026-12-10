@@ -1,7 +1,7 @@
 <Window ns="$namespace$.Windows" name="MainWindow">
     <Meta>
         <Basic title="$projectname$" width="420" height="480" />
-        <Import src="VisionUI.Packages.Designs.Material" />
+        <Import src="VisionUI.Designs.Material" type="Style" />
     </Meta>
 
     <Label text="$projectname$" background="accent" color="white" fontSize="14" bold="true" align="center" valign="middle" height="56" />

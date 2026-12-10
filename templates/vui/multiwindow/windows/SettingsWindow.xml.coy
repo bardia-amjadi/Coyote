@@ -1,0 +1,19 @@
+namespace $namespace$.Windows
+use "Standard"
+use "VisionUI"
+
+public class SettingsWindow : Window {
+    constructor() {
+        here.Handle("NameChanged", (EventArgs e) : EventResults => here.Tell(e.Value))
+    }
+
+    # Tell the main window (it shows the name).
+    method Tell(string name): EventResults {
+        Window? main = here.App!.WindowNamed("MainWindow")
+        if (main != null) {
+            main!.Model.Set("Name", name)
+            main!.Refresh()
+        }
+        return EventResults.Handled
+    }
+}

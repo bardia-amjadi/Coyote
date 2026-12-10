@@ -157,3 +157,6 @@ There is no test suite in the repository on purpose: it kept growing and slowed 
 ## License
 
 No license has been chosen yet; add a `LICENSE` file.
+
+
+**0.17.0:** website and lessons: `docs/learn/`, built by `tools/make_site.py` and published by `.github/workflows/pages.yml` (GitHub Pages must be set to "GitHub Actions" in the repo settings).

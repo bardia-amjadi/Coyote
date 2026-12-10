@@ -1,0 +1,13 @@
+use "Standard"
+use "VisionUI"
+use "$namespace$.Windows"
+
+var builder = ApplicationBuilder.Create()
+builder.Configuration.Setup("appsettings.json")
+var app = builder.Build()
+
+# The first mapped window is the main window; the others are opened by name with app.Open(...)
+app.Map("~/windows/MainWindow.xml", new MainWindow())
+app.Map("~/windows/SettingsWindow.xml", new SettingsWindow())
+
+app.Run()

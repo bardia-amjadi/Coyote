@@ -128,7 +128,7 @@ coyote_target_defaults(cdt)
 
 # The standard library: every project under stdlib/ is packed with the compiler we just built into <tools>/libs
 # (standard.io.lib, standard.text.lib, ..., and the umbrella standard.lib that requires them all).
-set(COYOTE_STDLIB_PROJECTS Standard.IO Standard.Text Standard.Math Standard.Time Standard.System Standard.Http Standard.Collections Standard.Testing Standard.Windows Standard.Encoding Standard.Process Standard.Runtime Standard.Resources Standard.Configuration Standard.Coyote.InteropServices Standard.Windows.InteropServices Standard Community.Text Community.Timer Community)
+set(COYOTE_STDLIB_PROJECTS Standard.IO Standard.Text Standard.Text.Json Standard.Text.Xml Standard.Math Standard.Time Standard.System Standard.Http Standard.Collections Standard.Testing Standard.Windows Standard.Encoding Standard.Process Standard.Runtime Standard.Resources Standard.Configuration Standard.Coyote.InteropServices Standard.Windows.InteropServices Standard Community.Text Community.Timer Community)
 file(GLOB_RECURSE COYOTE_STDLIB_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/stdlib/*.coy ${CMAKE_SOURCE_DIR}/stdlib/*/packages.json)
 if(CMAKE_CROSSCOMPILING)
   message(STATUS "cross-compiling: the standard libraries are not packed (the compiler cannot run on this machine); copy them into <tools>/libs")

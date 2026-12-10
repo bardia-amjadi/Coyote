@@ -1,0 +1,37 @@
+# Standard.Collections additions: List helpers, MapList/ReduceList, Dictionary<K,V>.
+use "Standard"
+
+class Person {
+    field string name
+    field int age
+    constructor(string n, int a) { name = n
+        age = a }
+    method Name(): string { return name }
+    method Age(): int { return age }
+}
+
+var xs = FromArray<int>([5, 3, 8, 1, 9, 2])
+Shell.PrintLine("count " + xs.Count + " any>8 " + xs.Any((int v) : boolean => v > 8) + " all>0 " + xs.All((int v) : boolean => v > 0))
+var big = xs.Where((int v) : boolean => v >= 5)
+Shell.PrintLine("where " + big.Count + " first " + big.First() + " idx " + xs.FindIndex((int v) : boolean => v == 8))
+xs.Swap(0, 5)
+xs.Sort((int a, int b) : int => a - b)
+Shell.PrintLine("sorted " + xs.ToArray().length + " " + xs.Get(0) + " " + xs.Get(5))
+Shell.PrintLine("removed " + xs.RemoveAll((int v) : boolean => v % 2 == 0) + " left " + xs.Count)
+var sl = xs.Slice(1, 10)
+Shell.PrintLine("slice " + sl.Count + " copy " + xs.Copy().Count)
+int total = 0
+xs.ForEach((int v) => { total = total + v })
+Shell.PrintLine("sum via ForEach " + total + " reduce " + ReduceList<int, int>(xs, 0, (int a, int b) : int => a + b))
+
+var people = new List<Person>()
+people.Add(new Person("Ann", 31))
+people.Add(new Person("Bo", 25))
+var names = MapList<Person, string>(people, (Person p) : string => p.Name())
+Shell.PrintLine(names.Get(0) + "," + names.Get(1))
+
+var d = new Dictionary<string, int>()
+d.Set("a", 1)
+Shell.PrintLine("add dup " + d.Add("a", 5) + " add new " + d.Add("b", 2) + " count " + d.Count)
+Shell.PrintLine("get " + d.Get("a") + " or " + d.GetOr("zz", -1) + " has " + d.ContainsKey("b"))
+Shell.PrintLine("keys " + d.Keys().length + " remove " + d.Remove("a") + " " + d.Remove("a") + " left " + d.Count)

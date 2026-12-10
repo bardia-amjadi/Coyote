@@ -60,6 +60,9 @@ export async function invokeMock(cmd: string, a: Record<string, unknown>): Promi
     case 'dialog_open_folder': case 'dialog_open_project': return ROOT;
     case 'dialog_open_lib': return '/downloads/Fancy.Math.lib';
     case 'lib_add_file': return 'Fancy.Math';
+    case 'vision_packs': return [{ name: 'Bootstrap', installed: true, inProject: true }, { name: 'Material', installed: true, inProject: true }, { name: 'Nord', installed: true, inProject: false }, { name: 'Dracula', installed: true, inProject: false }];
+    case 'vision_pack_add': return `${ROOT}/styles/${(a as { name: string }).name}.xml`;
+    case 'vision_components': return [{ ns: 'Demo.Models.Components', name: 'AccentButton', title: 'Accent button', src: 'Demo.Models.Components.AccentButton', file: `${ROOT}/models/Components/AccentButton.xml` }];
     case 'dialog_open_file': return `${ROOT}/src/main.coy`;
     case 'dialog_save_as': return `${ROOT}/untitled.coy`;
     case 'fs_list': return listDir(a.dir as string);

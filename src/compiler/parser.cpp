@@ -443,7 +443,7 @@ private:
             expectPunct("<", "after 'map' (e.g. map<string, int>)");
             const Token& kt = peek();
             Type key = typeName();
-            if (key != Type::Int && key != Type::Long && key != Type::Byte && key != Type::String && key != Type::Char && key != Type::Bool && key != Type::Guid)
+            if (key != Type::Int && key != Type::Long && key != Type::Byte && key != Type::String && key != Type::Char && key != Type::Bool && key != Type::Guid && key.kind != Type::Class)  // a class name here is a type parameter (Dictionary<K, V>); generics.cpp re-checks the real key type
                 fail(kt, "map keys must be int, string, char, boolean or Guid, not " + coyote::typeName(key));
             expectPunct(",", "between the key and value types of a map");
             Type value = typeName();

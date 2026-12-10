@@ -1,0 +1,29 @@
+<StylePack ns="VisionUI.Designs.Sunset">
+  <!-- Sunset: colors, font and spacing of a window, then named styles: style="Sunset.Heading" -->
+  <Design name="Sunset" background="#FFF7F0" foreground="#3D2314" accent="#F4511E" muted="#8D6E63" surface="#FFFFFF" secondary="#FFE0D1" secondaryText="#9A2F0A"
+          success="#2E7D32" danger="#C62828" warning="#F9A825" info="#0277BD" font="Segoe UI" fontSize="10" padding="16" spacing="12" buttonHeight="40" />
+
+  <Style ns="Sunset.Heading" base="x:Label"><Attribute fontSize="22" bold="true" /></Style>
+  <Style ns="Sunset.Subheading" base="x:Label"><Attribute fontSize="15" bold="true" /></Style>
+  <Style ns="Sunset.Muted" base="x:Label"><Attribute color="muted" /></Style>
+  <Style ns="Sunset.Caption" base="x:Label"><Attribute fontSize="9" color="muted" /></Style>
+  <Style ns="Sunset.Success" base="x:Label"><Attribute color="success" bold="true" /></Style>
+  <Style ns="Sunset.Danger" base="x:Label"><Attribute color="danger" bold="true" /></Style>
+  <Style ns="Sunset.Warning" base="x:Label"><Attribute color="warning" bold="true" /></Style>
+  <Style ns="Sunset.Info" base="x:Label"><Attribute color="info" bold="true" /></Style>
+  <Style ns="Sunset.Banner" base="x:Label"><Attribute background="accent" color="white" fontSize="14" bold="true" valign="middle" align="center" height="52" /></Style>
+
+  <Style ns="Sunset.Primary" base="x:Button"><Attribute background="accent" color="white" /></Style>
+  <Style ns="Sunset.Secondary" base="x:Button"><Attribute background="secondary" color="secondaryText" /></Style>
+  <Style ns="Sunset.SuccessButton" base="x:Button"><Attribute background="success" color="white" /></Style>
+  <Style ns="Sunset.DangerButton" base="x:Button"><Attribute background="danger" color="white" /></Style>
+  <Style ns="Sunset.WarningButton" base="x:Button"><Attribute background="warning" color="black" /></Style>
+  <Style ns="Sunset.InfoButton" base="x:Button"><Attribute background="info" color="black" /></Style>
+  <Style ns="Sunset.Wide" base="x:Button"><Attribute width="stretch" /></Style>
+
+  <Style ns="Sunset.Card" base="x:Card"><Attribute padding="16" spacing="12" /></Style>
+  <Style ns="Sunset.Toolbar" base="x:StackPanel"><Attribute orientation="horizontal" spacing="12" margin="4" /></Style>
+  <Style ns="Sunset.Link" base="x:Link"><Attribute color="accent" /></Style>
+  <Style ns="Sunset.Input" base="x:TextBox"><Attribute height="32" /></Style>
+  <Style ns="Sunset.Group" base="x:GroupBox"><Attribute margin="4" /></Style>
+</StylePack>

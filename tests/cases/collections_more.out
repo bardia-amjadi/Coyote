@@ -1,0 +1,10 @@
+count 6 any>8 true all>0 true
+where 3 first 5 idx 2
+sorted 6 1 9
+removed 2 left 4
+slice 3 copy 4
+sum via ForEach 18 reduce 18
+Ann,Bo
+add dup false add new true count 2
+get 1 or -1 has true
+keys 2 remove true false left 1

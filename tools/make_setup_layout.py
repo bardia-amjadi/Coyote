@@ -5,6 +5,7 @@
 
 <stage-dir> is what tools/stage.sh produced. The zips hold paths relative to the install folder, so the setup
 just extracts them over it. A component whose files are missing from the stage (for example clang/) is left out.
+Optional design packs (everything in vision/styles except Material and Bootstrap) become one component each.
 Giving --url-vision makes the Vision UI zip downloadable: it is then NOT copied next to the setup.
 """
 import argparse, hashlib, json, os, shutil, sys, zipfile
@@ -60,13 +61,20 @@ def main():
              zip="native.zip", needs=["core"], url=a.url_native, parts=[(J("clang"), "clang/")]),
         dict(id="studio", title="Coyote Studio", description="The editor: projects, debugger, Vision UI designer, Git, terminal.",
              zip="studio.zip", needs=["core"], parts=[(J("studio"), "studio/")]),
-        dict(id="studioclassic", title="Coyote Studio (classic)", description="The previous Studio (Electron). Optional, installed next to the new one.",
-             default=False, zip="studioclassic.zip", needs=["core"], parts=[(J("studio-classic"), "studio-classic/")]),
         dict(id="vision", title="Vision UI", description="Windows desktop apps with XML windows (the Windows App (VUI) project type).",
-             default=a.vision_default, zip="vision.zip", needs=["core"], url=a.url_vision, parts=[(J("vision", "libs"), "libs/")]),
+             default=a.vision_default, zip="vision.zip", needs=["core"], url=a.url_vision,
+             parts=[(J("vision", "libs"), "libs/"), (J("vision", "styles", "Material.xml"), "vision/styles/Material.xml"), (J("vision", "styles", "Bootstrap.xml"), "vision/styles/Bootstrap.xml")]),
         dict(id="vscode", title="VS Code extension", description="Highlighting, diagnostics and file nesting for .coy files in VS Code.",
              default=False, zip="vscode.zip", needs=["core"], parts=[(J("extras"), "extras/")]),
     ]
+    # more Vision UI design packs (vision/styles/*.xml): one optional component each, installed into <app>\vision\styles
+    shipped = ("Material", "Bootstrap")
+    styles_dir = J("vision", "styles")
+    for f in sorted(os.listdir(styles_dir)) if os.path.isdir(styles_dir) else []:
+        name, ext = os.path.splitext(f)
+        if ext.lower() != ".xml" or name in shipped: continue
+        defs.append(dict(id="pack-" + name.lower(), title="Design pack: " + name, description="The " + name + " look for Vision UI windows (colors, fonts and ready-made styles). Add it to a project from the designer.",
+                         default=False, zip="pack-" + name.lower() + ".zip", needs=["vision"], parts=[(os.path.join(styles_dir, f), "vision/styles/" + f)]))
     comps = []
     for d in defs:
         built = build(out, d["zip"], d["parts"])

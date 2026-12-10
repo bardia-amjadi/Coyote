@@ -12,6 +12,7 @@
 //                                                    focus<TAB>control   blur<TAB>control   dblclick<TAB>control   key<TAB>control<TAB>virtual-key-code
 // All sizes in this API are device-independent pixels (96 dpi); the Win32 backend scales them to the real DPI.
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <deque>
 #include <map>
@@ -29,6 +30,8 @@
 #endif
 #include <windows.h>
 #include <commctrl.h>
+#include <commdlg.h>
+#include <shlobj.h>
 #endif
 
 namespace pvm {
@@ -88,6 +91,9 @@ std::deque<std::string> g_events;
 int g_nextWin = 1;
 int g_nextCtl = 1000;  // control ids start high so they never clash with IDOK, IDCANCEL ...
 [[maybe_unused]] bool g_suppress = false;  // true while the host itself changes a control (no "change" event)
+
+[[maybe_unused]] bool isEdit(const std::string& k) { return k == "textbox" || k == "memo" || k == "password" || k == "number"; }
+[[maybe_unused]] bool isCheck(const std::string& k) { return k == "checkbox" || k == "radio" || k == "toggle"; }
 
 bool wantWin32() {
 #ifdef _WIN32
@@ -238,22 +244,22 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             Ctl& c = cit->second;
             const std::string id = std::to_string(cid);
             // notification codes: focus 0x100/0x200 (EN_), 3/4 (CBN_), 4/5 (LBN_), 6/7 (BN_ with BS_NOTIFY)
-            const bool setFocus = (c.kind == "textbox" || c.kind == "memo" || c.kind == "password") ? code == EN_SETFOCUS
+            const bool setFocus = isEdit(c.kind) ? code == EN_SETFOCUS
                                   : c.kind == "combobox" ? code == CBN_SETFOCUS : c.kind == "listbox" ? code == LBN_SETFOCUS : code == 6;
-            const bool killFocus = (c.kind == "textbox" || c.kind == "memo" || c.kind == "password") ? code == EN_KILLFOCUS
+            const bool killFocus = isEdit(c.kind) ? code == EN_KILLFOCUS
                                    : c.kind == "combobox" ? code == CBN_KILLFOCUS : c.kind == "listbox" ? code == LBN_KILLFOCUS : code == 7;
-            if (c.kind == "label" || c.kind == "panel") {
+            if (c.kind == "label" || c.kind == "panel" || c.kind == "link") {
                 if (code == STN_CLICKED) pushEvent("click\t" + id);
                 else if (code == STN_DBLCLK) pushEvent("dblclick\t" + id);
             } else if (c.kind == "button" && code == BN_CLICKED) pushEvent("click\t" + id);
-            else if (c.kind == "checkbox" && code == BN_CLICKED) {
+            else if ((c.kind == "checkbox" || c.kind == "toggle") && code == BN_CLICKED) {
                 c.checked = SendMessageW(c.hwnd, BM_GETCHECK, 0, 0) == BST_CHECKED;
                 pushEvent("change\t" + id);
                 pushEvent("click\t" + id);
             } else if (c.kind == "radio" && code == BN_CLICKED) {
                 pushEvent("change\t" + id);  // VisionUI checks this one and clears the rest of the group
                 pushEvent("click\t" + id);
-            } else if ((c.kind == "textbox" || c.kind == "memo" || c.kind == "password") && code == EN_CHANGE && !g_suppress) pushEvent("change\t" + id);
+            } else if (isEdit(c.kind) && code == EN_CHANGE && !g_suppress) pushEvent("change\t" + id);
             else if (c.kind == "combobox" && code == CBN_SELCHANGE) {
                 c.value = static_cast<int>(SendMessageW(c.hwnd, CB_GETCURSEL, 0, 0));
                 pushEvent("change\t" + id);
@@ -264,6 +270,14 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             else if (c.kind == "button" && code == BN_DOUBLECLICKED) pushEvent("dblclick\t" + id);
             if (setFocus) pushEvent("focus\t" + id);
             if (killFocus) pushEvent("blur\t" + id);
+            return 0;
+        }
+        case WM_NOTIFY: {  // a date picker changed
+            const NMHDR* nh = reinterpret_cast<const NMHDR*>(lp);
+            if (nh && nh->code == DTN_DATETIMECHANGE && !g_suppress) {
+                auto it = g_ctls.find(static_cast<int>(nh->idFrom));
+                if (it != g_ctls.end()) pushEvent("change\t" + std::to_string(it->first));
+            }
             return 0;
         }
         case WM_HSCROLL: {  // a slider moved
@@ -387,7 +401,7 @@ void ensureClass() {
     HDC dc = GetDC(nullptr);
     g_scale = GetDeviceCaps(dc, LOGPIXELSX) / 96.0;
     ReleaseDC(nullptr, dc);
-    INITCOMMONCONTROLSEX icc = {sizeof(icc), ICC_PROGRESS_CLASS | ICC_BAR_CLASSES};
+    INITCOMMONCONTROLSEX icc = {sizeof(icc), ICC_PROGRESS_CLASS | ICC_BAR_CLASSES | ICC_DATE_CLASSES};
     InitCommonControlsEx(&icc);
     WNDCLASSEXW wc;
     ZeroMemory(&wc, sizeof(wc));
@@ -509,9 +523,9 @@ Value u_windowClientSize(const Args& a, HostContext&) {
 Value u_controlCreate(const Args& a, HostContext&) {
     Win& w = win(static_cast<int>(a[0].i));
     const std::string kind = a[1].s;
-    static const char* kKinds[] = {"label", "button", "textbox", "checkbox", "memo", "password", "radio", "progress", "slider", "combobox", "listbox", "separator", "panel"};
+    static const char* kKinds[] = {"label", "button", "textbox", "checkbox", "memo", "password", "radio", "progress", "slider", "combobox", "listbox", "separator", "panel", "groupbox", "link", "toggle", "number", "datepicker"};
     if (std::find_if(std::begin(kKinds), std::end(kKinds), [&](const char* k) { return kind == k; }) == std::end(kKinds))
-        throw HostError{"ui.controlCreate: unknown control kind '" + kind + "' (label, button, textbox, checkbox, memo, password, radio, progress, slider, combobox, listbox, separator, panel)"};
+        throw HostError{"ui.controlCreate: unknown control kind '" + kind + "' (label, button, textbox, checkbox, memo, password, radio, progress, slider, combobox, listbox, separator, panel, groupbox, link, toggle, number, datepicker)"};
     Ctl c;
     c.id = g_nextCtl++;
     c.win = w.id;
@@ -524,6 +538,11 @@ Value u_controlCreate(const Args& a, HostContext&) {
         if (kind == "label") style |= SS_LEFT | SS_NOPREFIX | SS_NOTIFY;  // SS_NOTIFY: labels can be clicked
         else if (kind == "panel") style |= SS_LEFT;
         else if (kind == "separator") style |= SS_ETCHEDHORZ;
+        else if (kind == "link") style |= SS_LEFT | SS_NOPREFIX | SS_NOTIFY;
+        else if (kind == "groupbox") { cls = L"BUTTON"; style |= BS_GROUPBOX; }
+        else if (kind == "toggle") { cls = L"BUTTON"; style |= WS_TABSTOP | BS_AUTOCHECKBOX | BS_PUSHLIKE | BS_NOTIFY; }
+        else if (kind == "number") { cls = L"EDIT"; style |= WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL | ES_NUMBER; }
+        else if (kind == "datepicker") { cls = DATETIMEPICK_CLASSW; style |= WS_TABSTOP | DTS_SHORTDATEFORMAT; }
         else if (kind == "button") { cls = L"BUTTON"; style |= WS_TABSTOP | BS_NOTIFY | (w.accent >= 0 ? BS_OWNERDRAW : BS_PUSHBUTTON); }
         else if (kind == "checkbox") { cls = L"BUTTON"; style |= WS_TABSTOP | BS_AUTOCHECKBOX | BS_NOTIFY; }
         else if (kind == "radio") { cls = L"BUTTON"; style |= WS_TABSTOP | BS_RADIOBUTTON | BS_NOTIFY; }  // the group is kept by VisionUI
@@ -541,7 +560,8 @@ Value u_controlCreate(const Args& a, HostContext&) {
         c.hwnd = h;
         if (kind == "progress") SendMessageW(h, PBM_SETRANGE32, 0, 100);
         if (kind == "slider") SendMessageW(h, TBM_SETRANGE, TRUE, MAKELONG(0, 100));
-        if (kind == "textbox" || kind == "memo" || kind == "password" || kind == "combobox" || kind == "listbox" || kind == "button" || kind == "checkbox" || kind == "radio" || kind == "slider")
+        if (kind == "datepicker") SendMessageW(h, DTM_SETFORMATW, 0, reinterpret_cast<LPARAM>(L"yyyy-MM-dd"));
+        if (isEdit(kind) || kind == "combobox" || kind == "listbox" || kind == "button" || kind == "checkbox" || kind == "radio" || kind == "slider" || kind == "toggle" || kind == "number")
             SetWindowSubclass(h, keyProc, 1, 0);  // key events
     }
 #endif
@@ -592,7 +612,14 @@ Value u_controlSetText(const Args& a, HostContext&) {
 #ifdef _WIN32
     if (c.hwnd) {
         g_suppress = true;
-        SetWindowTextW(c.hwnd, W(c.text).c_str());
+        int yy = 0, mm = 0, dd = 0;
+        if (c.kind == "datepicker") {
+            if (std::sscanf(c.text.c_str(), "%d-%d-%d", &yy, &mm, &dd) == 3) {
+                SYSTEMTIME st{};
+                st.wYear = static_cast<WORD>(yy); st.wMonth = static_cast<WORD>(mm); st.wDay = static_cast<WORD>(dd);
+                SendMessageW(c.hwnd, DTM_SETSYSTEMTIME, GDT_VALID, reinterpret_cast<LPARAM>(&st));
+            }
+        } else SetWindowTextW(c.hwnd, W(c.text).c_str());
         g_suppress = false;
     }
 #endif
@@ -633,7 +660,7 @@ Value u_controlSetChecked(const Args& a, HostContext&) {
     Ctl& c = ctl(static_cast<int>(a[0].i));
     c.checked = a[1].i != 0;
 #ifdef _WIN32
-    if (c.hwnd && (c.kind == "checkbox" || c.kind == "radio")) SendMessageW(c.hwnd, BM_SETCHECK, c.checked ? BST_CHECKED : BST_UNCHECKED, 0);
+    if (c.hwnd && isCheck(c.kind)) SendMessageW(c.hwnd, BM_SETCHECK, c.checked ? BST_CHECKED : BST_UNCHECKED, 0);
 #endif
     return Value::none();
 }
@@ -641,7 +668,7 @@ Value u_controlSetChecked(const Args& a, HostContext&) {
 Value u_controlGetChecked(const Args& a, HostContext&) {
     Ctl& c = ctl(static_cast<int>(a[0].i));
 #ifdef _WIN32
-    if (c.hwnd && (c.kind == "checkbox" || c.kind == "radio")) c.checked = SendMessageW(c.hwnd, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    if (c.hwnd && isCheck(c.kind)) c.checked = SendMessageW(c.hwnd, BM_GETCHECK, 0, 0) == BST_CHECKED;
 #endif
     return Value::ofBool(c.checked);
 }
@@ -792,7 +819,7 @@ Value u_controlSetReadOnly(const Args& a, HostContext&) {
     Ctl& c = ctl(static_cast<int>(a[0].i));
     c.readonly = a[1].i != 0;
 #ifdef _WIN32
-    if (c.hwnd && (c.kind == "textbox" || c.kind == "memo" || c.kind == "password")) SendMessageW(c.hwnd, EM_SETREADONLY, c.readonly ? TRUE : FALSE, 0);
+    if (c.hwnd && isEdit(c.kind)) SendMessageW(c.hwnd, EM_SETREADONLY, c.readonly ? TRUE : FALSE, 0);
 #endif
     return Value::none();
 }
@@ -826,13 +853,120 @@ Value u_simEvent(const Args& a, HostContext&) {
     return Value::none();
 }
 
+
+// ---- dialogs: owned by a window; the headless backend answers from a queue filled with simDialog (empty queue = cancelled) ------------
+
+std::deque<std::string> g_dialogAnswers;
+
+Value dialogAnswer() {
+    if (g_dialogAnswers.empty()) return Value::ofString("");
+    std::string s = g_dialogAnswers.front();
+    g_dialogAnswers.pop_front();
+    return Value::ofString(s);
+}
+
+#ifdef _WIN32
+// "Text (*.txt)|*.txt|All files|*.*" -> the double-NUL list of OPENFILENAME
+std::wstring dlgFilter(const std::string& f) {
+    std::wstring w = W(f.empty() ? "All files (*.*)|*.*" : f);
+    for (auto& ch : w) if (ch == L'|') ch = L'\0';
+    w.push_back(L'\0');
+    w.push_back(L'\0');
+    return w;
+}
+Value dialogFile(const Args& a, bool save) {
+    HWND owner = nullptr;
+    auto wit = g_wins.find(static_cast<int>(a[0].i));
+    if (wit != g_wins.end()) owner = wit->second.hwnd;
+    std::wstring title = W(a[1].s), filter = dlgFilter(a[2].s), dir = W(a[3].s);
+    std::vector<wchar_t> file(32768, L'\0');
+    if (save && a.size() > 4) {
+        std::wstring def = W(a[4].s);
+        if (def.size() < file.size() - 1) std::copy(def.begin(), def.end(), file.begin());
+    }
+    OPENFILENAMEW ofn{};
+    ofn.lStructSize = sizeof ofn;
+    ofn.hwndOwner = owner;
+    ofn.lpstrFilter = filter.c_str();
+    ofn.lpstrFile = file.data();
+    ofn.nMaxFile = static_cast<DWORD>(file.size());
+    ofn.lpstrTitle = title.empty() ? nullptr : title.c_str();
+    ofn.lpstrInitialDir = dir.empty() ? nullptr : dir.c_str();
+    ofn.Flags = OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
+    const BOOL ok = save ? GetSaveFileNameW(&ofn) : GetOpenFileNameW(&ofn);
+    if (!ok) return Value::ofString("");
+    return Value::ofString(U8(file.data()));
+}
+#endif
+
+// dialogOpen(win, title, filter, startDirectory): the chosen path, "" = cancelled. filter: "Text (*.txt)|*.txt|All files|*.*"
+Value u_dialogOpen(const Args& a, HostContext&) {
+#ifdef _WIN32
+    if (wantWin32()) return dialogFile(a, false);
+#endif
+    return dialogAnswer();
+}
+Value u_dialogSave(const Args& a, HostContext&) {
+#ifdef _WIN32
+    if (wantWin32()) return dialogFile(a, true);
+#endif
+    return dialogAnswer();
+}
+Value u_dialogFolder(const Args& a, HostContext&) {
+#ifdef _WIN32
+    if (wantWin32()) {
+        HWND owner = nullptr;
+        auto wit = g_wins.find(static_cast<int>(a[0].i));
+        if (wit != g_wins.end()) owner = wit->second.hwnd;
+        const HRESULT co = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        std::wstring title = W(a[1].s);
+        wchar_t name[MAX_PATH] = {0};
+        BROWSEINFOW bi{};
+        bi.hwndOwner = owner;
+        bi.lpszTitle = title.c_str();
+        bi.pszDisplayName = name;
+        bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+        PIDLIST_ABSOLUTE pidl = SHBrowseForFolderW(&bi);
+        std::string result;
+        if (pidl) {
+            wchar_t path[MAX_PATH] = {0};
+            if (SHGetPathFromIDListW(pidl, path)) result = U8(path);
+            CoTaskMemFree(pidl);
+        }
+        if (SUCCEEDED(co)) CoUninitialize();
+        return Value::ofString(result);
+    }
+#endif
+    return dialogAnswer();
+}
+// dialogMessage(win, text, title, buttons, icon): the button pressed (Windows result codes: 1 Ok, 2 Cancel, 6 Yes, 7 No); headless answers from the queue (default = first button)
+Value u_dialogMessage(const Args& a, HostContext&) {
+#ifdef _WIN32
+    if (wantWin32()) {
+        HWND owner = nullptr;
+        auto wit = g_wins.find(static_cast<int>(a[0].i));
+        if (wit != g_wins.end()) owner = wit->second.hwnd;
+        return Value::ofInt(MessageBoxW(owner, W(a[1].s).c_str(), W(a[2].s).c_str(), static_cast<UINT>(a[3].i) | static_cast<UINT>(a[4].i)));
+    }
+#endif
+    if (g_dialogAnswers.empty()) return Value::ofInt(1);
+    const int v = std::atoi(g_dialogAnswers.front().c_str());
+    g_dialogAnswers.pop_front();
+    return Value::ofInt(v);
+}
+// simDialog(answer): the headless answer of the next dialog (a path, or a result code for a message box)
+Value u_simDialog(const Args& a, HostContext&) {
+    g_dialogAnswers.push_back(a[0].s);
+    return Value::none();
+}
+
 // Simulation (both backends): act as if the user had clicked / typed / closed.
 Value u_simClick(const Args& a, HostContext&) {
     Ctl& c = ctl(static_cast<int>(a[0].i));
     if (!c.enabled || !c.visible) return Value::none();
     if (c.kind == "radio") {
         pushEvent("change\t" + std::to_string(c.id));  // like the real control; VisionUI does the checking
-    } else if (c.kind == "checkbox") {
+    } else if ((c.kind == "checkbox" || c.kind == "toggle")) {
         c.checked = !c.checked;
 #ifdef _WIN32
         if (c.hwnd) SendMessageW(c.hwnd, BM_SETCHECK, c.checked ? BST_CHECKED : BST_UNCHECKED, 0);
@@ -893,6 +1027,11 @@ void registerUiHosts(HostRegistry& r) {
     add(r, "controlFocus", {I}, V, u_controlFocus);
     add(r, "simSelect", {I, I}, V, u_simSelect);
     add(r, "simEvent", {I, S, I}, V, u_simEvent);
+    add(r, "dialogOpen", {I, S, S, S}, S, u_dialogOpen);
+    add(r, "dialogSave", {I, S, S, S, S}, S, u_dialogSave);
+    add(r, "dialogFolder", {I, S}, S, u_dialogFolder);
+    add(r, "dialogMessage", {I, S, S, I, I}, I, u_dialogMessage);
+    add(r, "simDialog", {S}, V, u_simDialog);
 }
 
 }  // namespace pvm

@@ -1,0 +1,17 @@
+window "Main" 400x300 design=Demo
+  stack vertical
+    label "Hello" visible bounds=12,12,376,40 id=h style=20,1,10134961,-1,0,0
+    label "plain" visible bounds=12,60,376,22 id=plain
+    button "Settings" visible bounds=12,90,150,30 id=b
+    button "Delete" visible bounds=12,128,90,30 id=w
+
+  event: warn clicked
+settings open: true
+window "Settings" 300x200 design=Default
+  stack vertical
+    label "Second window" visible bounds=12,12,276,22 id=s
+
+error: bad.xml: line 1: the component WarningButton does not allow the attribute 'width' (allowed: text,id)
+error: bad.xml: line 1: unknown style 'Nope.Style' (primary, secondary, or a style of an imported pack: <Import src="..." type="Style" />)
+error: bad.xml: line 1: no style or style pack named 'Nothing.Here' (put its file in the styles folder, or use VisionUI.Designs.Material, .Bootstrap, ...)
+error: bad.xml: line 1: style Demo.Heading is for <Label>, not <Button>

@@ -1,0 +1,15 @@
+namespace $namespace$.Windows
+use "Standard"
+use "VisionUI"
+
+public class MainWindow : Window {
+    constructor() {
+        here.Model.Set("Name", "World")
+        here.Handle("OpenSettings", (EventArgs e) : EventResults => here.ShowSettings())
+    }
+
+    method ShowSettings(): EventResults {
+        here.App!.Open("SettingsWindow")
+        return EventResults.Handled
+    }
+}

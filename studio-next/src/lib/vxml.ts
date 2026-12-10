@@ -127,7 +127,7 @@ export function findParent(root: VNode, id: number): VNode | null {
   for (const c of root.children) { if (c.id === id) return root; const f = findParent(c, id); if (f) return f; }
   return null;
 }
-export const isContainer = (n: VNode) => n.tag === 'StackPanel' || n.tag === 'Card' || n.tag === 'Window';
+export const isContainer = (n: VNode) => n.tag === 'StackPanel' || n.tag === 'Card' || n.tag === 'GroupBox' || n.tag === 'Window';
 
 export function removeNode(root: VNode, id: number): boolean {
   const p = findParent(root, id);
@@ -175,6 +175,11 @@ export const TOOLBOX: { tag: string; label: string; group: string; attrs: [strin
   { tag: 'Slider', label: 'Slider', group: 'Input', attrs: [['min', '0'], ['max', '100'], ['value', '$Model.Value'], ['onChange', 'OnChange']] },
   { tag: 'ProgressBar', label: 'ProgressBar', group: 'Display', attrs: [['min', '0'], ['max', '100'], ['value', '$Model.Progress']] },
   { tag: 'Separator', label: 'Separator', group: 'Display', attrs: [] },
+  { tag: 'ToggleButton', label: 'ToggleButton', group: 'Input', attrs: [['text', 'Toggle'], ['checked', '$Model.On'], ['onChange', 'OnChange']] },
+  { tag: 'NumberBox', label: 'NumberBox', group: 'Input', attrs: [['text', '0'], ['onChange', 'OnChange']] },
+  { tag: 'DatePicker', label: 'DatePicker', group: 'Input', attrs: [['text', '2026-01-01'], ['onChange', 'OnChange']] },
+  { tag: 'Link', label: 'Link', group: 'Text', attrs: [['text', 'Learn more'], ['onClick', 'OnClick']] },
+  { tag: 'GroupBox', label: 'GroupBox', group: 'Layout', attrs: [['text', 'Group'], ['height', '80']] },
   { tag: 'StackPanel', label: 'StackPanel', group: 'Layout', attrs: [['orientation', 'vertical'], ['spacing', '8']] },
   { tag: 'Card', label: 'Card', group: 'Layout', attrs: [['orientation', 'vertical'], ['spacing', '8']] },
 ];
@@ -198,16 +203,35 @@ export const ATTRS_BY_TAG: Record<string, AttrSpec[]> = {
   ListBox: [{ name: 'items', kind: 'text', hint: 'comma separated, or <Item> children' }, { name: 'selected', kind: 'text' }, { name: 'onSelect', kind: 'handler' }, { name: 'onDoubleClick', kind: 'handler' }, ...FOCUS, ...COMMON],
   Slider: [{ name: 'min', kind: 'int' }, { name: 'max', kind: 'int' }, { name: 'value', kind: 'text', hint: 'number or $Model.Name' }, { name: 'onChange', kind: 'handler' }, ...FOCUS, ...COMMON],
   ProgressBar: [{ name: 'min', kind: 'int' }, { name: 'max', kind: 'int' }, { name: 'value', kind: 'text', hint: 'number or $Model.Name' }, ...COMMON],
+  ToggleButton: [{ name: 'text', kind: 'text' }, { name: 'checked', kind: 'text', hint: 'true, false or $Model.Name' }, { name: 'onChange', kind: 'handler' }, ...FOCUS, ...COMMON],
+  NumberBox: [{ name: 'text', kind: 'text' }, { name: 'readonly', kind: 'bool' }, { name: 'onChange', kind: 'handler' }, ...FOCUS, ...COMMON],
+  DatePicker: [{ name: 'text', kind: 'text', hint: 'yyyy-MM-dd' }, { name: 'onChange', kind: 'handler' }, ...FOCUS, ...COMMON],
+  Link: [{ name: 'text', kind: 'text' }, { name: 'onClick', kind: 'handler' }, ...COMMON],
+  GroupBox: [{ name: 'text', kind: 'text' }, ...COMMON],
   Separator: [...COMMON],
   StackPanel: [{ name: 'orientation', kind: 'enum', options: ['vertical', 'horizontal'] }, { name: 'spacing', kind: 'int' }, { name: 'padding', kind: 'int' }, ...COMMON],
   Card: [{ name: 'orientation', kind: 'enum', options: ['vertical', 'horizontal'] }, { name: 'spacing', kind: 'int' }, { name: 'padding', kind: 'int' }, ...COMMON],
 };
 
-export const DESIGNS = ['Default', 'Material', 'Dark', 'Light', 'Ocean', 'Forest', 'Rose'] as const;
+export const DESIGNS = ['Default', 'Material', 'Bootstrap', 'Fluent', 'Nord', 'Solarized', 'Dracula', 'Sunset', 'Midnight', 'Dark', 'Light', 'Ocean', 'Forest', 'Rose'] as const;
+/** Design packs with ready-made styles (vision/styles/*.xml): style="<Pack>.Heading" ... Material and Bootstrap are copied into every new Vision project; the others are added from the installer's packs. */
+export const STYLE_PACKS: string[] = ['Material', 'Bootstrap', 'Fluent', 'Nord', 'Solarized', 'Dracula', 'Sunset', 'Midnight'];
+export const PACK_STYLES: Record<string, string[]> = {
+  Label: ['Heading', 'Subheading', 'Muted', 'Caption', 'Success', 'Danger', 'Warning', 'Info', 'Banner'],
+  Button: ['Primary', 'Secondary', 'SuccessButton', 'DangerButton', 'WarningButton', 'InfoButton', 'Wide'],
+  Card: ['Card'], StackPanel: ['Toolbar'], Link: ['Link'], TextBox: ['Input'], GroupBox: ['Group'],
+};
 /** How the designer paints each design (mirrors vision/VisionUI/src/design.coy). */
 export const DESIGN_LOOK: Record<string, { bg: string; fg: string; accent: string; surface: string; muted: string; secondary: string; secondaryText: string; font: string }> = {
   Default: { bg: '#f0f0f0', fg: '#1a1a1a', accent: '#0f6cbd', surface: '#ffffff', muted: '#666666', secondary: '#e1e1e1', secondaryText: '#1a1a1a', font: 'Segoe UI, system-ui, sans-serif' },
   Material: { bg: '#fafafa', fg: '#212121', accent: '#6200ee', surface: '#ffffff', muted: '#757575', secondary: '#ede7f6', secondaryText: '#4b00b5', font: 'Segoe UI, system-ui, sans-serif' },
+  Bootstrap: { bg: '#ffffff', fg: '#212529', accent: '#0d6efd', surface: '#f8f9fa', muted: '#6c757d', secondary: '#e9ecef', secondaryText: '#212529', font: 'Segoe UI, system-ui, sans-serif' },
+  Fluent: { bg: '#f3f3f3', fg: '#1b1b1b', accent: '#0f6cbd', surface: '#ffffff', muted: '#616161', secondary: '#e5e5e5', secondaryText: '#1b1b1b', font: 'Segoe UI, system-ui, sans-serif' },
+  Nord: { bg: '#2e3440', fg: '#eceff4', accent: '#88c0d0', surface: '#3b4252', muted: '#9aa5b8', secondary: '#434c5e', secondaryText: '#eceff4', font: 'Segoe UI, system-ui, sans-serif' },
+  Solarized: { bg: '#fdf6e3', fg: '#586e75', accent: '#268bd2', surface: '#eee8d5', muted: '#93a1a1', secondary: '#e4ddc8', secondaryText: '#586e75', font: 'Segoe UI, system-ui, sans-serif' },
+  Dracula: { bg: '#282a36', fg: '#f8f8f2', accent: '#bd93f9', surface: '#343746', muted: '#8f94b8', secondary: '#44475a', secondaryText: '#f8f8f2', font: 'Segoe UI, system-ui, sans-serif' },
+  Sunset: { bg: '#fff7f0', fg: '#3d2314', accent: '#f4511e', surface: '#ffffff', muted: '#8d6e63', secondary: '#ffe0d1', secondaryText: '#9a2f0a', font: 'Segoe UI, system-ui, sans-serif' },
+  Midnight: { bg: '#0b1220', fg: '#e5e9f0', accent: '#6366f1', surface: '#131c31', muted: '#94a3b8', secondary: '#1e293b', secondaryText: '#e5e9f0', font: 'Segoe UI, system-ui, sans-serif' },
   Dark: { bg: '#1e1e1e', fg: '#f0f0f0', accent: '#0e639c', surface: '#2d2d2d', muted: '#a0a0a0', secondary: '#3a3a3a', secondaryText: '#f0f0f0', font: 'Segoe UI, system-ui, sans-serif' },
   Light: { bg: '#f5f7fa', fg: '#1f2933', accent: '#2563eb', surface: '#ffffff', muted: '#6b7280', secondary: '#e0e7ff', secondaryText: '#1e40af', font: 'Segoe UI, system-ui, sans-serif' },
   Ocean: { bg: '#0f2a3f', fg: '#e6f1f8', accent: '#14b8a6', surface: '#16384f', muted: '#8fb3c9', secondary: '#1f4a66', secondaryText: '#e6f1f8', font: 'Segoe UI, system-ui, sans-serif' },

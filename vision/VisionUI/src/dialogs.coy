@@ -1,0 +1,32 @@
+# VisionUI dialogs: file open / save, folder browsing and message boxes. They belong to a window (the dialog is modal for it).
+# Every method returns "" when the user cancels. The filter is "Text (*.txt)|*.txt|All files|*.*". With COYOTE_UI=headless (tests)
+# the answers come from Dialogs.Answer(...), in order; no answer means "cancelled" (message boxes: the first button).
+public class Dialogs {
+    public shared locked field Ok = 1
+    public shared locked field Cancel = 2
+    public shared locked field Yes = 6
+    public shared locked field No = 7
+
+    # `string path = Dialogs.OpenFile(win, "Open a picture", "Pictures|*.png;*.jpg|All files|*.*", "")`
+    public shared method OpenFile(Window owner, string title, string filter, string startDirectory): string {
+        return UiHost.DialogOpen(owner.NativeId, title, filter, startDirectory)
+    }
+    public shared method SaveFile(Window owner, string title, string filter, string startDirectory, string defaultName): string {
+        return UiHost.DialogSave(owner.NativeId, title, filter, startDirectory, defaultName)
+    }
+    public shared method BrowseFolder(Window owner, string title): string {
+        return UiHost.DialogFolder(owner.NativeId, title)
+    }
+    # Buttons: 0 OK, 1 OK/Cancel, 3 Yes/No/Cancel, 4 Yes/No. Icon: 0 none, 16 error, 32 question, 48 warning, 64 information.
+    public shared method Message(Window owner, string text, string title, int buttons, int icon): int {
+        return UiHost.DialogMessage(owner.NativeId, text, title, buttons, icon)
+    }
+    public shared method Confirm(Window owner, string text, string title): boolean {
+        return UiHost.DialogMessage(owner.NativeId, text, title, 4, 32) == 6
+    }
+    public shared method Info(Window owner, string text, string title) {
+        UiHost.DialogMessage(owner.NativeId, text, title, 0, 64)
+    }
+    # Tests only: the answer of the next dialog (a path, or a result code such as "6" for Yes).
+    public shared method Answer(string answer) { UiHost.SimDialog(answer) }
+}

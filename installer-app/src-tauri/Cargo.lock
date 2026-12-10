@@ -389,7 +389,7 @@ dependencies = [
 
 [[package]]
 name = "coyote-setup"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "crc32fast",
  "flate2",

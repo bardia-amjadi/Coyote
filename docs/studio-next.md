@@ -70,3 +70,7 @@ Real multi-project solutions (a solution file, build order, project references),
 
 ## Toolbar (0.16.0)
 A row of icon buttons under the title bar: new, open, save, save all, build, restore, clean, run, debug, stop, continue/step over/into/out, format, open in Vision Designer, toggle side bar/panel, split editor. Each button runs a command from `commands.ts` and is disabled when it does not apply.
+
+
+## 0.17.0
+The designer has a component palette (controls, your components, imported packs), a property grid that respects each component's `allow`/`deny`, drag and drop, and reads/writes the new `<Style>`, `<Component>`, `<Import>` XML (`src/lib/vxml.ts`, `src-tauri/src/vision.rs`). The old Electron Studio is no longer built. Not verified on Windows.

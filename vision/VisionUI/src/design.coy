@@ -14,6 +14,10 @@ public class Design {
     public field int Surface = -1         # a neutral panel color (color/background="surface")
     public field int Secondary = -1       # background of <Button style="secondary">
     public field int SecondaryText = -1   # its text color
+    public field int Success = 0x2E7D32   # color="success" ...
+    public field int Danger = 0xC62828
+    public field int Warning = 0xED6C02
+    public field int Info = 0x0288D1
 }
 
 public class Designs {

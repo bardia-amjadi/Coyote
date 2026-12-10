@@ -1,25 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Copy, Trash2, ArrowUp, ArrowDown, Code2, Type, MousePointerClick, TextCursorInput, CheckSquare, Rows3, Plus, X, SlidersHorizontal, ChevronDown, List, CircleDot, Minus, Loader, PanelTop, Lock, AlignLeft } from 'lucide-react';
+import { Copy, Trash2, ArrowUp, ArrowDown, Code2, Type, MousePointerClick, TextCursorInput, CheckSquare, Rows3, Plus, X, SlidersHorizontal, ChevronDown, List, CircleDot, Minus, Loader, PanelTop, Lock, AlignLeft, ToggleRight, Hash, CalendarDays, Link2, SquareDashed, Search, Puzzle } from 'lucide-react';
 import { useStore, type Doc } from '../store';
+import { api } from '../api';
 import * as S from '../store';
 import { modelOf, replaceAll } from '../lib/models';
 import { keyOf } from '../lib/paths';
 import {
   parseXml, serializeXml, findNode, findParent, isContainer, removeNode, moveNode, nudge, cloneNode, newNode,
-  getAttr, setAttr, decodeEntities, encodeAttr, TOOLBOX, ATTRS_BY_TAG, DESIGNS, DESIGN_LOOK, designOf, XmlError, type AttrSpec, type VNode,
+  getAttr, setAttr, decodeEntities, encodeAttr, TOOLBOX, ATTRS_BY_TAG, DESIGNS, DESIGN_LOOK, designOf, STYLE_PACKS, PACK_STYLES, XmlError, type AttrSpec, type VNode,
 } from '../lib/vxml';
 
 type Tree = { prolog: string; root: VNode };
 type Drop = { id: number; pos: 'before' | 'after' | 'into' } | null;
 
-const NAMED: Record<string, string> = { accent: '#2563eb', white: '#ffffff', black: '#111111', muted: '#6b7280', red: '#dc2626', green: '#16a34a', blue: '#2563eb', yellow: '#eab308', gray: '#9ca3af', grey: '#9ca3af' };
+const NAMED: Record<string, string> = { accent: '#2563eb', white: '#ffffff', black: '#111111', muted: '#6b7280', red: '#dc2626', green: '#16a34a', blue: '#2563eb', yellow: '#eab308', gray: '#9ca3af', grey: '#9ca3af', success: '#16a34a', danger: '#dc2626', warning: '#f59e0b', info: '#0ea5e9' };
 const color = (v?: string) => (v ? NAMED[v.toLowerCase()] ?? v : undefined);
 const TOOL_ICON: Record<string, JSX.Element> = {
   Label: <Type size={15} />, Button: <MousePointerClick size={15} />, TextBox: <TextCursorInput size={15} />, CheckBox: <CheckSquare size={15} />, StackPanel: <Rows3 size={15} />,
-  RadioButton: <CircleDot size={15} />, ComboBox: <ChevronDown size={15} />, ListBox: <List size={15} />, Slider: <SlidersHorizontal size={15} />, ProgressBar: <Loader size={15} />, Separator: <Minus size={15} />, Card: <PanelTop size={15} />,
+  RadioButton: <CircleDot size={15} />, ComboBox: <ChevronDown size={15} />, ListBox: <List size={15} />, Slider: <SlidersHorizontal size={15} />, ProgressBar: <Loader size={15} />, Separator: <Minus size={15} />, ToggleButton: <ToggleRight size={15} />, NumberBox: <Hash size={15} />, DatePicker: <CalendarDays size={15} />, Link: <Link2 size={15} />, GroupBox: <SquareDashed size={15} />, Card: <PanelTop size={15} />,
 };
 const iconFor = (label: string, tag: string) => (label.startsWith('Password') ? <Lock size={15} /> : label.startsWith('Memo') ? <AlignLeft size={15} /> : TOOL_ICON[tag] ?? <Code2 size={15} />);
-const isStack = (n: VNode | null) => n?.tag === 'StackPanel' || n?.tag === 'Card';
+const isStack = (n: VNode | null) => n?.tag === 'StackPanel' || n?.tag === 'Card' || n?.tag === 'GroupBox';
 const WINDOW_EVENTS = ['onLoad', 'onResize', 'onClosing'];
 const itemsOf = (n: VNode): string[] => {
   const fromAttr = (getAttr(n, 'items') ?? '').split(',').map((s) => decodeEntities(s.trim())).filter(Boolean);
@@ -41,7 +42,8 @@ function styleOf(n: VNode, parent: VNode | null): CSSProperties {
 }
 
 type Look = (typeof DESIGN_LOOK)[string];
-interface Ctx { dz: Look; sel: number | null; drop: Drop; select: (id: number) => void; setDrop: (d: Drop) => void; onDropOn: (e: React.DragEvent, n: VNode, parent: VNode | null) => void }
+interface CompInfo { ns: string; name: string; title: string; src: string }
+interface Ctx { comps: CompInfo[]; dz: Look; sel: number | null; drop: Drop; select: (id: number) => void; setDrop: (d: Drop) => void; onDropOn: (e: React.DragEvent, n: VNode, parent: VNode | null) => void }
 
 function Ctl({ n, parent, cx }: { n: VNode; parent: VNode | null; cx: Ctx }) {
   if (n.tag === '#comment' || n.tag === 'Meta') return null;
@@ -101,6 +103,18 @@ function Ctl({ n, parent, cx }: { n: VNode; parent: VNode | null; cx: Ctx }) {
       const items = itemsOf(n);
       return <div className={`${cls}`} style={{ ...field, flexDirection: 'column', minHeight: 90, overflow: 'hidden', borderRadius: 4, ...base }} {...dnd}>{items.map((s, i) => <div key={i} style={{ padding: '3px 8px', background: numAttr(a('selected'), -1) === i ? dz.accent : undefined, color: numAttr(a('selected'), -1) === i ? '#fff' : dz.fg }}>{s}</div>)}</div>;
     }
+    case 'ToggleButton': {
+      const on = a('checked') === 'true';
+      return <div className={`${cls} vbox`} style={{ justifyContent: 'center', minHeight: 30, background: on ? dz.accent : dz.secondary, color: on ? '#fff' : dz.secondaryText, borderRadius: 6, padding: '0 12px', ...base }} {...dnd}>{shown}</div>;
+    }
+    case 'NumberBox':
+      return <div className={`${cls} vbox`} style={{ ...field, minHeight: 28, justifyContent: 'space-between', ...base }} {...dnd}><span>{shown || '0'}</span><span style={{ color: dz.muted, fontSize: 10 }}>▲▼</span></div>;
+    case 'DatePicker':
+      return <div className={`${cls} vbox`} style={{ ...field, minHeight: 28, justifyContent: 'space-between', ...base }} {...dnd}><span>{shown || 'yyyy-MM-dd'}</span><CalendarDays size={14} /></div>;
+    case 'Link':
+      return <div className={`${cls} vtext`} style={{ color: color(a('color')) ?? dz.accent, textDecoration: 'underline', ...base }} {...dnd}>{shown}</div>;
+    case 'GroupBox':
+      return <div className={`${cls}`} style={{ position: 'relative', minHeight: 60, border: `1px solid ${border}`, borderRadius: 6, padding: '14px 8px 8px', color: dz.fg, ...base }} {...dnd}><span style={{ position: 'absolute', top: -9, left: 10, padding: '0 6px', background: dz.bg, fontSize: 12 }}>{shown}</span>{n.children.map((c) => <Ctl key={c.id} n={c} parent={n} cx={cx} />)}</div>;
     case 'Separator':
       return <div className={`${cls}`} style={{ height: 2, minHeight: 2, background: border, ...base }} {...dnd} />;
     case 'StackPanel':
@@ -114,8 +128,11 @@ function Ctl({ n, parent, cx }: { n: VNode; parent: VNode | null; cx: Ctx }) {
         </div>
       );
     }
-    default:
+    default: {
+      const comp = cx.comps.find((c) => c.name === n.tag || c.src === n.tag);
+      if (comp) return <div className={`${cls} vbox`} style={{ ...base, minHeight: 30, justifyContent: 'center', gap: 6, border: `1.5px dashed ${dz.accent}`, borderRadius: 6, color: dz.fg, padding: '0 10px' }} title={`component ${comp.src}`} {...dnd}><Puzzle size={13} style={{ color: dz.accent }} />{shown || comp.title}</div>;
       return <div className={`${cls} vtext`} style={{ ...base, background: '#fee', color: '#a00' }} {...dnd}>&lt;{n.tag}&gt;</div>;
+    }
   }
 }
 
@@ -139,6 +156,15 @@ export function Designer({ doc }: { doc: Doc }) {
   const [sel, setSel] = useState<number | null>(null);
   const [drop, setDrop] = useState<Drop>(null);
   const [zoom, setZoom] = useState(1);
+  const [filter, setFilter] = useState('');
+  const [comps, setComps] = useState<CompInfo[]>([]);
+  const [packs, setPacks] = useState<{ name: string; installed: boolean; inProject: boolean }[]>([]);
+  const projectRoot = useStore((s) => s.projectRoot);
+  useEffect(() => {
+    if (!projectRoot) return;
+    void api.visionComponents(projectRoot).then(setComps).catch(() => setComps([]));
+    void api.visionPacks(projectRoot).then(setPacks).catch(() => setPacks([]));
+  }, [projectRoot, doc.path]);
   const own = useRef(false);
   const settings = useStore((s) => s.settings);
   void settings;
@@ -172,10 +198,15 @@ export function Designer({ doc }: { doc: Doc }) {
   const title = meta ? decodeEntities(getAttr(meta, 'title') ?? '') : '';
 
   const addTo = (tool: string, targetId?: number | null, pos: 'before' | 'after' | 'into' = 'into') => {
-    const tb = TOOLBOX.find((t) => t.label === tool);
+    const ci = comps.find((c) => 'c:' + c.src === tool);
+    const tb = ci ? { tag: ci.name, attrs: [] as [string, string][] } : TOOLBOX.find((t) => t.label === tool);
     if (!tb || !tree) return;
     const node = newNode(tb.tag, tb.attrs.map(([a, b]) => [a, b] as [string, string]));
     commit((t) => {
+      if (ci) {   // a component must be imported in <Meta> before it can be used
+        const metaN = t.root.children.find((c) => c.tag === 'Meta');
+        if (metaN && !metaN.children.some((c) => c.tag === 'Import' && getAttr(c, 'src') === ci.src)) metaN.children.push(newNode('Import', [['src', ci.src], ['type', 'Component']]));
+      }
       let target = targetId != null ? findNode(t.root, targetId) : null;
       let where = pos;
       if (!target) { target = t.root; where = 'into'; }
@@ -226,17 +257,34 @@ export function Designer({ doc }: { doc: Doc }) {
   const body = tree.root.children.filter((c) => c.tag !== 'Meta');
   const attrsShown = selected ? selected.attrs.map(([k]) => k) : [];
   const specs: AttrSpec[] = selected ? ATTRS_BY_TAG[selected.tag] ?? [] : [];
-  const addable = specs.filter((s) => !attrsShown.includes(s.name));
   const dzName = designOf(getAttr(tree.root.children.find((c) => c.tag === 'Meta')?.children.find((c) => c.tag === 'Import') ?? tree.root, 'src'));
   const look = DESIGN_LOOK[dzName];
-  const setDesign = (name: string) => commit((t) => {
+  const setDesign = (name: string) => {
+    const pk = packs.find((p) => p.name === name);
+    if (pk && pk.installed && !pk.inProject && projectRoot) {
+      void api.visionPackAdd(projectRoot, name).then(() => { S.toast(`${name} was added to the project's styles folder.`, 'info'); return api.visionPacks(projectRoot).then(setPacks); }).catch((e) => S.toast(String(e), 'err'));
+    } else if (STYLE_PACKS.includes(name) && !pk?.inProject && !pk?.installed) {
+      S.toast(`${name} is not installed. Its colors work, but its styles need the pack: tick it in the Coyote setup.`, 'info');
+    }
+    applyDesign(name);
+  };
+  const applyDesign = (name: string) => commit((t) => {
     const metaN = t.root.children.find((c) => c.tag === 'Meta');
     if (!metaN) return;
     let imp = metaN.children.find((c) => c.tag === 'Import');
     if (!imp) { imp = newNode('Import', []); metaN.children.push(imp); }
-    setAttr(imp, 'src', `VisionUI.Packages.Designs.${name}`);
+    setAttr(imp, 'src', `VisionUI.Designs.${name}`);
+    setAttr(imp, 'type', 'Style');
   });
-  const specOf = (k: string) => specs.find((s) => s.name === k);
+  const packStyles = STYLE_PACKS.includes(dzName) && selected ? (PACK_STYLES[selected.tag] ?? []).map((s) => `${dzName}.${s}`) : [];
+  const styleSpec: AttrSpec = { name: 'style', kind: 'enum', options: ['', ...(selected?.tag === 'Button' ? ['primary', 'secondary'] : []), ...packStyles], hint: 'a style of the imported design pack' };
+  const hasStyle = !!selected && selected !== tree.root && (selected.tag === 'Button' || packStyles.length > 0);
+  const addable = [...specs.filter((s) => s.name !== 'style'), ...(hasStyle ? [styleSpec] : [])].filter((s) => !attrsShown.includes(s.name));
+  const specOf = (k: string): AttrSpec | undefined => {
+    const s = specs.find((x) => x.name === k);
+    if (k === 'style') return styleSpec;
+    return s;
+  };
   const defaultFor = (s: AttrSpec) => (s.kind === 'bool' ? 'true' : s.kind === 'enum' ? s.options![0] : s.kind === 'color' ? 'accent' : s.kind === 'handler' ? 'On' + s.name.replace(/^on/, '') : s.kind === 'int' ? '0' : '');
   const setAttrNow = (k: string, v: string | null) => commit((t) => { setAttr(findNode(t.root, selected!.id)!, k, v === null ? null : encodeAttr(v)); });
   const valueInput = (k: string, v: string) => {
@@ -252,7 +300,7 @@ export function Designer({ doc }: { doc: Doc }) {
     );
   };
 
-  const cx: Ctx = { dz: look, sel, drop, select: setSel, setDrop, onDropOn };
+  const cx: Ctx = { comps, dz: look, sel, drop, select: setSel, setDrop, onDropOn };
   return (
     <div className="designer" tabIndex={0} onKeyDown={onKey} style={{ gridTemplateRows: 'auto 1fr' }} onDragEnd={() => setDrop(null)}>
       <div className="d-bar">
@@ -282,6 +330,14 @@ export function Designer({ doc }: { doc: Doc }) {
             ))}
           </div>
         ))}
+        {comps.length > 0 && <div>
+          <div className="d-sub">Components</div>
+          {comps.map((c) => (
+            <div key={c.src} className="tb-item" draggable onDragStart={(e) => e.dataTransfer.setData('text/vtool', 'c:' + c.src)} onClick={() => addTo('c:' + c.src, sel)} title={`${c.src} (models folder). Click to add, or drag onto the window.`}>
+              <Puzzle size={15} /><span>{c.title}</span><Plus size={13} style={{ marginLeft: 'auto', color: 'var(--faint)' }} />
+            </div>
+          ))}
+        </div>}
         <div className="d-title" style={{ marginTop: 10 }}>Outline</div>
         <Outline n={tree.root} depth={0} sel={sel} select={setSel} />
       </div>
@@ -322,7 +378,11 @@ export function Designer({ doc }: { doc: Doc }) {
         )}
         {selected && selected !== tree.root && (
           <div className="prop-group">
-            {selected.attrs.map(([k, v]) => (
+            <div className="prop-search"><Search size={13} /><input className="input" placeholder="Search properties" value={filter} onChange={(e) => setFilter(e.target.value)} /></div>
+            {(['Properties', 'Events'] as const).map((sec) => {
+              const rows = selected.attrs.filter(([k]) => (specOf(k)?.kind === 'handler' ? 'Events' : 'Properties') === sec && k.toLowerCase().includes(filter.toLowerCase()));
+              if (!rows.length) return null;
+              return <div key={sec}><div className="prop-sec">{sec}<span>{rows.length}</span></div>{rows.map(([k, v]) => (
               <div className="prop" key={`${selected.id}:${k}:${v}`}>
                 <label title={k}>{k}</label>
                 <div style={{ display: 'flex', gap: 4 }}>
@@ -330,7 +390,8 @@ export function Designer({ doc }: { doc: Doc }) {
                   <button className="iconbtn" title="Remove" onClick={() => setAttrNow(k, null)}><X size={13} /></button>
                 </div>
               </div>
-            ))}
+              ))}</div>;
+            })}
             {addable.length > 0 && (
               <div className="prop"><label>add…</label>
                 <select className="input" value="" onChange={(e) => { const sp = specOf(e.target.value); if (sp) setAttrNow(sp.name, defaultFor(sp)); }}>

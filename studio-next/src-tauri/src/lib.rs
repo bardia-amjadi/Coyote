@@ -12,6 +12,7 @@ pub mod search;
 pub mod settings;
 pub mod term;
 pub mod toolchain;
+pub mod vision;
 pub mod util;
 
 use actions::RunSlot;
@@ -118,6 +119,28 @@ async fn dialog_open_folder() -> R<Option<String>> {
 #[tauri::command]
 async fn dialog_open_file(start: Option<String>) -> R<Option<String>> {
     Ok(pick(rfd::FileDialog::new().add_filter("Coyote", &["coy"]).add_filter("All files", &["*"]), start).pick_file().map(|p| s(&p)))
+}
+
+/// `<coyote>/vision/styles` next to the toolchain's bin folder (where the setup puts the design packs).
+fn installed_styles(st: &AppState) -> Option<PathBuf> {
+    let dir = st.tc().dir?;
+    let p = Path::new(&dir).parent()?.join("vision").join("styles");
+    p.is_dir().then_some(p)
+}
+
+#[tauri::command]
+async fn vision_packs(state: tauri::State<'_, AppState>, project: String) -> R<Value> {
+    Ok(vision::list_packs(installed_styles(&state).as_deref(), Path::new(&project)))
+}
+
+#[tauri::command]
+async fn vision_pack_add(state: tauri::State<'_, AppState>, project: String, name: String) -> R<String> {
+    vision::add_pack(installed_styles(&state).as_deref(), Path::new(&project), &name)
+}
+
+#[tauri::command]
+async fn vision_components(project: String) -> R<Value> {
+    Ok(vision::list_components(Path::new(&project)))
 }
 
 #[tauri::command]
@@ -614,7 +637,7 @@ pub fn run() {
             app_info, set_setting, take_open_path, tool_versions, tool_doctor,
             dialog_open_folder, dialog_open_file, dialog_open_project, dialog_save_as,
             fs_list, fs_read, fs_write, fs_create, fs_mkdir, fs_rename, fs_delete, fs_reveal, fs_files, fs_search,
-            project_open, project_root, project_new, project_delete, dialog_open_lib, lib_add_file, solution_read, solution_cmd, run_solution, template_list, template_save, template_import, template_export, template_remove, dialog_template_file, dialog_open_solution, project_save, project_create_file, project_clean, lib_pack, lang_libs,
+            project_open, project_root, project_new, project_delete, dialog_open_lib, lib_add_file, vision_packs, vision_pack_add, vision_components, solution_read, solution_cmd, run_solution, template_list, template_save, template_import, template_export, template_remove, dialog_template_file, dialog_open_solution, project_save, project_create_file, project_clean, lib_pack, lang_libs,
             tool_check, tool_check_text, tool_format_text, tool_format, tool_show_ml,
             run_file, run_workflow, run_cpm, run_stdin, run_close_stdin, run_stop,
             debug_start, debug_break, debug_step, debug_stack, debug_vars, debug_globals,

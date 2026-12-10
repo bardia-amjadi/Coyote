@@ -1,0 +1,12 @@
+<Window ns="$namespace$.Windows" name="MainWindow">
+    <Meta>
+        <Basic title="$projectname$" width="420" height="320" />
+        <Import src="VisionUI.Designs.Material" type="Style" />
+        <Import src="$namespace$.Models.Components.AccentButton" type="Component" />
+    </Meta>
+
+    <Label text="$projectname$" style="Material.Banner" />
+    <Label text="Hello, $Model.Name!" style="Material.Heading" align="center" margin="12" />
+    <Label text="Open the settings window to change the name." style="Material.Muted" align="center" />
+    <AccentButton id="settings" text="Settings..." onClick="OpenSettings" />
+</Window>

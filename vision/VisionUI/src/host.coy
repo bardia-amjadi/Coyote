@@ -33,6 +33,11 @@ hand:ui controlSetReadOnly(int ctl, boolean readOnly)
 hand:ui controlFocus(int ctl)
 hand:ui simSelect(int ctl, int value)
 hand:ui simEvent(int ctl, string kind, int arg)
+hand:ui dialogOpen(int win, string title, string filter, string startDirectory): string
+hand:ui dialogSave(int win, string title, string filter, string startDirectory, string defaultName): string
+hand:ui dialogFolder(int win, string title): string
+hand:ui dialogMessage(int win, string text, string title, int buttons, int icon): int
+hand:ui simDialog(string answer)
 
 # Thin wrapper over the host functions (internal; programs use Window, Control and Application).
 public class UiHost {
@@ -70,4 +75,9 @@ public class UiHost {
     public shared method ControlFocus(int c) { controlFocus(c) }
     public shared method SimSelect(int c, int v) { simSelect(c, v) }
     public shared method SimEvent(int c, string kind, int arg) { simEvent(c, kind, arg) }
+    public shared method DialogOpen(int win, string title, string filter, string dir): string { return dialogOpen(win, title, filter, dir) }
+    public shared method DialogSave(int win, string title, string filter, string dir, string name): string { return dialogSave(win, title, filter, dir, name) }
+    public shared method DialogFolder(int win, string title): string { return dialogFolder(win, title) }
+    public shared method DialogMessage(int win, string text, string title, int buttons, int icon): int { return dialogMessage(win, text, title, buttons, icon) }
+    public shared method SimDialog(string answer) { simDialog(answer) }
 }

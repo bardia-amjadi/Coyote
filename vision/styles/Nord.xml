@@ -1,0 +1,29 @@
+<StylePack ns="VisionUI.Designs.Nord">
+  <!-- Nord: colors, font and spacing of a window, then named styles: style="Nord.Heading" -->
+  <Design name="Nord" background="#2E3440" foreground="#ECEFF4" accent="#88C0D0" muted="#9AA5B8" surface="#3B4252" secondary="#434C5E" secondaryText="#ECEFF4"
+          success="#A3BE8C" danger="#BF616A" warning="#EBCB8B" info="#81A1C1" font="Segoe UI" fontSize="10" padding="16" spacing="12" buttonHeight="38" />
+
+  <Style ns="Nord.Heading" base="x:Label"><Attribute fontSize="22" bold="true" /></Style>
+  <Style ns="Nord.Subheading" base="x:Label"><Attribute fontSize="15" bold="true" /></Style>
+  <Style ns="Nord.Muted" base="x:Label"><Attribute color="muted" /></Style>
+  <Style ns="Nord.Caption" base="x:Label"><Attribute fontSize="9" color="muted" /></Style>
+  <Style ns="Nord.Success" base="x:Label"><Attribute color="success" bold="true" /></Style>
+  <Style ns="Nord.Danger" base="x:Label"><Attribute color="danger" bold="true" /></Style>
+  <Style ns="Nord.Warning" base="x:Label"><Attribute color="warning" bold="true" /></Style>
+  <Style ns="Nord.Info" base="x:Label"><Attribute color="info" bold="true" /></Style>
+  <Style ns="Nord.Banner" base="x:Label"><Attribute background="accent" color="black" fontSize="14" bold="true" valign="middle" align="center" height="52" /></Style>
+
+  <Style ns="Nord.Primary" base="x:Button"><Attribute background="accent" color="black" /></Style>
+  <Style ns="Nord.Secondary" base="x:Button"><Attribute background="secondary" color="secondaryText" /></Style>
+  <Style ns="Nord.SuccessButton" base="x:Button"><Attribute background="success" color="white" /></Style>
+  <Style ns="Nord.DangerButton" base="x:Button"><Attribute background="danger" color="white" /></Style>
+  <Style ns="Nord.WarningButton" base="x:Button"><Attribute background="warning" color="black" /></Style>
+  <Style ns="Nord.InfoButton" base="x:Button"><Attribute background="info" color="black" /></Style>
+  <Style ns="Nord.Wide" base="x:Button"><Attribute width="stretch" /></Style>
+
+  <Style ns="Nord.Card" base="x:Card"><Attribute padding="16" spacing="12" /></Style>
+  <Style ns="Nord.Toolbar" base="x:StackPanel"><Attribute orientation="horizontal" spacing="12" margin="4" /></Style>
+  <Style ns="Nord.Link" base="x:Link"><Attribute color="accent" /></Style>
+  <Style ns="Nord.Input" base="x:TextBox"><Attribute height="32" /></Style>
+  <Style ns="Nord.Group" base="x:GroupBox"><Attribute margin="4" /></Style>
+</StylePack>

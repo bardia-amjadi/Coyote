@@ -1,0 +1,2 @@
+title=Multi-window app
+description=A main window that opens a settings window, with a reusable component and a style pack.

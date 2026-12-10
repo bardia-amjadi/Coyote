@@ -1,0 +1,35 @@
+Coyote 8080 3.5 true
+missing: -1 tags=2 second=b https=443
+null? true object? true
+{"title":"Say \"hi\"\n","n":4,"list":[true,null,2.5],"empty":{}}
+{
+  "title": "Say \"hi\"\n",
+  "n": 4,
+  "list": [
+    true,
+    null,
+    2.5
+  ],
+  "empty": {}
+}
+round trip same: true
+{"title":"Say \"hi\"\n","n":4,"list":[true,null,2.5]}
+strict error: strict: line 1: a trailing comma is not allowed in strict JSON
+strict error: strict: line 1: ',' is expected between items
+strict error: strict: line 1: comments are not allowed in strict JSON
+strict error: strict: line 1: an unexpected ','
+strict error: strict: line 1: ':' is expected after the member name 'a'
+strict error: strict: line 1: the array is not closed
+strict ok: {"a":[1,2,{"b":null}]}
+app Demo windows=2
+Hello | A & B
+<project name="A&lt;B"><item id="1">x &amp; y</item><empty /></project>
+<?xml version="1.0" encoding="utf-8"?>
+<project name="A&lt;B">
+  <item id="1">x &amp; y</item>
+  <empty />
+</project>
+
+xml round trip same: true
+<project><item id="1">x &amp; y</item><empty /></project>
+xml error: bad.xml: line 1: </a> does not match <b> (opened in line 1)

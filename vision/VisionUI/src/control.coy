@@ -1,5 +1,5 @@
 # VisionUI: controls. One class covers every element of a window file; Kind says what it is:
-#   label, button, textbox, memo, password, checkbox, radio, progress, slider, combobox, listbox, separator  (native Windows controls)
+#   label, button, textbox, memo, password, checkbox, radio, progress, slider, combobox, listbox, separator, toggle, number, datepicker, link, groupbox  (native Windows controls)
 #   stack  (a layout container; with a background it gets a "panel" control behind its children)
 use "Standard"
 
@@ -173,7 +173,7 @@ public class Control {
                     UiHost.ControlSetValue(Handle, v)
                 }
             }
-            if (Kind == "checkbox" || Kind == "radio") {
+            if (Kind == "checkbox" || Kind == "radio" || Kind == "toggle") {
                 boolean ch = Truth(CheckedTemplate)
                 if (ch != ShownChecked) {
                     ShownChecked = ch

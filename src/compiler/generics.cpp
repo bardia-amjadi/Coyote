@@ -481,6 +481,10 @@ private:
                 Type k = *t.key, v = *t.elem;
                 walkType(k, loc);
                 walkType(v, loc);
+                if (k != Type::Invalid && k != Type::Int && k != Type::Long && k != Type::Byte && k != Type::String && k != Type::Char && k != Type::Bool && k != Type::Guid) {
+                    error(loc, "map keys must be int, long, byte, string, char, boolean or Guid, not " + coyote::typeName(k));
+                    k = Type::Invalid;
+                }
                 t.key = std::make_shared<const Type>(k);
                 t.elem = std::make_shared<const Type>(v);
                 return;
