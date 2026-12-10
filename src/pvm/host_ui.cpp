@@ -9,6 +9,7 @@
 //
 // Events are plain strings, fields separated by TAB:  click<TAB>control   change<TAB>control   close<TAB>window
 //                                                    resize<TAB>window<TAB>width<TAB>height    quit
+//                                                    focus<TAB>control   blur<TAB>control   dblclick<TAB>control   key<TAB>control<TAB>virtual-key-code
 // All sizes in this API are device-independent pixels (96 dpi); the Win32 backend scales them to the real DPI.
 #include <algorithm>
 #include <cstdlib>
@@ -27,6 +28,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <commctrl.h>
 #endif
 
 namespace pvm {
@@ -49,9 +51,11 @@ void add(HostRegistry& r, const std::string& name, std::vector<Type> params, Typ
 struct Ctl {
     int id = 0;
     int win = 0;
-    std::string kind;  // label button textbox checkbox
+    std::string kind;  // label button textbox checkbox  memo password radio progress slider combobox listbox separator panel
     std::string text;
-    bool visible = true, enabled = true, checked = false;
+    bool visible = true, enabled = true, checked = false, readonly = false;
+    int value = 0, minv = 0, maxv = 100;       // progress, slider: position in [minv, maxv]; combobox, listbox: the selected index (-1 = none)
+    std::vector<std::string> items;             // combobox, listbox
     int x = 0, y = 0, w = 0, h = 0;
     // style (controlSetStyle): colors 0xRRGGBB or -1 = from the window theme; align 0 left 1 center 2 right; valign 0 top 1 middle
     int fontSize = 0, fg = -1, bg = -1, align = 0, valign = 0;
@@ -210,6 +214,17 @@ void applyFont(Win& w) {
         }
 }
 
+// Subclass of the input controls: a key press becomes a "key" event (virtual-key code), then the control handles it as usual.
+LRESULT CALLBACK keyProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+    if (msg == WM_KEYDOWN) {
+        Ctl* c = ctlOf(h);
+        if (c) pushEvent("key\t" + std::to_string(c->id) + "\t" + std::to_string(static_cast<int>(wp)));
+    } else if (msg == WM_NCDESTROY) {
+        RemoveWindowSubclass(h, keyProc, 1);
+    }
+    return DefSubclassProc(h, msg, wp, lp);
+}
+
 LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     int wid = winIdOf(h);
     auto wit = g_wins.find(wid);
@@ -221,12 +236,42 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             auto cit = g_ctls.find(cid);
             if (!lp || cit == g_ctls.end()) break;
             Ctl& c = cit->second;
-            if (c.kind == "button" && code == BN_CLICKED) pushEvent("click\t" + std::to_string(cid));
+            const std::string id = std::to_string(cid);
+            // notification codes: focus 0x100/0x200 (EN_), 3/4 (CBN_), 4/5 (LBN_), 6/7 (BN_ with BS_NOTIFY)
+            const bool setFocus = (c.kind == "textbox" || c.kind == "memo" || c.kind == "password") ? code == EN_SETFOCUS
+                                  : c.kind == "combobox" ? code == CBN_SETFOCUS : c.kind == "listbox" ? code == LBN_SETFOCUS : code == 6;
+            const bool killFocus = (c.kind == "textbox" || c.kind == "memo" || c.kind == "password") ? code == EN_KILLFOCUS
+                                   : c.kind == "combobox" ? code == CBN_KILLFOCUS : c.kind == "listbox" ? code == LBN_KILLFOCUS : code == 7;
+            if (c.kind == "label" || c.kind == "panel") {
+                if (code == STN_CLICKED) pushEvent("click\t" + id);
+                else if (code == STN_DBLCLK) pushEvent("dblclick\t" + id);
+            } else if (c.kind == "button" && code == BN_CLICKED) pushEvent("click\t" + id);
             else if (c.kind == "checkbox" && code == BN_CLICKED) {
                 c.checked = SendMessageW(c.hwnd, BM_GETCHECK, 0, 0) == BST_CHECKED;
-                pushEvent("change\t" + std::to_string(cid));
-                pushEvent("click\t" + std::to_string(cid));
-            } else if (c.kind == "textbox" && code == EN_CHANGE && !g_suppress) pushEvent("change\t" + std::to_string(cid));
+                pushEvent("change\t" + id);
+                pushEvent("click\t" + id);
+            } else if (c.kind == "radio" && code == BN_CLICKED) {
+                pushEvent("change\t" + id);  // VisionUI checks this one and clears the rest of the group
+                pushEvent("click\t" + id);
+            } else if ((c.kind == "textbox" || c.kind == "memo" || c.kind == "password") && code == EN_CHANGE && !g_suppress) pushEvent("change\t" + id);
+            else if (c.kind == "combobox" && code == CBN_SELCHANGE) {
+                c.value = static_cast<int>(SendMessageW(c.hwnd, CB_GETCURSEL, 0, 0));
+                pushEvent("change\t" + id);
+            } else if (c.kind == "listbox" && code == LBN_SELCHANGE) {
+                c.value = static_cast<int>(SendMessageW(c.hwnd, LB_GETCURSEL, 0, 0));
+                pushEvent("change\t" + id);
+            } else if (c.kind == "listbox" && code == LBN_DBLCLK) pushEvent("dblclick\t" + id);
+            else if (c.kind == "button" && code == BN_DOUBLECLICKED) pushEvent("dblclick\t" + id);
+            if (setFocus) pushEvent("focus\t" + id);
+            if (killFocus) pushEvent("blur\t" + id);
+            return 0;
+        }
+        case WM_HSCROLL: {  // a slider moved
+            Ctl* c = ctlOf(reinterpret_cast<HWND>(lp));
+            if (c && c->kind == "slider") {
+                c->value = static_cast<int>(SendMessageW(c->hwnd, TBM_GETPOS, 0, 0));
+                pushEvent("change\t" + std::to_string(c->id));
+            }
             return 0;
         }
         case WM_CTLCOLORSTATIC:
@@ -313,6 +358,8 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             if (w && wp != SIZE_MINIMIZED) {
                 w->w = dp(LOWORD(lp));
                 w->h = dp(HIWORD(lp));
+                // static labels keep their old pixels when they are resized or moved: erase and repaint every child
+                RedrawWindow(h, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
                 pushEvent("resize\t" + std::to_string(wid) + "\t" + std::to_string(w->w) + "\t" + std::to_string(w->h));
             }
             return 0;
@@ -340,9 +387,12 @@ void ensureClass() {
     HDC dc = GetDC(nullptr);
     g_scale = GetDeviceCaps(dc, LOGPIXELSX) / 96.0;
     ReleaseDC(nullptr, dc);
+    INITCOMMONCONTROLSEX icc = {sizeof(icc), ICC_PROGRESS_CLASS | ICC_BAR_CLASSES};
+    InitCommonControlsEx(&icc);
     WNDCLASSEXW wc;
     ZeroMemory(&wc, sizeof(wc));
     wc.cbSize = sizeof(wc);
+    wc.style = CS_HREDRAW | CS_VREDRAW;  // a resize repaints the whole client area (otherwise old text stays behind)
     wc.lpfnWndProc = wndProc;
     wc.hInstance = GetModuleHandleW(nullptr);
     wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
@@ -380,7 +430,7 @@ Value u_windowCreate(const Args& a, HostContext&) {
         ensureClass();
         RECT rc = {0, 0, px(w.w), px(w.h)};
         AdjustWindowRectEx(&rc, WS_OVERLAPPEDWINDOW, FALSE, WS_EX_CONTROLPARENT);
-        HWND h = CreateWindowExW(WS_EX_CONTROLPARENT, kClass, W(w.title).c_str(), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+        HWND h = CreateWindowExW(WS_EX_CONTROLPARENT, kClass, W(w.title).c_str(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
                                  rc.right - rc.left, rc.bottom - rc.top, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
         if (!h) throw HostError{"ui.windowCreate: CreateWindowEx failed (error " + std::to_string(GetLastError()) + ")"};
         SetWindowLongPtrW(h, GWLP_USERDATA, static_cast<LONG_PTR>(w.id));
@@ -459,8 +509,9 @@ Value u_windowClientSize(const Args& a, HostContext&) {
 Value u_controlCreate(const Args& a, HostContext&) {
     Win& w = win(static_cast<int>(a[0].i));
     const std::string kind = a[1].s;
-    if (kind != "label" && kind != "button" && kind != "textbox" && kind != "checkbox")
-        throw HostError{"ui.controlCreate: unknown control kind '" + kind + "' (label, button, textbox, checkbox)"};
+    static const char* kKinds[] = {"label", "button", "textbox", "checkbox", "memo", "password", "radio", "progress", "slider", "combobox", "listbox", "separator", "panel"};
+    if (std::find_if(std::begin(kKinds), std::end(kKinds), [&](const char* k) { return kind == k; }) == std::end(kKinds))
+        throw HostError{"ui.controlCreate: unknown control kind '" + kind + "' (label, button, textbox, checkbox, memo, password, radio, progress, slider, combobox, listbox, separator, panel)"};
     Ctl c;
     c.id = g_nextCtl++;
     c.win = w.id;
@@ -470,15 +521,28 @@ Value u_controlCreate(const Args& a, HostContext&) {
     if (w.hwnd) {
         const wchar_t* cls = L"STATIC";
         DWORD style = WS_CHILD | WS_VISIBLE;
-        if (kind == "label") style |= SS_LEFT | SS_NOPREFIX;
-        else if (kind == "button") { cls = L"BUTTON"; style |= WS_TABSTOP | (w.accent >= 0 ? BS_OWNERDRAW : BS_PUSHBUTTON); }
-        else if (kind == "checkbox") { cls = L"BUTTON"; style |= WS_TABSTOP | BS_AUTOCHECKBOX; }
+        if (kind == "label") style |= SS_LEFT | SS_NOPREFIX | SS_NOTIFY;  // SS_NOTIFY: labels can be clicked
+        else if (kind == "panel") style |= SS_LEFT;
+        else if (kind == "separator") style |= SS_ETCHEDHORZ;
+        else if (kind == "button") { cls = L"BUTTON"; style |= WS_TABSTOP | BS_NOTIFY | (w.accent >= 0 ? BS_OWNERDRAW : BS_PUSHBUTTON); }
+        else if (kind == "checkbox") { cls = L"BUTTON"; style |= WS_TABSTOP | BS_AUTOCHECKBOX | BS_NOTIFY; }
+        else if (kind == "radio") { cls = L"BUTTON"; style |= WS_TABSTOP | BS_RADIOBUTTON | BS_NOTIFY; }  // the group is kept by VisionUI
+        else if (kind == "progress") { cls = PROGRESS_CLASSW; style |= PBS_SMOOTH; }
+        else if (kind == "slider") { cls = TRACKBAR_CLASSW; style |= WS_TABSTOP | TBS_HORZ | TBS_NOTICKS; }
+        else if (kind == "combobox") { cls = L"COMBOBOX"; style |= WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST; }
+        else if (kind == "listbox") { cls = L"LISTBOX"; style |= WS_TABSTOP | WS_BORDER | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT; }
+        else if (kind == "memo") { cls = L"EDIT"; style |= WS_TABSTOP | WS_BORDER | WS_VSCROLL | ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL; }
+        else if (kind == "password") { cls = L"EDIT"; style |= WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL | ES_PASSWORD; }
         else { cls = L"EDIT"; style |= WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL; }
         HWND h = CreateWindowExW(0, cls, W(c.text).c_str(), style, 0, 0, 10, 10, w.hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(c.id)),
                                  GetModuleHandleW(nullptr), nullptr);
         if (!h) throw HostError{"ui.controlCreate: CreateWindowEx failed (error " + std::to_string(GetLastError()) + ")"};
         if (w.hfont) SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(w.hfont), TRUE);
         c.hwnd = h;
+        if (kind == "progress") SendMessageW(h, PBM_SETRANGE32, 0, 100);
+        if (kind == "slider") SendMessageW(h, TBM_SETRANGE, TRUE, MAKELONG(0, 100));
+        if (kind == "textbox" || kind == "memo" || kind == "password" || kind == "combobox" || kind == "listbox" || kind == "button" || kind == "checkbox" || kind == "radio" || kind == "slider")
+            SetWindowSubclass(h, keyProc, 1, 0);  // key events
     }
 #endif
     g_ctls[c.id] = c;
@@ -569,7 +633,7 @@ Value u_controlSetChecked(const Args& a, HostContext&) {
     Ctl& c = ctl(static_cast<int>(a[0].i));
     c.checked = a[1].i != 0;
 #ifdef _WIN32
-    if (c.hwnd && c.kind == "checkbox") SendMessageW(c.hwnd, BM_SETCHECK, c.checked ? BST_CHECKED : BST_UNCHECKED, 0);
+    if (c.hwnd && (c.kind == "checkbox" || c.kind == "radio")) SendMessageW(c.hwnd, BM_SETCHECK, c.checked ? BST_CHECKED : BST_UNCHECKED, 0);
 #endif
     return Value::none();
 }
@@ -577,7 +641,7 @@ Value u_controlSetChecked(const Args& a, HostContext&) {
 Value u_controlGetChecked(const Args& a, HostContext&) {
     Ctl& c = ctl(static_cast<int>(a[0].i));
 #ifdef _WIN32
-    if (c.hwnd && c.kind == "checkbox") c.checked = SendMessageW(c.hwnd, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    if (c.hwnd && (c.kind == "checkbox" || c.kind == "radio")) c.checked = SendMessageW(c.hwnd, BM_GETCHECK, 0, 0) == BST_CHECKED;
 #endif
     return Value::ofBool(c.checked);
 }
@@ -589,7 +653,17 @@ Value u_controlSetBounds(const Args& a, HostContext&) {
     c.w = static_cast<int>(a[3].i);
     c.h = static_cast<int>(a[4].i);
 #ifdef _WIN32
-    if (c.hwnd) MoveWindow(c.hwnd, px(c.x), px(c.y), px(c.w), px(c.h), TRUE);
+    if (c.hwnd) {
+        // the old area belongs to the parent again and the control must redraw all of itself (a centered label moves its text)
+        HWND parent = GetParent(c.hwnd);
+        RECT old;
+        GetWindowRect(c.hwnd, &old);
+        MapWindowPoints(nullptr, parent, reinterpret_cast<POINT*>(&old), 2);
+        // a combo box's height includes its drop-down list
+        MoveWindow(c.hwnd, px(c.x), px(c.y), px(c.w), px(c.h) + (c.kind == "combobox" ? px(220) : 0), TRUE);
+        InvalidateRect(parent, &old, TRUE);
+        RedrawWindow(c.hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME);
+    }
 #endif
     return Value::none();
 }
@@ -633,11 +707,132 @@ Value u_nextEvent(const Args& a, HostContext&) {
     return Value::ofString(e);
 }
 
+
+// ---- value / range / items (progress, slider, combobox, listbox), read-only, more simulation ------------------------------------
+
+Value u_controlSetRange(const Args& a, HostContext&) {
+    Ctl& c = ctl(static_cast<int>(a[0].i));
+    c.minv = static_cast<int>(a[1].i);
+    c.maxv = static_cast<int>(a[2].i);
+    if (c.maxv < c.minv) c.maxv = c.minv;
+    c.value = std::max(c.minv, std::min(c.maxv, c.value));
+#ifdef _WIN32
+    if (c.hwnd && c.kind == "progress") SendMessageW(c.hwnd, PBM_SETRANGE32, c.minv, c.maxv);
+    if (c.hwnd && c.kind == "slider") SendMessageW(c.hwnd, TBM_SETRANGE, TRUE, MAKELONG(c.minv, c.maxv));
+#endif
+    return Value::none();
+}
+
+// progress, slider: the position (clamped to the range); combobox, listbox: the selected index (-1 = none)
+Value u_controlSetValue(const Args& a, HostContext&) {
+    Ctl& c = ctl(static_cast<int>(a[0].i));
+    int v = static_cast<int>(a[1].i);
+    if (c.kind == "progress" || c.kind == "slider") v = std::max(c.minv, std::min(c.maxv, v));
+    else v = std::max(-1, std::min(static_cast<int>(c.items.size()) - 1, v));
+    c.value = v;
+#ifdef _WIN32
+    if (c.hwnd) {
+        if (c.kind == "progress") SendMessageW(c.hwnd, PBM_SETPOS, v, 0);
+        else if (c.kind == "slider") SendMessageW(c.hwnd, TBM_SETPOS, TRUE, v);
+        else if (c.kind == "combobox") SendMessageW(c.hwnd, CB_SETCURSEL, v, 0);
+        else if (c.kind == "listbox") SendMessageW(c.hwnd, LB_SETCURSEL, v, 0);
+    }
+#endif
+    return Value::none();
+}
+
+Value u_controlGetValue(const Args& a, HostContext&) {
+    Ctl& c = ctl(static_cast<int>(a[0].i));
+#ifdef _WIN32
+    if (c.hwnd) {
+        if (c.kind == "slider") c.value = static_cast<int>(SendMessageW(c.hwnd, TBM_GETPOS, 0, 0));
+        else if (c.kind == "combobox") c.value = static_cast<int>(SendMessageW(c.hwnd, CB_GETCURSEL, 0, 0));
+        else if (c.kind == "listbox") c.value = static_cast<int>(SendMessageW(c.hwnd, LB_GETCURSEL, 0, 0));
+    }
+#endif
+    return Value::ofInt(c.value);
+}
+
+// controlSetItems(ctl, "a\nb\nc"): replaces the entries of a combobox or listbox; the selection is cleared.
+Value u_controlSetItems(const Args& a, HostContext&) {
+    Ctl& c = ctl(static_cast<int>(a[0].i));
+    c.items.clear();
+    const std::string& s = a[1].s;
+    if (!s.empty()) {
+        size_t from = 0;
+        for (;;) {
+            size_t nl = s.find('\n', from);
+            c.items.push_back(s.substr(from, nl == std::string::npos ? std::string::npos : nl - from));
+            if (nl == std::string::npos) break;
+            from = nl + 1;
+        }
+    }
+    c.value = -1;
+#ifdef _WIN32
+    if (c.hwnd) {
+        const UINT reset = c.kind == "combobox" ? CB_RESETCONTENT : LB_RESETCONTENT, addStr = c.kind == "combobox" ? CB_ADDSTRING : LB_ADDSTRING;
+        if (c.kind == "combobox" || c.kind == "listbox") {
+            SendMessageW(c.hwnd, reset, 0, 0);
+            for (const std::string& it : c.items) SendMessageW(c.hwnd, addStr, 0, reinterpret_cast<LPARAM>(W(it).c_str()));
+        }
+    }
+#endif
+    return Value::none();
+}
+
+Value u_controlItemCount(const Args& a, HostContext&) { return Value::ofInt(static_cast<long long>(ctl(static_cast<int>(a[0].i)).items.size())); }
+
+Value u_controlItem(const Args& a, HostContext&) {
+    Ctl& c = ctl(static_cast<int>(a[0].i));
+    const long long i = a[1].i;
+    return Value::ofString(i >= 0 && i < static_cast<long long>(c.items.size()) ? c.items[static_cast<size_t>(i)] : std::string());
+}
+
+Value u_controlSetReadOnly(const Args& a, HostContext&) {
+    Ctl& c = ctl(static_cast<int>(a[0].i));
+    c.readonly = a[1].i != 0;
+#ifdef _WIN32
+    if (c.hwnd && (c.kind == "textbox" || c.kind == "memo" || c.kind == "password")) SendMessageW(c.hwnd, EM_SETREADONLY, c.readonly ? TRUE : FALSE, 0);
+#endif
+    return Value::none();
+}
+
+Value u_controlFocus(const Args& a, HostContext&) {
+#ifdef _WIN32
+    Ctl& c = ctl(static_cast<int>(a[0].i));
+    if (c.hwnd) SetFocus(c.hwnd);
+#else
+    (void)a;
+#endif
+    return Value::none();
+}
+
+// simSelect(ctl, value): as if the user moved a slider or picked an entry
+Value u_simSelect(const Args& a, HostContext& ctx) {
+    Ctl& c = ctl(static_cast<int>(a[0].i));
+    if (!c.enabled || !c.visible) return Value::none();
+    u_controlSetValue(a, ctx);
+    pushEvent("change\t" + std::to_string(c.id));
+    return Value::none();
+}
+
+// simEvent(ctl, kind, arg): focus, blur, dblclick, key (arg = virtual-key code, e.g. 13 = Enter)
+Value u_simEvent(const Args& a, HostContext&) {
+    Ctl& c = ctl(static_cast<int>(a[0].i));
+    const std::string& k = a[1].s;
+    if (k != "focus" && k != "blur" && k != "dblclick" && k != "key") throw HostError{"ui.simEvent: unknown event '" + k + "' (focus, blur, dblclick, key)"};
+    if (!c.enabled || !c.visible) return Value::none();
+    pushEvent(k + "\t" + std::to_string(c.id) + (k == "key" ? "\t" + std::to_string(a[2].i) : std::string()));
+    return Value::none();
+}
+
 // Simulation (both backends): act as if the user had clicked / typed / closed.
 Value u_simClick(const Args& a, HostContext&) {
     Ctl& c = ctl(static_cast<int>(a[0].i));
     if (!c.enabled || !c.visible) return Value::none();
-    if (c.kind == "checkbox") {
+    if (c.kind == "radio") {
+        pushEvent("change\t" + std::to_string(c.id));  // like the real control; VisionUI does the checking
+    } else if (c.kind == "checkbox") {
         c.checked = !c.checked;
 #ifdef _WIN32
         if (c.hwnd) SendMessageW(c.hwnd, BM_SETCHECK, c.checked ? BST_CHECKED : BST_UNCHECKED, 0);
@@ -688,6 +883,16 @@ void registerUiHosts(HostRegistry& r) {
     add(r, "simClick", {I}, V, u_simClick);
     add(r, "simSetText", {I, S}, V, u_simSetText);
     add(r, "simClose", {I}, V, u_simClose);
+    add(r, "controlSetRange", {I, I, I}, V, u_controlSetRange);
+    add(r, "controlSetValue", {I, I}, V, u_controlSetValue);
+    add(r, "controlGetValue", {I}, I, u_controlGetValue);
+    add(r, "controlSetItems", {I, S}, V, u_controlSetItems);
+    add(r, "controlItemCount", {I}, I, u_controlItemCount);
+    add(r, "controlItem", {I, I}, S, u_controlItem);
+    add(r, "controlSetReadOnly", {I, B}, V, u_controlSetReadOnly);
+    add(r, "controlFocus", {I}, V, u_controlFocus);
+    add(r, "simSelect", {I, I}, V, u_simSelect);
+    add(r, "simEvent", {I, S, I}, V, u_simEvent);
 }
 
 }  // namespace pvm

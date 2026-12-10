@@ -262,6 +262,7 @@ fn project_value(root: &Node) -> Result<Value, String> {
             "Description" => { o.insert("description".into(), json!(k.text)); }
             "Output" => { o.insert("output".into(), Value::Object(attrs_obj(k, &[], &["keepUnused"])?)); }
             "Editor" => { o.insert("editor".into(), Value::Object(attrs_obj(k, &[], &[])?)); }
+            "Application" => { o.insert("application".into(), Value::Object(attrs_obj(k, &[], &[])?)); }
             "Run" => {
                 only_kids(k, "Arg")?;
                 o.insert("run".into(), json!({ "args": k.kids.iter().map(|a| json!(a.text)).collect::<Vec<_>>() }));
@@ -392,13 +393,16 @@ pub fn project_to_xml(m: &Value) -> String {
     let o = m.as_object().unwrap_or(&empty);
     let mut r = format!(
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<Project{}>\n",
-        attr_list(o, &["schemaVersion", "name", "version", "type", "projectType", "entry"], &["description", "output", "run", "requires", "dependencies", "workflows", "editor"])
+        attr_list(o, &["schemaVersion", "name", "version", "type", "projectType", "entry"], &["description", "output", "application", "run", "requires", "dependencies", "workflows", "editor"])
     );
     if let Some(d) = o.get("description").and_then(Value::as_str).filter(|d| !d.is_empty()) {
         r.push_str(&format!("  <Description>{}</Description>\n", esc(d, false)));
     }
     if let Some(x) = o.get("output").and_then(Value::as_object) {
         r.push_str(&format!("  <Output{} />\n", attr_list(x, &["directory", "name", "kind", "mode", "keepUnused"], &[])));
+    }
+    if let Some(x) = o.get("application").and_then(Value::as_object) {
+        r.push_str(&format!("  <Application{} />\n", attr_list(x, &["assemblyName", "title", "company", "product", "version", "fileVersion", "copyright", "trademark", "description", "comments", "icon"], &[])));
     }
     if let Some(x) = o.get("editor").and_then(Value::as_object) {
         r.push_str(&format!("  <Editor{} />\n", attr_list(x, &[], &[])));

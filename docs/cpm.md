@@ -94,3 +94,7 @@ directory is deleted.
 
 * `cpm sln new <name> [projects...]`, `add <project>`, `remove <name>`, `startup <name>` edit `<name>.cysln` ([solutions](solutions.md)).
 * `cpm template list|export|import|show|remove` and `cpm init <name> --template <name|file.cytpl>` ([templates](templates.md)).
+
+## stamp (0.16.0)
+
+`cpm stamp <exe> [--project dir] [--icon f] [--title t] [--company c] [--product p] [--app-version v] [--file-version v] [--copyright c] [--trademark t] [--description d] [--comments c] [--assembly-name n] [--dry-run] [--dump-version file]` writes an icon and version information into a Windows program, taking defaults from the project's `application` section. Windows only (`UpdateResource`; a bundled program's trailer is split off and re-appended); elsewhere it checks the inputs and prints that it was skipped. `--dry-run` only validates and prints; `--dump-version` saves the version resource (used by tests).

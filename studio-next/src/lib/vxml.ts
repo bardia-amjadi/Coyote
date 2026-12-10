@@ -127,7 +127,7 @@ export function findParent(root: VNode, id: number): VNode | null {
   for (const c of root.children) { if (c.id === id) return root; const f = findParent(c, id); if (f) return f; }
   return null;
 }
-export const isContainer = (n: VNode) => n.tag === 'StackPanel' || n.tag === 'Window';
+export const isContainer = (n: VNode) => n.tag === 'StackPanel' || n.tag === 'Card' || n.tag === 'Window';
 
 export function removeNode(root: VNode, id: number): boolean {
   const p = findParent(root, id);
@@ -162,10 +162,59 @@ export function cloneNode(n: VNode): VNode {
 }
 
 /** The default look of each control a person can add from the toolbox. */
-export const TOOLBOX: { tag: string; label: string; attrs: [string, string][] }[] = [
-  { tag: 'Label', label: 'Label', attrs: [['text', 'Label']] },
-  { tag: 'Button', label: 'Button', attrs: [['text', 'Button'], ['onClick', 'OnClick']] },
-  { tag: 'TextBox', label: 'TextBox', attrs: [['text', '$Model.Text']] },
-  { tag: 'CheckBox', label: 'CheckBox', attrs: [['text', 'Check me'], ['checked', '$Model.Checked']] },
-  { tag: 'StackPanel', label: 'StackPanel', attrs: [['orientation', 'vertical'], ['spacing', '8']] },
+export const TOOLBOX: { tag: string; label: string; group: string; attrs: [string, string][] }[] = [
+  { tag: 'Label', label: 'Label', group: 'Text', attrs: [['text', 'Label']] },
+  { tag: 'Button', label: 'Button', group: 'Text', attrs: [['text', 'Button'], ['onClick', 'OnClick']] },
+  { tag: 'TextBox', label: 'TextBox', group: 'Input', attrs: [['text', '$Model.Text']] },
+  { tag: 'TextBox', label: 'Password box', group: 'Input', attrs: [['password', 'true'], ['text', '']] },
+  { tag: 'TextBox', label: 'Memo (multi-line)', group: 'Input', attrs: [['multiline', 'true'], ['text', ''], ['height', '100']] },
+  { tag: 'CheckBox', label: 'CheckBox', group: 'Input', attrs: [['text', 'Check me'], ['checked', '$Model.Checked']] },
+  { tag: 'RadioButton', label: 'RadioButton', group: 'Input', attrs: [['text', 'Option'], ['group', 'group1']] },
+  { tag: 'ComboBox', label: 'ComboBox', group: 'Input', attrs: [['items', 'One, Two, Three'], ['selected', '0'], ['onSelect', 'OnSelect']] },
+  { tag: 'ListBox', label: 'ListBox', group: 'Input', attrs: [['items', 'One, Two, Three'], ['height', '90'], ['onSelect', 'OnSelect']] },
+  { tag: 'Slider', label: 'Slider', group: 'Input', attrs: [['min', '0'], ['max', '100'], ['value', '$Model.Value'], ['onChange', 'OnChange']] },
+  { tag: 'ProgressBar', label: 'ProgressBar', group: 'Display', attrs: [['min', '0'], ['max', '100'], ['value', '$Model.Progress']] },
+  { tag: 'Separator', label: 'Separator', group: 'Display', attrs: [] },
+  { tag: 'StackPanel', label: 'StackPanel', group: 'Layout', attrs: [['orientation', 'vertical'], ['spacing', '8']] },
+  { tag: 'Card', label: 'Card', group: 'Layout', attrs: [['orientation', 'vertical'], ['spacing', '8']] },
 ];
+
+export type AttrKind = 'text' | 'int' | 'bool' | 'color' | 'enum' | 'handler';
+export interface AttrSpec { name: string; kind: AttrKind; options?: string[]; hint?: string }
+const COMMON: AttrSpec[] = [
+  { name: 'id', kind: 'text', hint: 'name used from code: window.Find("id")' }, { name: 'width', kind: 'text', hint: 'pixels or stretch' }, { name: 'height', kind: 'int' }, { name: 'margin', kind: 'int' },
+  { name: 'align', kind: 'enum', options: ['left', 'center', 'right', 'stretch'] }, { name: 'color', kind: 'color' }, { name: 'background', kind: 'color' },
+  { name: 'fontSize', kind: 'int' }, { name: 'bold', kind: 'bool' }, { name: 'visible', kind: 'text', hint: 'true, false or $Model.Name' }, { name: 'enabled', kind: 'text', hint: 'true, false or $Model.Name' },
+  { name: 'attach', kind: 'text', hint: 'ids of controls handed to the handler' },
+];
+const FOCUS: AttrSpec[] = [{ name: 'onFocus', kind: 'handler' }, { name: 'onBlur', kind: 'handler' }];
+export const ATTRS_BY_TAG: Record<string, AttrSpec[]> = {
+  Label: [{ name: 'text', kind: 'text' }, { name: 'valign', kind: 'enum', options: ['top', 'middle'] }, { name: 'onClick', kind: 'handler' }, { name: 'onDoubleClick', kind: 'handler' }, ...COMMON],
+  Button: [{ name: 'text', kind: 'text' }, { name: 'style', kind: 'enum', options: ['primary', 'secondary'] }, { name: 'onClick', kind: 'handler' }, ...FOCUS, ...COMMON],
+  TextBox: [{ name: 'text', kind: 'text' }, { name: 'multiline', kind: 'bool' }, { name: 'password', kind: 'bool' }, { name: 'readonly', kind: 'bool' }, { name: 'onChange', kind: 'handler' }, { name: 'onKeyDown', kind: 'handler' }, ...FOCUS, ...COMMON],
+  CheckBox: [{ name: 'text', kind: 'text' }, { name: 'checked', kind: 'text', hint: 'true, false or $Model.Name' }, { name: 'onChange', kind: 'handler' }, { name: 'onClick', kind: 'handler' }, ...FOCUS, ...COMMON],
+  RadioButton: [{ name: 'text', kind: 'text' }, { name: 'group', kind: 'text', hint: 'radio buttons with the same group exclude each other' }, { name: 'checked', kind: 'text' }, { name: 'onChange', kind: 'handler' }, ...FOCUS, ...COMMON],
+  ComboBox: [{ name: 'items', kind: 'text', hint: 'comma separated, or <Item> children' }, { name: 'selected', kind: 'text', hint: 'index or $Model.Name' }, { name: 'onSelect', kind: 'handler' }, ...FOCUS, ...COMMON],
+  ListBox: [{ name: 'items', kind: 'text', hint: 'comma separated, or <Item> children' }, { name: 'selected', kind: 'text' }, { name: 'onSelect', kind: 'handler' }, { name: 'onDoubleClick', kind: 'handler' }, ...FOCUS, ...COMMON],
+  Slider: [{ name: 'min', kind: 'int' }, { name: 'max', kind: 'int' }, { name: 'value', kind: 'text', hint: 'number or $Model.Name' }, { name: 'onChange', kind: 'handler' }, ...FOCUS, ...COMMON],
+  ProgressBar: [{ name: 'min', kind: 'int' }, { name: 'max', kind: 'int' }, { name: 'value', kind: 'text', hint: 'number or $Model.Name' }, ...COMMON],
+  Separator: [...COMMON],
+  StackPanel: [{ name: 'orientation', kind: 'enum', options: ['vertical', 'horizontal'] }, { name: 'spacing', kind: 'int' }, { name: 'padding', kind: 'int' }, ...COMMON],
+  Card: [{ name: 'orientation', kind: 'enum', options: ['vertical', 'horizontal'] }, { name: 'spacing', kind: 'int' }, { name: 'padding', kind: 'int' }, ...COMMON],
+};
+
+export const DESIGNS = ['Default', 'Material', 'Dark', 'Light', 'Ocean', 'Forest', 'Rose'] as const;
+/** How the designer paints each design (mirrors vision/VisionUI/src/design.coy). */
+export const DESIGN_LOOK: Record<string, { bg: string; fg: string; accent: string; surface: string; muted: string; secondary: string; secondaryText: string; font: string }> = {
+  Default: { bg: '#f0f0f0', fg: '#1a1a1a', accent: '#0f6cbd', surface: '#ffffff', muted: '#666666', secondary: '#e1e1e1', secondaryText: '#1a1a1a', font: 'Segoe UI, system-ui, sans-serif' },
+  Material: { bg: '#fafafa', fg: '#212121', accent: '#6200ee', surface: '#ffffff', muted: '#757575', secondary: '#ede7f6', secondaryText: '#4b00b5', font: 'Segoe UI, system-ui, sans-serif' },
+  Dark: { bg: '#1e1e1e', fg: '#f0f0f0', accent: '#0e639c', surface: '#2d2d2d', muted: '#a0a0a0', secondary: '#3a3a3a', secondaryText: '#f0f0f0', font: 'Segoe UI, system-ui, sans-serif' },
+  Light: { bg: '#f5f7fa', fg: '#1f2933', accent: '#2563eb', surface: '#ffffff', muted: '#6b7280', secondary: '#e0e7ff', secondaryText: '#1e40af', font: 'Segoe UI, system-ui, sans-serif' },
+  Ocean: { bg: '#0f2a3f', fg: '#e6f1f8', accent: '#14b8a6', surface: '#16384f', muted: '#8fb3c9', secondary: '#1f4a66', secondaryText: '#e6f1f8', font: 'Segoe UI, system-ui, sans-serif' },
+  Forest: { bg: '#f1f7f2', fg: '#1b2e21', accent: '#2e7d32', surface: '#ffffff', muted: '#5f7a66', secondary: '#dcefdd', secondaryText: '#1b5e20', font: 'Segoe UI, system-ui, sans-serif' },
+  Rose: { bg: '#fff5f7', fg: '#3b2530', accent: '#d6336c', surface: '#ffffff', muted: '#8a6572', secondary: '#fce4ec', secondaryText: '#9d174d', font: 'Segoe UI, system-ui, sans-serif' },
+};
+export const designOf = (importSrc: string | undefined) => {
+  const m = /Designs\.(\w+)\s*$/.exec(importSrc ?? '');
+  return m && DESIGN_LOOK[m[1]] ? m[1] : 'Default';
+};

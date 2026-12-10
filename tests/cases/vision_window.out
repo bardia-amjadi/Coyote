@@ -47,7 +47,7 @@ window "Demo Window" 400x300 design=Material
 
 closings=1 closed=false
 closings=2 closed=true
-x.xml: line 1: unknown element <Foo> (Label, Button, TextBox, CheckBox, StackPanel)
+x.xml: line 1: unknown element <Foo> (Label, Button, TextBox, CheckBox, RadioButton, ProgressBar, Slider, ComboBox, ListBox, Separator, StackPanel, Card)
 x.xml: line 1: attach refers to the unknown id 'nope'
 x.xml: line 1: the root element must be <Window>, not <Form>
 VisionUI: no window is mapped (app.Map("~/windows/MainWindow.xml", new MainWindow()))

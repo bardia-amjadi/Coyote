@@ -1,6 +1,6 @@
 [package]
 name = "coyote-setup"
-version = "0.15.0"
+version = "0.16.0"
 description = "Coyote Setup: the installer, built with the same Tauri + React stack and themes as Coyote Studio"
 edition = "2021"
 rust-version = "1.77"

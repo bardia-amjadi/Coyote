@@ -104,3 +104,7 @@ opens the project.
 ## Solutions and templates (0.14.0)
 
 Several projects can be grouped in a `.cysln` solution ([solutions](solutions.md)); a project can be saved as a `.cytpl` template and new projects created from it ([templates](templates.md)).
+
+## Application properties (0.16.0)
+
+`<Application assemblyName="MyApp" title="My App" company="Acme" product="Suite" version="1.2.3.4" fileVersion="1.2.3.4" copyright="..." trademark="" description="" comments="" icon="logo.ico"/>` (JSON: the `"application"` object). `assemblyName` is the file name of the built program; the rest is the version information shown in Explorer's Properties window, and `icon` (.ico or .png, relative to the project) is the program icon. The build runs `cpm stamp` after linking. Studio: Project page, "Application" card.

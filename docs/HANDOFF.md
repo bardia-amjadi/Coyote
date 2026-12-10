@@ -75,3 +75,6 @@ The owner's persistent memory file `/areas/coyote-lang.md` holds the decision lo
 
 ## 0.15.0 (Dec 2026)
 XML project files, built-in templates, start page/wizard/settings tabs, library add, Tauri setup app (`installer-app/`, CI job `setup-app` + steps in `windows-installer`). Same honesty rule: Linux-verified except the Windows-only code (`installer-app/src-tauri/src/win.rs`), which has never been compiled, and nothing has been run on Windows. See docs/installer.md, docs/projects.md, docs/studio-next.md.
+
+## 0.16.0 (Dec 2026)
+Vision UI resize ghosting fix, more controls/events/designs and a better designer, `application` project section + `cpm stamp` (src/pkg/peinfo.*), Studio toolbar. Linux-verified: C++ build + 91 tests, Studio Rust 31, tsc, vitest. NOT run on Windows: ghosting fix, native controls, key subclass, UpdateResource stamping. Note `--version` is a global cpm flag, so the stamp option is `--app-version`.

@@ -1,0 +1,54 @@
+  event: load
+window "Controls" 420x500 design=Ocean
+  stack vertical
+    stack vertical padding=10 panel
+      label "Volume 30" visible bounds=26,26,368,22 id=title
+      slider "" visible bounds=26,60,368,30 value=30 range=0..100 id=vol
+      progress "" visible bounds=26,102,368,18 value=30 range=0..100 id=bar
+    separator "" visible bounds=16,142,388,2 id=sep
+    combobox "" visible bounds=16,156,388,30 selected=1 items=Red|Green|Blue id=combo
+    listbox "" visible bounds=16,198,388,90 selected=-1 items=One|Two|Three id=list
+    radio "Small" visible bounds=16,300,388,24 group=size id=r1
+    radio "Large" visible bounds=16,336,388,24 group=size id=r2
+    password "secret" visible bounds=16,372,388,28 id=pw
+    memo "notes" visible bounds=16,412,388,100 id=memo
+
+slider -> 80
+  event: change vol value=80 index=80
+volume=80 bar=80 title=Volume 80
+combo -> Blue, list -> Two
+  event: change combo value=Blue index=2
+  event: change list value=Two index=1
+color=2 combo=Blue list=Two
+radio r2
+  event: change r2 value=true index=-1
+r1=false r2=true
+focus, blur, double click, keys
+  event: focus combo
+  event: blur combo
+  event: dblclick title
+  event: click title
+  event: dblclick list
+  event: focus pw
+  event: key pw Enter code=13
+  event: key pw Escape code=27
+  event: key pw A code=65
+set items from code
+window "Controls" 420x500 design=Ocean
+  stack vertical
+    stack vertical padding=10 panel
+      label "Volume 80" visible bounds=26,26,368,22 id=title
+      slider "" visible bounds=26,60,368,30 value=80 range=0..100 id=vol
+      progress "" visible bounds=26,102,368,18 value=80 range=0..100 id=bar
+    separator "" visible bounds=16,142,388,2 id=sep
+    combobox "" visible bounds=16,156,388,30 selected=1 items=X|Y id=combo
+    listbox "" visible bounds=16,198,388,90 selected=1 items=One|Two|Three id=list
+    radio "Small" visible bounds=16,300,388,24 group=size id=r1
+    radio "Large" visible bounds=16,336,388,24 group=size id=r2
+    password "secret" visible bounds=16,372,388,28 id=pw
+    memo "notes" visible bounds=16,412,388,100 id=memo
+
+x.xml: line 1: max must not be smaller than min
+x.xml: line 1: only <Item> is allowed inside <ComboBox>
+x.xml: line 1: 'min' must be a whole number, not 'x'
+VisionUI: unknown design 'Nope' (known: VisionUI.Packages.Designs.Default, .Material, .Dark, .Light, .Ocean, .Forest, .Rose)

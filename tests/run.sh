@@ -118,6 +118,24 @@ if [ -z "$filter" ] || [[ "xml" == *"$filter"* ]]; then
   chk "init writes XML" '"$bin/cpm" -C "$x/new" init Fresh --cyproj >/dev/null && head -c 5 "$x/new/Fresh.cyproj" | grep -q "<?xml" && "$bin/cpx" -q -C "$x/new" check'
   printf '<Project schemaVersion="1" name="B"><Frob/></Project>' >"$x/bad/B.cyproj"
   chk "unknown XML element is an error" '! "$bin/cpx" -q -C "$x/bad" check 2>"$x/bad.err" && grep -q "unknown element <Frob>" "$x/bad.err"'
+  # executable properties (icon, assembly name, version information)
+  a="$x/app"; mkdir -p "$a/src"; echo 'use "Standard"' >"$a/src/main.coy"
+  python3 - "$a/i.png" <<'PY'
+import struct,sys,zlib
+w=h=32
+raw=b''.join(b'\0'+b'\xff\x80\x00\xff'*w for _ in range(h))
+def ch(t,d): c=struct.pack('>I',len(d))+t+d; return c+struct.pack('>I',zlib.crc32(t+d))
+open(sys.argv[1],'wb').write(b'\x89PNG\r\n\x1a\n'+ch(b'IHDR',struct.pack('>IIBBBBB',w,h,8,6,0,0,0))+ch(b'IDAT',zlib.compress(raw))+ch(b'IEND',b''))
+PY
+  printf '<?xml version="1.0" encoding="utf-8"?>\n<Project schemaVersion="1" name="Demo" version="1.2.3" type="app" entry="src/main.coy">\n  <Application assemblyName="MyDemo" title="My Demo" company="Acme" product="Demo Suite" copyright="(c) Acme" icon="i.png"/>\n</Project>\n' >"$a/Demo.cyproj"
+  : >"$a/x.exe"
+  chk "application section loads" '"$bin/cpx" -q -C "$a" check'
+  chk "stamp dry run reads the project" '"$bin/cpm" -C "$a" stamp "$a/x.exe" --dry-run --dump-version "$a/v.bin" | grep -q "company='"'"'Acme'"'"'" && python3 -c "import sys;d=open(sys.argv[1],\"rb\").read().decode(\"utf-16le\",\"ignore\");sys.exit(0 if \"Demo Suite\" in d and \"x.exe\" in d else 1)" "$a/v.bin"'
+  chk "stamp checks the icon" '"$bin/cpm" -C "$a" stamp "$a/x.exe" --dry-run | grep -q "^icon:"'
+  chk "stamp rejects a bad version" '! "$bin/cpm" -C "$a" stamp "$a/x.exe" --app-version 1.x --dry-run 2>/dev/null'
+  chk "application survives convert" '"$bin/cpm" -C "$a" convert >/dev/null; grep -q "Demo Suite" "$a/Demo.cyproj"'
+  printf '<Project schemaVersion="1" name="B2" entry="src/main.coy"><Application version="x.y"/></Project>' >"$x/bad/B.cyproj"
+  chk "bad application version is an error" '! "$bin/cpx" -q -C "$x/bad" check 2>"$x/bad2.err"; grep -qi "version" "$x/bad2.err"'
 fi
 
 echo "== errors (must not compile)"

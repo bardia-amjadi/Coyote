@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Copy, Trash2, ArrowUp, ArrowDown, Code2, Type, MousePointerClick, TextCursorInput, CheckSquare, Rows3, Plus, X } from 'lucide-react';
+import { Copy, Trash2, ArrowUp, ArrowDown, Code2, Type, MousePointerClick, TextCursorInput, CheckSquare, Rows3, Plus, X, SlidersHorizontal, ChevronDown, List, CircleDot, Minus, Loader, PanelTop, Lock, AlignLeft } from 'lucide-react';
 import { useStore, type Doc } from '../store';
 import * as S from '../store';
 import { modelOf, replaceAll } from '../lib/models';
 import { keyOf } from '../lib/paths';
 import {
   parseXml, serializeXml, findNode, findParent, isContainer, removeNode, moveNode, nudge, cloneNode, newNode,
-  getAttr, setAttr, decodeEntities, encodeAttr, TOOLBOX, XmlError, type VNode,
+  getAttr, setAttr, decodeEntities, encodeAttr, TOOLBOX, ATTRS_BY_TAG, DESIGNS, DESIGN_LOOK, designOf, XmlError, type AttrSpec, type VNode,
 } from '../lib/vxml';
 
 type Tree = { prolog: string; root: VNode };
@@ -14,22 +14,34 @@ type Drop = { id: number; pos: 'before' | 'after' | 'into' } | null;
 
 const NAMED: Record<string, string> = { accent: '#2563eb', white: '#ffffff', black: '#111111', muted: '#6b7280', red: '#dc2626', green: '#16a34a', blue: '#2563eb', yellow: '#eab308', gray: '#9ca3af', grey: '#9ca3af' };
 const color = (v?: string) => (v ? NAMED[v.toLowerCase()] ?? v : undefined);
-const TOOL_ICON: Record<string, JSX.Element> = { Label: <Type size={15} />, Button: <MousePointerClick size={15} />, TextBox: <TextCursorInput size={15} />, CheckBox: <CheckSquare size={15} />, StackPanel: <Rows3 size={15} /> };
-const KNOWN_ATTRS = ['text', 'width', 'height', 'margin', 'align', 'valign', 'color', 'background', 'fontSize', 'bold', 'style', 'onClick', 'orientation', 'spacing', 'checked', 'name'];
+const TOOL_ICON: Record<string, JSX.Element> = {
+  Label: <Type size={15} />, Button: <MousePointerClick size={15} />, TextBox: <TextCursorInput size={15} />, CheckBox: <CheckSquare size={15} />, StackPanel: <Rows3 size={15} />,
+  RadioButton: <CircleDot size={15} />, ComboBox: <ChevronDown size={15} />, ListBox: <List size={15} />, Slider: <SlidersHorizontal size={15} />, ProgressBar: <Loader size={15} />, Separator: <Minus size={15} />, Card: <PanelTop size={15} />,
+};
+const iconFor = (label: string, tag: string) => (label.startsWith('Password') ? <Lock size={15} /> : label.startsWith('Memo') ? <AlignLeft size={15} /> : TOOL_ICON[tag] ?? <Code2 size={15} />);
+const isStack = (n: VNode | null) => n?.tag === 'StackPanel' || n?.tag === 'Card';
+const WINDOW_EVENTS = ['onLoad', 'onResize', 'onClosing'];
+const itemsOf = (n: VNode): string[] => {
+  const fromAttr = (getAttr(n, 'items') ?? '').split(',').map((s) => decodeEntities(s.trim())).filter(Boolean);
+  const kids = n.children.filter((c) => c.tag === 'Item').map((c) => decodeEntities(getAttr(c, 'text') ?? c.text ?? ''));
+  return [...fromAttr, ...kids];
+};
+const numAttr = (v: string | undefined, d: number) => (v && /^-?\d+$/.test(v) ? Number(v) : d);
 const justify = (a?: string) => (a === 'center' ? 'center' : a === 'right' ? 'flex-end' : 'flex-start');
 const alignV = (a?: string) => (a === 'middle' || a === 'center' ? 'center' : a === 'bottom' ? 'flex-end' : 'flex-start');
 const px = (v?: string) => (v && /^\d+(\.\d+)?$/.test(v) ? `${v}px` : v);
 
 function styleOf(n: VNode, parent: VNode | null): CSSProperties {
   const a = (k: string) => getAttr(n, k);
-  const horizParent = parent?.tag === 'StackPanel' && getAttr(parent, 'orientation') === 'horizontal';
+  const horizParent = isStack(parent) && getAttr(parent!, 'orientation') === 'horizontal';
   const st: CSSProperties = { width: px(a('width')), height: px(a('height')), margin: px(a('margin')), color: color(a('color')), background: color(a('background')), fontSize: a('fontSize') ? Number(a('fontSize')) : undefined, fontWeight: a('bold') === 'true' ? 700 : undefined };
   for (const k of Object.keys(st) as (keyof CSSProperties)[]) if (st[k] === undefined) delete st[k];
   if (!horizParent) st.alignSelf = a('width') ? (a('align') === 'center' ? 'center' : a('align') === 'right' ? 'flex-end' : 'flex-start') : 'stretch';
   return st;
 }
 
-interface Ctx { sel: number | null; drop: Drop; select: (id: number) => void; setDrop: (d: Drop) => void; onDropOn: (e: React.DragEvent, n: VNode, parent: VNode | null) => void }
+type Look = (typeof DESIGN_LOOK)[string];
+interface Ctx { dz: Look; sel: number | null; drop: Drop; select: (id: number) => void; setDrop: (d: Drop) => void; onDropOn: (e: React.DragEvent, n: VNode, parent: VNode | null) => void }
 
 function Ctl({ n, parent, cx }: { n: VNode; parent: VNode | null; cx: Ctx }) {
   if (n.tag === '#comment' || n.tag === 'Meta') return null;
@@ -51,21 +63,53 @@ function Ctl({ n, parent, cx }: { n: VNode; parent: VNode | null; cx: Ctx }) {
     onDrop: (e: React.DragEvent) => { e.preventDefault(); e.stopPropagation(); cx.onDropOn(e, n, parent); },
     onClick: (e: React.MouseEvent) => { e.stopPropagation(); cx.select(n.id); },
   };
+  const dz = cx.dz;
+  const border = dz.fg + '55';
+  const field: CSSProperties = { border: `1px solid ${border}`, background: dz.surface, color: dz.fg };
   switch (n.tag) {
     case 'Label':
-      return <div className={`${cls} vtext`} style={{ ...base, justifyContent: justify(a('align')), alignItems: alignV(a('valign')) }} {...dnd}>{shown || ' '}</div>;
+      return <div className={`${cls} vtext`} style={{ color: dz.fg, ...base, justifyContent: justify(a('align')), alignItems: alignV(a('valign')) }} {...dnd}>{shown || ' '}</div>;
     case 'Button': {
       const sec = a('style') === 'secondary';
-      return <div className={`${cls} vbtn`} style={{ background: sec ? '#e5e7eb' : '#2563eb', color: sec ? '#222' : '#fff', minHeight: 32, ...base, ...(sec && !a('color') ? { color: '#222' } : null), ...(a('background') ? { background: color(a('background')) } : null) }} {...dnd}>{shown}</div>;
+      return <div className={`${cls} vbtn`} style={{ background: sec ? dz.secondary : dz.accent, color: sec ? dz.secondaryText : '#fff', minHeight: 32, borderRadius: 8, ...base, ...(a('background') ? { background: color(a('background')) } : null) }} {...dnd}>{shown}</div>;
     }
-    case 'TextBox':
-      return <div className={`${cls} vbox`} style={base} {...dnd}>{shown || ' '}</div>;
+    case 'TextBox': {
+      const multi = a('multiline') === 'true';
+      const pass = a('password') === 'true';
+      return <div className={`${cls} vbox`} style={{ ...field, minHeight: multi ? 80 : 28, alignItems: multi ? 'flex-start' : 'center', paddingTop: multi ? 6 : 0, ...base }} {...dnd}>{pass ? '••••••••' : shown || ' '}</div>;
+    }
     case 'CheckBox':
-      return <div className={`${cls} vtext`} style={{ ...base, gap: 8 }} {...dnd}><span style={{ width: 16, height: 16, border: '1.5px solid #888', borderRadius: 3, display: 'inline-block', background: a('checked') === 'true' ? '#2563eb' : '#fff' }} />{shown}</div>;
-    case 'StackPanel': {
+      return <div className={`${cls} vtext`} style={{ color: dz.fg, ...base, gap: 8 }} {...dnd}><span style={{ width: 16, height: 16, border: `1.5px solid ${dz.muted}`, borderRadius: 4, display: 'inline-block', background: a('checked') === 'true' ? dz.accent : dz.surface }} />{shown}</div>;
+    case 'RadioButton':
+      return <div className={`${cls} vtext`} style={{ color: dz.fg, ...base, gap: 8 }} {...dnd}><span style={{ width: 16, height: 16, border: `1.5px solid ${dz.muted}`, borderRadius: '50%', display: 'inline-block', background: a('checked') === 'true' ? `radial-gradient(${dz.accent} 45%, ${dz.surface} 50%)` : dz.surface }} />{shown}</div>;
+    case 'ProgressBar': {
+      const mn = numAttr(a('min'), 0), mx = numAttr(a('max'), 100), v = numAttr(a('value'), (mn + mx) / 2);
+      const pct = mx > mn ? Math.max(0, Math.min(100, ((v - mn) / (mx - mn)) * 100)) : 0;
+      return <div className={`${cls}`} style={{ alignItems: 'center', minHeight: 18, ...base }} {...dnd}><div style={{ flex: 1, height: 10, borderRadius: 6, background: dz.secondary, overflow: 'hidden' }}><div style={{ width: `${pct}%`, height: '100%', background: dz.accent }} /></div></div>;
+    }
+    case 'Slider': {
+      const mn = numAttr(a('min'), 0), mx = numAttr(a('max'), 100), v = numAttr(a('value'), (mn + mx) / 2);
+      const pct = mx > mn ? Math.max(0, Math.min(100, ((v - mn) / (mx - mn)) * 100)) : 0;
+      return <div className={`${cls}`} style={{ alignItems: 'center', minHeight: 30, ...base }} {...dnd}><div style={{ position: 'relative', flex: 1, height: 4, borderRadius: 3, background: dz.secondary }}><div style={{ width: `${pct}%`, height: '100%', background: dz.accent, borderRadius: 3 }} /><div style={{ position: 'absolute', left: `calc(${pct}% - 8px)`, top: -6, width: 16, height: 16, borderRadius: '50%', background: dz.accent, border: `2px solid ${dz.surface}` }} /></div></div>;
+    }
+    case 'ComboBox': {
+      const items = itemsOf(n);
+      const idx = numAttr(a('selected'), -1);
+      return <div className={`${cls} vbox`} style={{ ...field, minHeight: 30, justifyContent: 'space-between', ...base }} {...dnd}><span>{items[idx] ?? (items[0] ?? ' ')}</span><ChevronDown size={14} /></div>;
+    }
+    case 'ListBox': {
+      const items = itemsOf(n);
+      return <div className={`${cls}`} style={{ ...field, flexDirection: 'column', minHeight: 90, overflow: 'hidden', borderRadius: 4, ...base }} {...dnd}>{items.map((s, i) => <div key={i} style={{ padding: '3px 8px', background: numAttr(a('selected'), -1) === i ? dz.accent : undefined, color: numAttr(a('selected'), -1) === i ? '#fff' : dz.fg }}>{s}</div>)}</div>;
+    }
+    case 'Separator':
+      return <div className={`${cls}`} style={{ height: 2, minHeight: 2, background: border, ...base }} {...dnd} />;
+    case 'StackPanel':
+    case 'Card': {
       const horiz = a('orientation') === 'horizontal';
+      const card = n.tag === 'Card';
+      const bg = a('background') ? color(a('background')) : card ? dz.surface : undefined;
       return (
-        <div className={`${cls} vstack`} style={{ ...base, flexDirection: horiz ? 'row' : 'column', gap: Number(a('spacing') ?? 0), justifyContent: horiz ? justify(a('align')) : undefined, alignItems: horiz ? 'center' : undefined, minHeight: n.children.length ? undefined : 36, outline: n.children.length ? undefined : '1px dashed #bbb' }} {...dnd}>
+        <div className={`${cls} vstack`} style={{ ...base, background: bg, padding: px(a('padding')) ?? (card ? 12 : undefined), borderRadius: card ? 10 : undefined, border: card ? `1px solid ${border}` : undefined, flexDirection: horiz ? 'row' : 'column', gap: Number(a('spacing') ?? 0), justifyContent: horiz ? justify(a('align')) : undefined, alignItems: horiz ? 'center' : undefined, minHeight: n.children.length ? undefined : 36, outline: n.children.length ? undefined : '1px dashed #bbb' }} {...dnd}>
           {n.children.map((c) => <Ctl key={c.id} n={c} parent={n} cx={cx} />)}
         </div>
       );
@@ -127,8 +171,8 @@ export function Designer({ doc }: { doc: Doc }) {
   const h = Number(meta ? getAttr(meta, 'height') : 480) || 480;
   const title = meta ? decodeEntities(getAttr(meta, 'title') ?? '') : '';
 
-  const addTo = (tag: string, targetId?: number | null, pos: 'before' | 'after' | 'into' = 'into') => {
-    const tb = TOOLBOX.find((t) => t.tag === tag);
+  const addTo = (tool: string, targetId?: number | null, pos: 'before' | 'after' | 'into' = 'into') => {
+    const tb = TOOLBOX.find((t) => t.label === tool);
     if (!tb || !tree) return;
     const node = newNode(tb.tag, tb.attrs.map(([a, b]) => [a, b] as [string, string]));
     commit((t) => {
@@ -179,11 +223,36 @@ export function Designer({ doc }: { doc: Doc }) {
   if (error) return <div className="err-box"><b>The window XML can’t be shown.</b><div style={{ marginTop: 6 }}>{error}</div><div style={{ marginTop: 10 }}><button className="btn" onClick={() => void S.openFile(doc.path)}><Code2 size={14} />Edit the XML</button> <button className="btn" onClick={load}>Retry</button></div></div>;
   if (!tree) return <div className="splash">Loading…</div>;
 
-  const cx: Ctx = { sel, drop, select: setSel, setDrop, onDropOn };
   const body = tree.root.children.filter((c) => c.tag !== 'Meta');
   const attrsShown = selected ? selected.attrs.map(([k]) => k) : [];
-  const addable = KNOWN_ATTRS.filter((k) => !attrsShown.includes(k));
+  const specs: AttrSpec[] = selected ? ATTRS_BY_TAG[selected.tag] ?? [] : [];
+  const addable = specs.filter((s) => !attrsShown.includes(s.name));
+  const dzName = designOf(getAttr(tree.root.children.find((c) => c.tag === 'Meta')?.children.find((c) => c.tag === 'Import') ?? tree.root, 'src'));
+  const look = DESIGN_LOOK[dzName];
+  const setDesign = (name: string) => commit((t) => {
+    const metaN = t.root.children.find((c) => c.tag === 'Meta');
+    if (!metaN) return;
+    let imp = metaN.children.find((c) => c.tag === 'Import');
+    if (!imp) { imp = newNode('Import', []); metaN.children.push(imp); }
+    setAttr(imp, 'src', `VisionUI.Packages.Designs.${name}`);
+  });
+  const specOf = (k: string) => specs.find((s) => s.name === k);
+  const defaultFor = (s: AttrSpec) => (s.kind === 'bool' ? 'true' : s.kind === 'enum' ? s.options![0] : s.kind === 'color' ? 'accent' : s.kind === 'handler' ? 'On' + s.name.replace(/^on/, '') : s.kind === 'int' ? '0' : '');
+  const setAttrNow = (k: string, v: string | null) => commit((t) => { setAttr(findNode(t.root, selected!.id)!, k, v === null ? null : encodeAttr(v)); });
+  const valueInput = (k: string, v: string) => {
+    const sp = specOf(k);
+    const cur = decodeEntities(v);
+    if (sp?.kind === 'bool') return <select className="input" value={cur} onChange={(e) => setAttrNow(k, e.target.value)}><option>true</option><option>false</option></select>;
+    if (sp?.kind === 'enum') return <select className="input" value={cur} onChange={(e) => setAttrNow(k, e.target.value)}>{sp.options!.map((o) => <option key={o}>{o}</option>)}{!sp.options!.includes(cur) && <option>{cur}</option>}</select>;
+    return (
+      <>
+        {sp?.kind === 'color' && /^#[0-9a-f]{6}$/i.test(cur) && <input type="color" value={cur} onChange={(e) => setAttrNow(k, e.target.value)} style={{ width: 28, height: 26, border: 0, background: 'none', padding: 0 }} />}
+        <input className="input" title={sp?.hint} placeholder={sp?.hint} defaultValue={cur} onBlur={(e) => { if (e.target.value !== cur) setAttrNow(k, e.target.value); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+      </>
+    );
+  };
 
+  const cx: Ctx = { dz: look, sel, drop, select: setSel, setDrop, onDropOn };
   return (
     <div className="designer" tabIndex={0} onKeyDown={onKey} style={{ gridTemplateRows: 'auto 1fr' }} onDragEnd={() => setDrop(null)}>
       <div className="d-bar">
@@ -203,9 +272,14 @@ export function Designer({ doc }: { doc: Doc }) {
 
       <div className="d-side">
         <div className="d-title">Toolbox</div>
-        {TOOLBOX.map((t) => (
-          <div key={t.tag} className="tb-item" draggable onDragStart={(e) => e.dataTransfer.setData('text/vtool', t.tag)} onDoubleClick={() => addTo(t.tag, sel)} onClick={() => addTo(t.tag, sel)} title="Click to add, or drag onto the window">
-            {TOOL_ICON[t.tag]}<span>{t.label}</span><Plus size={13} style={{ marginLeft: 'auto', color: 'var(--faint)' }} />
+        {[...new Set(TOOLBOX.map((x) => x.group))].map((g) => (
+          <div key={g}>
+            <div className="d-sub">{g}</div>
+            {TOOLBOX.filter((x) => x.group === g).map((t) => (
+              <div key={t.label} className="tb-item" draggable onDragStart={(e) => e.dataTransfer.setData('text/vtool', t.label)} onClick={() => addTo(t.label, sel)} title="Click to add, or drag onto the window">
+                {iconFor(t.label, t.tag)}<span>{t.label}</span><Plus size={13} style={{ marginLeft: 'auto', color: 'var(--faint)' }} />
+              </div>
+            ))}
           </div>
         ))}
         <div className="d-title" style={{ marginTop: 10 }}>Outline</div>
@@ -214,9 +288,9 @@ export function Designer({ doc }: { doc: Doc }) {
 
       <div className="d-canvas" onClick={() => setSel(null)} onDragOver={(e) => e.preventDefault()}>
         <div style={{ transform: `scale(${zoom})`, transformOrigin: 'top center', width: w, height: h + 32 }}>
-          <div className="win" style={{ width: w, height: h + 32 }}>
+          <div className="win" style={{ width: w, height: h + 32, background: look.bg }}>
             <div className="win-title">{title || 'Window'}<i>– □ ×</i></div>
-            <div className={`win-body${sel === tree.root.id ? ' vc sel' : ''}`} style={{ height: h, fontFamily: 'Segoe UI, system-ui, sans-serif' }}
+            <div className={`win-body${sel === tree.root.id ? ' vc sel' : ''}`} style={{ height: h, fontFamily: look.font, background: look.bg, color: look.fg, padding: 12, gap: 8, boxSizing: 'border-box' }}
               onClick={(e) => { e.stopPropagation(); setSel(tree.root.id); }}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => { e.preventDefault(); setDrop(null); const tool = e.dataTransfer.getData('text/vtool'); if (tool) addTo(tool, tree.root.id, 'into'); else { const mv = Number(e.dataTransfer.getData('text/vnode')); if (mv) commit((t) => { moveNode(t.root, mv, t.root.id, t.root.children.length); }, mv); } }}>
@@ -231,6 +305,14 @@ export function Designer({ doc }: { doc: Doc }) {
         {!selected && <div style={{ padding: '4px 14px', color: 'var(--faint)' }}>Select a control on the canvas, or click the window to edit its title and size.</div>}
         {selected === tree.root && meta && (
           <div className="prop-group">
+            <div className="prop"><label>design</label>
+              <select className="input" value={dzName} onChange={(e) => setDesign(e.target.value)}>{DESIGNS.map((d) => <option key={d}>{d}</option>)}</select>
+            </div>
+            {WINDOW_EVENTS.map((k) => (
+              <div className="prop" key={k}><label>{k}</label>
+                <input className="input" key={`${k}${getAttr(tree.root, k)}`} placeholder="handler name" defaultValue={getAttr(tree.root, k) ?? ''} onBlur={(e) => { const v = e.target.value.trim(); if (v !== (getAttr(tree.root, k) ?? '')) commit((t) => { setAttr(t.root, k, v ? encodeAttr(v) : null); }); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+              </div>
+            ))}
             {(['title', 'width', 'height'] as const).map((k) => (
               <div className="prop" key={k}><label>{k}</label>
                 <input className="input" key={`${meta.id}${k}${getAttr(meta, k)}`} defaultValue={decodeEntities(getAttr(meta, k) ?? '')} onBlur={(e) => { if (e.target.value !== decodeEntities(getAttr(meta, k) ?? '')) commit((t) => { const m = findNode(t.root, meta.id)!; setAttr(m, k, encodeAttr(e.target.value)); }); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
@@ -241,18 +323,18 @@ export function Designer({ doc }: { doc: Doc }) {
         {selected && selected !== tree.root && (
           <div className="prop-group">
             {selected.attrs.map(([k, v]) => (
-              <div className="prop" key={`${selected.id}:${k}`}>
+              <div className="prop" key={`${selected.id}:${k}:${v}`}>
                 <label title={k}>{k}</label>
                 <div style={{ display: 'flex', gap: 4 }}>
-                  <input className="input" defaultValue={decodeEntities(v)} onBlur={(e) => { if (e.target.value !== decodeEntities(v)) commit((t) => { setAttr(findNode(t.root, selected.id)!, k, encodeAttr(e.target.value)); }); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
-                  <button className="iconbtn" title="Remove" onClick={() => commit((t) => { setAttr(findNode(t.root, selected.id)!, k, null); })}><X size={13} /></button>
+                  {valueInput(k, v)}
+                  <button className="iconbtn" title="Remove" onClick={() => setAttrNow(k, null)}><X size={13} /></button>
                 </div>
               </div>
             ))}
             {addable.length > 0 && (
               <div className="prop"><label>add…</label>
-                <select className="input" value="" onChange={(e) => { const k = e.target.value; if (k) commit((t) => { setAttr(findNode(t.root, selected.id)!, k, k === 'bold' || k === 'checked' ? 'true' : '0'); }); }}>
-                  <option value="">attribute</option>{addable.map((k) => <option key={k}>{k}</option>)}
+                <select className="input" value="" onChange={(e) => { const sp = specOf(e.target.value); if (sp) setAttrNow(sp.name, defaultFor(sp)); }}>
+                  <option value="">property or event</option>{addable.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
                 </select>
               </div>
             )}

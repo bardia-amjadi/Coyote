@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "manifest.hpp"
+#include "peinfo.hpp"
 #include "projectxml.hpp"
 #include "process.hpp"
 #include "resolver.hpp"
@@ -39,6 +40,8 @@ void usage(std::ostream& os) {
        << "  verify               check the installed packages against the lock file\n"
        << "  init [name] [--structured|--library|--cyproj|--vision (alias --vui: Windows App (VUI))]  create packages.json and app.coy (or <name>.cyproj and src/main.coy), or a library project (never overwrites)\n"
        << "  init ... --template <name|file.cytpl>  create the project from a template (see 'template list')\n"
+       << "  stamp <exe> [--project dir] [--icon f] [--title t] [--company c] [--product p] [--app-version v] [--copyright c] [--dry-run]\n"
+       << "                       write icon and version information into a Windows program (Windows only; reads the project's 'application' section)\n"
        << "  convert [--all]      rewrite old JSON .cyproj / .cysln files as XML (keeps .bak copies)\n"
        << "  sln new <name> [projects...] | add <project> | remove <name> | startup <name>   manage the <name>.cysln solution in the folder\n"
        << "  template list | export [-o file.cytpl] [--name N] [--description D] [--no-placeholders] | import <file> [--force] | show <name> | remove <name>\n"
@@ -482,6 +485,82 @@ int cmdLayout(Project& p, const std::vector<std::string>& args) {
     return 0;
 }
 
+// cpm stamp <exe> [options]: icon and version information into a Windows executable. Values come from the project's `application`
+// section (--project <dir>, the default is the directory given with -C) and can be overridden with options. --dry-run only prints
+// what would be written (and checks the icon); --dump-version <file> writes the version resource there (for tests).
+int cmdStamp(const std::string& dir, const std::vector<std::string>& args) {
+    std::string exe, projectDir = dir, dumpVersion;
+    bool dry = false;
+    coyote::pkg::AppInfo app;
+    std::string projectVersion = "0.0.0", iconOverride;
+    bool haveProject = false;
+    std::vector<std::pair<std::string, std::string>> over;
+    for (size_t i = 0; i < args.size(); ++i) {
+        const std::string& a = args[i];
+        auto val = [&](const char* what) -> std::string {
+            if (i + 1 >= args.size()) { std::cerr << "cpm: error: '" << a << "' needs " << what << "\n"; throw kExitUsage; }
+            return args[++i];
+        };
+        try {
+            if (a == "--dry-run") dry = true;
+            else if (a == "--project") { projectDir = val("a folder"); haveProject = true; }
+            else if (a == "--dump-version") dumpVersion = val("a file");
+            else if (a == "--icon" || a == "--title" || a == "--company" || a == "--product" || a == "--app-version" || a == "--file-version" || a == "--copyright" || a == "--trademark" || a == "--description" || a == "--comments" || a == "--assembly-name") over.emplace_back(a, val("a value"));
+            else if (!a.empty() && a[0] != '-' && exe.empty()) exe = a;
+            else { std::cerr << "cpm: error: unknown option '" << a << "'\n"; return kExitUsage; }
+        } catch (int code) { return code; }
+    }
+    if (exe.empty()) { std::cerr << "cpm: error: stamp needs the program to change: cpm stamp app.exe\n"; return kExitUsage; }
+    (void)haveProject;
+    try {
+        const std::string mf = findManifestFile(projectDir);
+        if (!mf.empty()) {
+            const Manifest m = loadManifest(readFile(mf));
+            app = m.app;
+            projectVersion = m.version;
+            if (!app.icon.empty()) app.icon = (fs::path(projectDir) / app.icon).string();
+        }
+    } catch (const ManifestError& e) { std::cerr << "cpm: error: " << e.message << "\n"; return kExitFailure; }
+    for (const auto& o : over) {
+        if (o.first == "--icon") app.icon = o.second;
+        else if (o.first == "--title") app.title = o.second;
+        else if (o.first == "--company") app.company = o.second;
+        else if (o.first == "--product") app.product = o.second;
+        else if (o.first == "--app-version") app.version = o.second;
+        else if (o.first == "--file-version") app.fileVersion = o.second;
+        else if (o.first == "--copyright") app.copyright = o.second;
+        else if (o.first == "--trademark") app.trademark = o.second;
+        else if (o.first == "--description") app.description = o.second;
+        else if (o.first == "--comments") app.comments = o.second;
+        else if (o.first == "--assembly-name") app.assemblyName = o.second;
+    }
+    uint16_t parts[4];
+    for (const std::string* v : {&app.version, &app.fileVersion})
+        if (!v->empty() && !coyote::pkg::parseFileVersion(*v, parts)) { std::cerr << "cpm: error: '" << *v << "' is not a version like 1.2.3.4\n"; return kExitFailure; }
+    const std::string name = fs::path(exe).filename().string();
+    if (!app.icon.empty()) {
+        try {
+            const auto ic = coyote::pkg::loadIcon(app.icon);
+            std::cout << "icon: " << app.icon << " (" << ic.images.size() << " image(s):";
+            for (const std::string& s : ic.sizes) std::cout << " " << s;
+            std::cout << ")\n";
+        } catch (const std::exception& e) { std::cerr << "cpm: error: " << e.what() << "\n"; return kExitFailure; }
+    }
+    const auto ver = coyote::pkg::buildVersionResource(app, projectVersion, name);
+    std::cout << "version information for " << name << ": " << ver.size() << " bytes; title='" << app.title << "' company='" << app.company << "' product='" << app.product
+              << "' version=" << (app.version.empty() ? projectVersion : app.version) << "\n";
+    if (!dumpVersion.empty()) {
+        std::ofstream o(dumpVersion, std::ios::binary);
+        o.write(reinterpret_cast<const char*>(ver.data()), static_cast<std::streamsize>(ver.size()));
+    }
+    if (dry) return 0;
+    const std::string err = coyote::pkg::stampExecutable(exe, app, projectVersion, app.icon);
+    if (err == "skipped") { std::cout << "note: icon and version information are only written into Windows programs; skipped\n"; return 0; }
+    if (!err.empty()) { std::cerr << "cpm: error: " << err << "\n"; return kExitFailure; }
+    std::cout << "stamped " << exe << "\n";
+    return 0;
+}
+
 // cpm convert [--all]: rewrites old JSON .cyproj / .cysln files as XML (a .bak copy of every old file is kept).
 int cmdConvert(const std::string& dir, const std::vector<std::string>& args) {
     bool all = false;
@@ -761,6 +840,7 @@ int main(int argc, char** argv) {
     if (cmd == "init") return cmdInit(dir, opts);
     if (cmd == "sln") return cmdSln(dir, opts);
     if (cmd == "convert") return cmdConvert(dir, opts);
+    if (cmd == "stamp") return cmdStamp(dir, opts);
     if (cmd == "template") return cmdTemplate(dir, opts);
 
     bool locked = false;

@@ -30,6 +30,8 @@ public class Window {
     hidden field array<string> handlerNames = new array<string>(0)
     hidden field array<fn(EventArgs) : EventResults> handlerFns = new array<fn(EventArgs) : EventResults>(0)
     hidden field string closingHandler = ""
+    hidden field string loadHandler = ""
+    hidden field string resizeHandler = ""
 
     # Registers the code for an event name used in the window file (onClick="Name").
     public method Handle(string name, fn(EventArgs) : EventResults handler) {
@@ -58,6 +60,8 @@ public class Window {
         XmlName = root.Attr("name", "")
         XmlNamespace = root.Attr("ns", "")
         closingHandler = root.Attr("onClosing", "")
+        loadHandler = root.Attr("onLoad", "")
+        resizeHandler = root.Attr("onResize", "")
     }
 
     hidden method Int(XmlNode x, string attr, int fallback): int {
@@ -113,17 +117,49 @@ public class Window {
         string n = x.Name
         if (n == "Label") { c.Kind = "label" }
         else if (n == "Button") { c.Kind = "button" }
-        else if (n == "TextBox") { c.Kind = "textbox" }
+        else if (n == "TextBox") {
+            c.Kind = "textbox"
+            if (x.Attr("multiline", "false").Lower() == "true") { c.Kind = "memo" }
+            else if (x.Attr("password", "false").Lower() == "true") { c.Kind = "password" }
+        }
         else if (n == "CheckBox") { c.Kind = "checkbox" }
-        else if (n == "StackPanel") { c.Kind = "stack" }
-        else { throw source + ": line " + x.Line + ": unknown element <" + n + "> (Label, Button, TextBox, CheckBox, StackPanel)" }
+        else if (n == "RadioButton") { c.Kind = "radio" }
+        else if (n == "ProgressBar") { c.Kind = "progress" }
+        else if (n == "Slider") { c.Kind = "slider" }
+        else if (n == "ComboBox") { c.Kind = "combobox" }
+        else if (n == "ListBox") { c.Kind = "listbox" }
+        else if (n == "Separator") { c.Kind = "separator" }
+        else if (n == "StackPanel" || n == "Card") { c.Kind = "stack" }
+        else { throw source + ": line " + x.Line + ": unknown element <" + n + "> (Label, Button, TextBox, CheckBox, RadioButton, ProgressBar, Slider, ComboBox, ListBox, Separator, StackPanel, Card)" }
         c.Id = x.Attr("id", "")
         c.TextTemplate = x.Attr("text", x.Text)
         c.VisibleTemplate = x.Attr("visible", "true")
         c.EnabledTemplate = x.Attr("enabled", "true")
         c.CheckedTemplate = x.Attr("checked", "false")
         c.ClickHandler = x.Attr("onClick", "")
-        c.ChangeHandler = x.Attr("onChange", "")
+        c.ChangeHandler = x.Attr("onChange", x.Attr("onSelect", ""))
+        c.FocusHandler = x.Attr("onFocus", "")
+        c.BlurHandler = x.Attr("onBlur", "")
+        c.DoubleClickHandler = x.Attr("onDoubleClick", "")
+        c.KeyHandler = x.Attr("onKeyDown", "")
+        c.ValueTemplate = x.Attr("value", x.Attr("selected", "0"))
+        if (c.Kind == "combobox" || c.Kind == "listbox") { c.ValueTemplate = x.Attr("value", x.Attr("selected", "-1")) }
+        c.Min = Int(x, "min", 0)
+        c.Max = Int(x, "max", 100)
+        if (c.Max < c.Min) { throw source + ": line " + x.Line + ": max must not be smaller than min" }
+        c.Group = x.Attr("group", "")
+        c.ReadOnly = x.Attr("readonly", "false").Lower() == "true"
+        c.Padding = Int(x, "padding", -1)
+        if (c.Kind == "combobox" || c.Kind == "listbox") {
+            string its = x.Attr("items", "")
+            if (length(its) > 0) {
+                in (var it of its.Split(",")) { c.ItemList.push(it.Trim()) }
+            }
+            in (var k of x.Children) {
+                if (k.Name != "Item") { throw source + ": line " + k.Line + ": only <Item> is allowed inside <" + n + ">" }
+                c.ItemList.push(k.Attr("text", k.Text))
+            }
+        }
         string w = x.Attr("width", "")
         if (w == "stretch") { c.WidthSpec = -1 } else { c.WidthSpec = Int(x, "width", 0) }
         c.HeightSpec = Int(x, "height", 0)
@@ -154,9 +190,22 @@ public class Window {
         }
         if (c.Kind == "stack") {
             c.Vertical = x.Attr("orientation", "vertical").Lower() != "horizontal"
+            if (n == "Card") {
+                if (c.Background < 0) { c.Background = design.Surface }
+                if (c.Padding < 0) { c.Padding = design.Padding }
+            }
+            if (c.Padding < 0) { c.Padding = 0 }
+            if (c.Background >= 0) {
+                # a panel control behind the children (they are created after it, so they sit on top)
+                c.Handle = UiHost.ControlCreate(NativeId, "panel", "")
+                UiHost.ControlSetStyle(c.Handle, 0, false, -1, c.Background, 0, 0)
+            }
             in (var k of x.Children) { c.Children.push(Make(k)) }
         } else {
+            if (c.Padding < 0) { c.Padding = 0 }
             c.Handle = UiHost.ControlCreate(NativeId, c.Kind, "")
+            if (c.Kind == "progress" || c.Kind == "slider") { UiHost.ControlSetRange(c.Handle, c.Min, c.Max) }
+            if (c.ReadOnly) { UiHost.ControlSetReadOnly(c.Handle, true) }
             if (c.FontSize > 0 || c.Bold || c.Color >= 0 || c.Background >= 0 || c.Align != "" || c.MiddleV) {
                 int a = 0
                 if (c.Align == "center") { a = 1 } else if (c.Align == "right") { a = 2 }
@@ -207,6 +256,13 @@ public class Window {
         Built = true
         Refresh()
         UiHost.WindowShow(NativeId)
+        if (length(loadHandler) > 0) {
+            var le = new EventArgs()
+            le.Sender = here
+            le.Name = "load"
+            Invoke(loadHandler, le)
+            Refresh()
+        }
     }
 
     # The control with this id (id="..." in the window file), or null.
@@ -233,7 +289,14 @@ public class Window {
     hidden method DefaultHeight(Control c): int {
         if (c.Kind == "button") { return design.ButtonHeight }
         if (c.Kind == "textbox") { return 28 }
-        if (c.Kind == "checkbox") { return 24 }
+        if (c.Kind == "checkbox" || c.Kind == "radio") { return 24 }
+        if (c.Kind == "progress") { return 18 }
+        if (c.Kind == "slider") { return 30 }
+        if (c.Kind == "combobox") { return 30 }
+        if (c.Kind == "listbox") { return 120 }
+        if (c.Kind == "memo") { return 100 }
+        if (c.Kind == "password") { return 28 }
+        if (c.Kind == "separator") { return 2 }
         if (c.FontSize > 0) {
             int h = c.FontSize * 8 / 5 + 8
             if (h < 22) { return 22 }
@@ -262,7 +325,7 @@ public class Window {
             int count = 0
             in (var k of c.Children) {
                 if (k.WantVisible) {
-                    Measure(k, availW - 2 * k.Margin, c.Vertical)
+                    Measure(k, availW - 2 * k.Margin - 2 * c.Padding, c.Vertical)
                     int cw = k.MW + 2 * k.Margin
                     int ch = k.MH + 2 * k.Margin
                     if (c.Vertical) {
@@ -278,6 +341,8 @@ public class Window {
             if (count > 1) {
                 if (c.Vertical) { h = h + sp * (count - 1) } else { w = w + sp * (count - 1) }
             }
+            w = w + 2 * c.Padding
+            h = h + 2 * c.Padding
             if (c.Vertical && parentVertical) { w = availW }
             if (c.WidthSpec > 0) { w = c.WidthSpec }
             if (c.WidthSpec == -1) { w = availW }
@@ -304,7 +369,8 @@ public class Window {
                     ww = CharWidth(c) * len + 32
                     if (ww < 120) { ww = 120 }
                 }
-                else if (c.Kind == "checkbox") { ww = CharWidth(c) * len + 32 }
+                else if (c.Kind == "checkbox" || c.Kind == "radio") { ww = CharWidth(c) * len + 32 }
+                else if (c.Kind == "separator") { ww = 100 }
                 else { ww = 200 }
                 if (ww < 24) { ww = 24 }
             }
@@ -333,15 +399,15 @@ public class Window {
         if (c.Kind == "stack") {
             int sp = c.Spacing
             if (sp < 0) { sp = design.Spacing }
-            int cx = x
-            int cy = y
+            int cx = x + c.Padding
+            int cy = y + c.Padding
             in (var k of c.Children) {
                 int cw = k.MW + 2 * k.Margin
                 int ch = k.MH + 2 * k.Margin
                 int off = 0
                 if (c.Vertical) {
-                    if (k.Align == "center") { off = (c.MW - cw) / 2 }
-                    else if (k.Align == "right") { off = c.MW - cw }
+                    if (k.Align == "center") { off = (c.MW - 2 * c.Padding - cw) / 2 }
+                    else if (k.Align == "right") { off = c.MW - 2 * c.Padding - cw }
                     if (off < 0) { off = 0 }
                 }
                 Arrange(k, cx + off + k.Margin, cy + k.Margin, show)
@@ -367,6 +433,14 @@ public class Window {
         Width = w
         Height = h
         Layout()
+        if (length(resizeHandler) > 0) {
+            var re = new EventArgs()
+            re.Sender = here
+            re.Name = "resize"
+            re.Value = w + "x" + h
+            Invoke(resizeHandler, re)
+            Refresh()
+        }
     }
 
     # Runs the code registered for a handler name. Exceptions in handlers are logged, not fatal.
@@ -391,7 +465,7 @@ public class Window {
         }
     }
 
-    # A control event from the host ("click" or "change").
+    # A control event from the host: click, change, focus, blur, dblclick.
     public method Raise(string kind, Control c) {
         var e = new EventArgs()
         e.Source = c
@@ -399,24 +473,72 @@ public class Window {
         e.Name = kind
         string handlerName = ""
         if (kind == "change") {
-            if (c.Kind == "textbox") {
+            if (c.Kind == "textbox" || c.Kind == "memo" || c.Kind == "password") {
                 e.Value = UiHost.ControlGetText(c.Handle)
                 c.UserText(e.Value)
             } else if (c.Kind == "checkbox") {
                 boolean v = UiHost.ControlGetChecked(c.Handle)
                 if (v) { e.Value = "true" } else { e.Value = "false" }
                 c.UserChecked(v)
+            } else if (c.Kind == "radio") {
+                e.Value = "true"
+                c.UserChecked(true)
+                if (c.Group != "") {
+                    in (var o of all) {
+                        if (o != c && o.Kind == "radio" && o.Group == c.Group) { o.UserChecked(false) }
+                    }
+                }
+            } else if (c.Kind == "slider" || c.Kind == "combobox" || c.Kind == "listbox") {
+                int iv = UiHost.ControlGetValue(c.Handle)
+                c.UserValue(iv)
+                e.Index = iv
+                e.Value = "" + iv
+                if (c.Kind != "slider") { e.Value = c.SelectedText }
             }
             handlerName = c.ChangeHandler
+        } else if (kind == "focus") {
+            handlerName = c.FocusHandler
+        } else if (kind == "blur") {
+            handlerName = c.BlurHandler
+        } else if (kind == "dblclick") {
+            handlerName = c.DoubleClickHandler
         } else {
             handlerName = c.ClickHandler
         }
-        if (length(handlerName) == 0) { return }
+        if (length(handlerName) == 0) { Refresh(); return }
         in (var id of c.AttachIds) {
             Control? a = Find(id)
             if (a != null) { e.Attached.push(a!) }
         }
         Invoke(handlerName, e)
+        Refresh()
+    }
+
+    # A key press in a control (code: the virtual-key code).
+    public method RaiseKey(Control c, int code) {
+        if (length(c.KeyHandler) == 0) { return }
+        var e = new EventArgs()
+        e.Source = c
+        e.Sender = here
+        e.Name = "key"
+        e.Key = code
+        if (code == 13) { e.Value = "Enter" }
+        else if (code == 27) { e.Value = "Escape" }
+        else if (code == 9) { e.Value = "Tab" }
+        else if (code == 32) { e.Value = "Space" }
+        else if (code == 8) { e.Value = "Backspace" }
+        else if (code == 46) { e.Value = "Delete" }
+        else if (code == 37) { e.Value = "Left" }
+        else if (code == 38) { e.Value = "Up" }
+        else if (code == 39) { e.Value = "Right" }
+        else if (code == 40) { e.Value = "Down" }
+        else if (code >= 48 && code <= 90) { e.Value = string(char(code)) }
+        else { e.Value = "Key" + code }
+        in (var id of c.AttachIds) {
+            Control? a = Find(id)
+            if (a != null) { e.Attached.push(a!) }
+        }
+        Invoke(c.KeyHandler, e)
         Refresh()
     }
 
@@ -448,13 +570,19 @@ public class Window {
         if (c.Kind == "stack") {
             string o = "vertical"
             if (!c.Vertical) { o = "horizontal" }
-            s = pad + "stack " + o + "\n"
+            s = pad + "stack " + o
+            if (c.Padding > 0) { s = s + " padding=" + c.Padding }
+            if (c.Handle != 0) { s = s + " panel" }
+            s = s + "\n"
             in (var k of c.Children) { s = s + DumpControl(k, depth + 1) }
             return s
         }
         string vis = "visible"
         if (!c.NativeVisible) { vis = "hidden" }
         s = pad + c.Kind + " \"" + c.TextNow() + "\" " + vis + " bounds=" + UiHost.ControlBounds(c.Handle).Replace(" ", ",")
+        if (c.Kind == "progress" || c.Kind == "slider") { s = s + " value=" + c.Value + " range=" + c.Min + ".." + c.Max }
+        if (c.Kind == "combobox" || c.Kind == "listbox") { s = s + " selected=" + c.Value + " items=" + c.ItemList.Join("|") }
+        if (c.Kind == "radio" && c.Group != "") { s = s + " group=" + c.Group }
         if (c.Id != "") { s = s + " id=" + c.Id }
         if (c.FontSize > 0 || c.Bold || c.Color >= 0 || c.Background >= 0 || c.Align != "" || c.MiddleV) { s = s + " style=" + UiHost.ControlStyle(c.Handle).Replace(" ", ",") }
         return s + "\n"

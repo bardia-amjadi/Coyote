@@ -105,6 +105,7 @@ add_library(coyote_pkg STATIC
   src/pkg/solution.cpp
   src/pkg/template.cpp
   src/pkg/projectxml.cpp
+  src/pkg/peinfo.cpp
   src/pkg/builtin_templates.cpp)
 target_include_directories(coyote_pkg PUBLIC src/pkg)
 coyote_target_defaults(coyote_pkg)

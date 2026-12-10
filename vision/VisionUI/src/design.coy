@@ -52,6 +52,70 @@ public class Designs {
             d.SecondaryText = 0xF0F0F0
             return d
         }
-        throw "VisionUI: unknown design '" + name + "' (known: VisionUI.Packages.Designs.Default, .Material, .Dark)"
+        if (name == "VisionUI.Packages.Designs.Light") {
+            d.Name = "Light"
+            d.Background = 0xF5F7FA
+            d.Foreground = 0x1F2933
+            d.Accent = 0x2563EB
+            d.FontName = "Segoe UI"
+            d.FontSize = 10
+            d.Padding = 16
+            d.Spacing = 10
+            d.ButtonHeight = 36
+            d.Muted = 0x6B7280
+            d.Surface = 0xFFFFFF
+            d.Secondary = 0xE0E7FF
+            d.SecondaryText = 0x1E40AF
+            return d
+        }
+        if (name == "VisionUI.Packages.Designs.Ocean") {
+            d.Name = "Ocean"
+            d.Background = 0x0F2A3F
+            d.Foreground = 0xE6F1F8
+            d.Accent = 0x14B8A6
+            d.FontName = "Segoe UI"
+            d.FontSize = 10
+            d.Padding = 16
+            d.Spacing = 12
+            d.ButtonHeight = 40
+            d.Muted = 0x8FB3C9
+            d.Surface = 0x16384F
+            d.Secondary = 0x1F4A66
+            d.SecondaryText = 0xE6F1F8
+            return d
+        }
+        if (name == "VisionUI.Packages.Designs.Forest") {
+            d.Name = "Forest"
+            d.Background = 0xF1F7F2
+            d.Foreground = 0x1B2E21
+            d.Accent = 0x2E7D32
+            d.FontName = "Segoe UI"
+            d.FontSize = 10
+            d.Padding = 16
+            d.Spacing = 12
+            d.ButtonHeight = 40
+            d.Muted = 0x5F7A66
+            d.Surface = 0xFFFFFF
+            d.Secondary = 0xDCEFDD
+            d.SecondaryText = 0x1B5E20
+            return d
+        }
+        if (name == "VisionUI.Packages.Designs.Rose") {
+            d.Name = "Rose"
+            d.Background = 0xFFF5F7
+            d.Foreground = 0x3B2530
+            d.Accent = 0xD6336C
+            d.FontName = "Segoe UI"
+            d.FontSize = 10
+            d.Padding = 16
+            d.Spacing = 12
+            d.ButtonHeight = 40
+            d.Muted = 0x8A6572
+            d.Surface = 0xFFFFFF
+            d.Secondary = 0xFCE4EC
+            d.SecondaryText = 0x9D174D
+            return d
+        }
+        throw "VisionUI: unknown design '" + name + "' (known: VisionUI.Packages.Designs.Default, .Material, .Dark, .Light, .Ocean, .Forest, .Rose)"
     }
 }

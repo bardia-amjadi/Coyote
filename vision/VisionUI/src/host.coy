@@ -23,6 +23,16 @@ hand:ui nextEvent(int waitMs): string
 hand:ui simClick(int ctl)
 hand:ui simSetText(int ctl, string text)
 hand:ui simClose(int win)
+hand:ui controlSetRange(int ctl, int min, int max)
+hand:ui controlSetValue(int ctl, int value)
+hand:ui controlGetValue(int ctl): int
+hand:ui controlSetItems(int ctl, string items)
+hand:ui controlItemCount(int ctl): int
+hand:ui controlItem(int ctl, int index): string
+hand:ui controlSetReadOnly(int ctl, boolean readOnly)
+hand:ui controlFocus(int ctl)
+hand:ui simSelect(int ctl, int value)
+hand:ui simEvent(int ctl, string kind, int arg)
 
 # Thin wrapper over the host functions (internal; programs use Window, Control and Application).
 public class UiHost {
@@ -50,4 +60,14 @@ public class UiHost {
     public shared method SimClick(int c) { simClick(c) }
     public shared method SimSetText(int c, string text) { simSetText(c, text) }
     public shared method SimClose(int win) { simClose(win) }
+    public shared method ControlSetRange(int c, int min, int max) { controlSetRange(c, min, max) }
+    public shared method ControlSetValue(int c, int v) { controlSetValue(c, v) }
+    public shared method ControlGetValue(int c): int { return controlGetValue(c) }
+    public shared method ControlSetItems(int c, string items) { controlSetItems(c, items) }
+    public shared method ControlItemCount(int c): int { return controlItemCount(c) }
+    public shared method ControlItem(int c, int i): string { return controlItem(c, i) }
+    public shared method ControlSetReadOnly(int c, boolean v) { controlSetReadOnly(c, v) }
+    public shared method ControlFocus(int c) { controlFocus(c) }
+    public shared method SimSelect(int c, int v) { simSelect(c, v) }
+    public shared method SimEvent(int c, string kind, int arg) { simEvent(c, kind, arg) }
 }

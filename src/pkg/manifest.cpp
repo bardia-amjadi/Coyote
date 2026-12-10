@@ -1,4 +1,5 @@
 #include "manifest.hpp"
+#include "peinfo.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -278,11 +279,11 @@ Manifest loadManifest(const std::string& text) {
     if (root.kind != Json::Object) bad(root, "a project file must contain an object");
 
     static const std::set<std::string> known = {"schemaVersion", "name", "version", "entry", "type", "requires", "workflows", "dependencies",
-                                                "description", "output", "run", "editor", "cyprojVersion", "projectType"};
+                                                "description", "output", "application", "run", "editor", "cyprojVersion", "projectType"};
     for (const auto& m : root.members)
         if (!known.count(m.first)) {
             Json at = m.second;
-            bad(at, "unknown key '" + m.first + "' (known keys: schemaVersion, name, version, entry, type, projectType, requires, workflows, dependencies, description, output, run)");
+            bad(at, "unknown key '" + m.first + "' (known keys: schemaVersion, name, version, entry, type, projectType, requires, workflows, dependencies, description, output, application, run)");
         }
 
     Manifest m;
@@ -352,6 +353,35 @@ Manifest loadManifest(const std::string& text) {
             }
         }
     }
+    if (const Json* ap = root.find("application")) {
+        if (ap->kind != Json::Object) bad(*ap, "'application' must be an object");
+        m.hasApp = true;
+        for (const auto& kv : ap->members) {
+            const Json& v = kv.second;
+            std::string* dst = nullptr;
+            if (kv.first == "assemblyName") dst = &m.app.assemblyName;
+            else if (kv.first == "title") dst = &m.app.title;
+            else if (kv.first == "company") dst = &m.app.company;
+            else if (kv.first == "product") dst = &m.app.product;
+            else if (kv.first == "version") dst = &m.app.version;
+            else if (kv.first == "fileVersion") dst = &m.app.fileVersion;
+            else if (kv.first == "copyright") dst = &m.app.copyright;
+            else if (kv.first == "trademark") dst = &m.app.trademark;
+            else if (kv.first == "description") dst = &m.app.description;
+            else if (kv.first == "comments") dst = &m.app.comments;
+            else if (kv.first == "icon") dst = &m.app.icon;
+            else { Json at = v; bad(at, "unknown key 'application." + kv.first + "' (known: assemblyName, title, company, product, version, fileVersion, copyright, trademark, description, comments, icon)"); }
+            if (v.kind != Json::String) bad(v, "'application." + kv.first + "' must be a string");
+            *dst = v.string;
+        }
+        if (!m.app.assemblyName.empty() && m.app.assemblyName.find_first_of("/\\:*?\"<>|") != std::string::npos)
+            throw ManifestError{ap->line, ap->col, "'application.assemblyName' must be a file name without folders or any of / \\ : * ? \" < > |"};
+        uint16_t parts[4];
+        for (const std::string* ver : {&m.app.version, &m.app.fileVersion})
+            if (!ver->empty() && !parseFileVersion(*ver, parts)) throw ManifestError{ap->line, ap->col, "'application.version' and 'fileVersion' must look like 1.2.3.4 (up to four numbers)"};
+        if (!m.app.icon.empty() && (m.app.icon[0] == '/' || m.app.icon.find("..") != std::string::npos || m.app.icon.find(':') != std::string::npos))
+            throw ManifestError{ap->line, ap->col, "'application.icon' must be a file inside the project (no '..')"};
+    }
     if (const Json* r = root.find("run")) {
         if (r->kind != Json::Object) bad(*r, "'run' must be an object");
         for (const auto& kv : r->members) {
@@ -403,7 +433,7 @@ Manifest loadManifest(const std::string& text) {
         b.synthesized = true;
         if (m.hasOutput) {
             // Built according to the project's output settings: <directory>/<name>[.exe] (native) or <name>.ml.
-            const std::string stem = m.outName.empty() ? m.name : m.outName;
+            const std::string stem = !m.app.assemblyName.empty() ? m.app.assemblyName : (m.outName.empty() ? m.name : m.outName);
             Step mk;
             mk.kind = Step::Mkdir;
             mk.argv = {m.outDir};
@@ -436,6 +466,12 @@ Manifest loadManifest(const std::string& text) {
                 if (m.outMode == "bundle") nat.argv.push_back("--bundle");
                 else if (m.outMode == "native-only") nat.argv.push_back("--native-only");
                 b.steps.push_back(nat);
+                if (m.hasApp && !m.app.empty()) {
+                    // icon and version information into the program (Windows; elsewhere the step says it was skipped)
+                    Step st;
+                    st.argv = {"cpm", "stamp", exe, "--project", "."};
+                    b.steps.push_back(st);
+                }
             }
         } else {
             Step mk;

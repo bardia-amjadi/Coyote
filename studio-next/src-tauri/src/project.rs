@@ -175,6 +175,15 @@ pub fn save_project(root: &Path, patch: &Value) -> Result<ManifestInfo, String> 
         r.insert("args".into(), Value::Array(a.iter().map(|x| json!(x.as_str().unwrap_or(""))).collect()));
         obj.insert("run".into(), Value::Object(r));
     }
+    if let Some(pa) = patch.get("application").and_then(Value::as_object) {
+        let mut a: Map<String, Value> = obj.get("application").and_then(Value::as_object).cloned().unwrap_or_default();
+        for k in ["assemblyName", "title", "company", "product", "version", "fileVersion", "copyright", "trademark", "description", "comments", "icon"] {
+            if let Some(v) = pa.get(k).and_then(Value::as_str) {
+                if v.is_empty() { a.remove(k); } else { a.insert(k.into(), json!(v)); }
+            }
+        }
+        if a.is_empty() { obj.remove("application"); } else { obj.insert("application".into(), Value::Object(a)); }
+    }
     std::fs::write(&file, crate::projectxml::project_text_for(&file, &m)).map_err(|e| e.to_string())?;
     Ok(read_manifest(root))
 }
@@ -326,6 +335,18 @@ mod tests {
         assert!(m.get("evil").is_none() && m.get("description").is_none());
         assert_eq!(m["requires"][0], "VisionUI");
         assert_eq!(i.settings.unwrap().kind, "ml");
+    }
+
+    #[test]
+    fn save_application_section() {
+        let d = proj();
+        let i = save_project(d.path(), &json!({"application": {"assemblyName": "MyDemo", "company": "Acme", "icon": "logo.ico", "bogus": "x"}})).unwrap();
+        let a = &i.manifest.unwrap()["application"];
+        assert_eq!(a["assemblyName"], "MyDemo");
+        assert!(a.get("bogus").is_none());
+        assert!(std::fs::read_to_string(d.path().join("Demo.cyproj")).unwrap().contains("<Application"));
+        let i = save_project(d.path(), &json!({"application": {"assemblyName": "", "company": "", "icon": ""}})).unwrap();
+        assert!(i.manifest.unwrap().get("application").is_none());
     }
 
     #[test]

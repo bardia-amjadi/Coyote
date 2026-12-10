@@ -67,3 +67,6 @@ Real multi-project solutions (a solution file, build order, project references),
 * **Settings has tabs:** Appearance (nine themes, accent, interface font and code font drop-downs with a Custom option, sizes, ligatures), Editor, Files, Toolchain, Import (template, solution, older project, library), Tester.
 * **Libraries side bar:** "Add library from file..." copies a `.lib` into `<project>/.coyote/libs` and adds it to `requires`; libraries of the open solution can be added with one click (only the name is required; the solution build packs them first).
 * **Project files are XML** ([projects.md](projects.md)); JSON projects still open and are rewritten as XML on the next save. The classic Electron Studio cannot read XML projects.
+
+## Toolbar (0.16.0)
+A row of icon buttons under the title bar: new, open, save, save all, build, restore, clean, run, debug, stop, continue/step over/into/out, format, open in Vision Designer, toggle side bar/panel, split editor. Each button runs a command from `commands.ts` and is disabled when it does not apply.

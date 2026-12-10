@@ -4,8 +4,10 @@ public enum EventResults { Handled, Unhandled, Cancel }
 public class EventArgs {
     public field Control? Source = null          # the control that raised the event (null for window events)
     public field Window? Sender = null           # the window that owns it
-    public field string Name = ""                # "click", "change", "closing"
-    public field string Value = ""               # the new text of a text box ("change")
+    public field string Name = ""                # "click", "change", "focus", "blur", "dblclick", "key", "load", "resize", "closing"
+    public field string Value = ""               # the new text of a text box, the selected entry of a combo/list box, the value of a slider ("change"); "WxH" ("resize"); the key name ("key")
+    public field int Index = -1                  # combo/list box: the selected index; slider/progress: the value
+    public field int Key = 0                     # "key": the virtual-key code (13 Enter, 27 Escape, 9 Tab, 32 Space, 37-40 arrows ...)
     public field array<Control> Attached = new array<Control>(0)   # the controls named in the attach="id1,id2" attribute of the source
 
     # The control with this id in the window, or null.

@@ -78,7 +78,18 @@ public class Application {
     public method Dispatch(string ev) {
         array<string> p = ev.Split("\t")
         string kind = p[0]
-        if (kind == "click" || kind == "change") {
+        if (kind == "key") {
+            int kh = int(p[1])
+            in (var w of windows) {
+                if (w.Built && !w.Closed) {
+                    Control? kc = w.FindByHandle(kh)
+                    if (kc != null) {
+                        w.RaiseKey(kc!, int(p[2]))
+                        return
+                    }
+                }
+            }
+        } else if (kind == "click" || kind == "change" || kind == "focus" || kind == "blur" || kind == "dblclick") {
             int h = int(p[1])
             in (var w of windows) {
                 if (w.Built && !w.Closed) {

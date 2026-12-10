@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Files, Search, GitBranch, Bug, Rocket, Library, ListTree, Settings, Play, Square, Hammer, Command, AlertCircle, AlertTriangle, LoaderCircle, Sparkles } from 'lucide-react';
+import { Files, Search, GitBranch, Bug, Rocket, Library, ListTree, Settings, Play, Square, Hammer, Command, AlertCircle, AlertTriangle, LoaderCircle, Sparkles, FilePlus, FolderOpen, Save, SaveAll, Bug as BugIcon, StepForward, ArrowDownToLine, ArrowUpFromLine, PanelBottom, PanelLeft, Columns2, Wand2, Brush, Trash2, Package } from 'lucide-react';
 import * as S from './store';
 import { useStore, type SideView } from './store';
-import { runKey } from './commands';
+import { runKey, COMMANDS } from './commands';
 import { base } from './lib/paths';
 import { applyTheme } from './theme';
 import { ContextMenu, useDrag } from './components/ui';
@@ -46,6 +46,52 @@ function TopBar() {
         <button className="btn icon ghost" onClick={() => S.openPalette('commands')} title="Command palette (Ctrl+Shift+P)"><Command size={15} /></button>
         <button className="btn icon ghost" onClick={S.openSettings} title="Settings (Ctrl+,)"><Settings size={15} /></button>
       </div>
+    </div>
+  );
+}
+
+type TbItem = { id: string; icon: JSX.Element; title: string; cmd?: string; run?: () => void; disabled?: boolean; sep?: boolean };
+function Toolbar() {
+  const running = useStore((s) => s.running);
+  const debug = useStore((s) => s.debug);
+  const m = useStore((s) => s.manifest);
+  const doc = useStore((s) => S.activeDoc(s));
+  const dirty = useStore((s) => Object.values(s.docs).some((d) => d.dirty));
+  const busy = running || debug.phase !== 'idle';
+  const paused = debug.phase === 'paused';
+  const hasProject = !!m?.ok;
+  const isXml = !!doc && doc.kind === 'file' && /\.xml(\.coy)?$/i.test(doc.path);
+  const key = (cmd: string) => COMMANDS.find((c) => c.id === cmd);
+  const items: TbItem[] = [
+    { id: 'new', icon: <FilePlus size={15} />, title: 'New file (Ctrl+N)', cmd: 'file.newFile' },
+    { id: 'open', icon: <FolderOpen size={15} />, title: 'Open folder', cmd: 'file.openFolder' },
+    { id: 'save', icon: <Save size={15} />, title: 'Save (Ctrl+S)', cmd: 'file.save', disabled: !doc || doc.readOnly },
+    { id: 'saveall', icon: <SaveAll size={15} />, title: 'Save all (Ctrl+Alt+S)', cmd: 'file.saveAll', disabled: !dirty },
+    { id: 's1', icon: <span />, title: '', sep: true },
+    { id: 'build', icon: <Hammer size={15} />, title: 'Build (Ctrl+Shift+B)', cmd: 'build.build', disabled: busy || !hasProject },
+    { id: 'pack', icon: <Package size={15} />, title: 'Restore packages', cmd: 'build.restore', disabled: busy || !hasProject },
+    { id: 'clean', icon: <Trash2 size={15} />, title: 'Clean project', cmd: 'build.clean', disabled: busy || !hasProject },
+    { id: 's2', icon: <span />, title: '', sep: true },
+    { id: 'run', icon: <Play size={15} />, title: 'Run (F5)', cmd: 'run.run', disabled: busy },
+    { id: 'debug', icon: <BugIcon size={15} />, title: 'Start debugging (F6)', cmd: 'run.debug', disabled: busy },
+    { id: 'stop', icon: <Square size={15} />, title: 'Stop (Shift+F5)', cmd: 'run.stop', disabled: !running },
+    { id: 'cont', icon: <StepForward size={15} />, title: 'Continue (F8)', cmd: 'run.continue', disabled: !paused },
+    { id: 'over', icon: <ArrowDownToLine size={15} />, title: 'Step over (F10)', cmd: 'run.over', disabled: !paused },
+    { id: 'into', icon: <ArrowDownToLine size={15} style={{ transform: 'rotate(-90deg)' }} />, title: 'Step into (F11)', cmd: 'run.into', disabled: !paused },
+    { id: 'out', icon: <ArrowUpFromLine size={15} />, title: 'Step out (Shift+F11)', cmd: 'run.out', disabled: !paused },
+    { id: 's3', icon: <span />, title: '', sep: true },
+    { id: 'format', icon: <Wand2 size={15} />, title: 'Format document (Shift+Alt+F)', cmd: 'code.format', disabled: !doc || doc.kind !== 'file' },
+    { id: 'designer', icon: <Brush size={15} />, title: 'Open in Vision Designer (Ctrl+Shift+V)', cmd: 'view.designer', disabled: !isXml },
+    { id: 's4', icon: <span />, title: '', sep: true },
+    { id: 'side', icon: <PanelLeft size={15} />, title: 'Toggle side bar (Ctrl+B)', cmd: 'view.sidebar' },
+    { id: 'panel', icon: <PanelBottom size={15} />, title: 'Toggle panel (Ctrl+J)', cmd: 'view.panel' },
+    { id: 'split', icon: <Columns2 size={15} />, title: 'Split editor (Ctrl+\\)', cmd: 'view.split' },
+  ];
+  return (
+    <div className="toolbar" role="toolbar" aria-label="Main toolbar">
+      {items.map((it) => it.sep
+        ? <div key={it.id} className="tb-sep" />
+        : <button key={it.id} className={`tb-btn tb-${it.id}`} title={it.title} disabled={it.disabled} onClick={() => { const c = key(it.cmd!); if (c) void c.run(); }}>{it.icon}</button>)}
     </div>
   );
 }
@@ -155,6 +201,7 @@ export function App() {
   return (
     <div className="app">
       <TopBar />
+      <Toolbar />
       <div className="main">
         <ActivityBar />
         {sideOpen && <SideBar />}

@@ -42,6 +42,15 @@ struct Dependency {
     std::string canonical() const;
 };
 
+// The optional `application` section: what is written into the .exe (Details tab of its properties) and the program's file name.
+struct AppInfo {
+    std::string assemblyName;   // the file name of the program (without .exe); replaces output.name
+    std::string title;          // FileDescription: the name Windows shows in the task manager and in "Open with"
+    std::string company, product, version, fileVersion, copyright, trademark, description, comments;
+    std::string icon;           // a .ico or .png file, relative to the project
+    bool empty() const { return title.empty() && company.empty() && product.empty() && version.empty() && fileVersion.empty() && copyright.empty() && trademark.empty() && description.empty() && comments.empty() && icon.empty(); }
+};
+
 // The validated contents of packages.json (schema version 1).
 struct Manifest {
     int schemaVersion = 0;
@@ -62,6 +71,8 @@ struct Manifest {
     std::string outMode = "auto";               // output.mode: "auto", "bundle" or "native-only" (coyote-llvm)
     bool keepUnused = false;                    // output.keepUnused: keep methods that are never called
     std::vector<std::string> runArgs;           // run.args: arguments the program gets when started
+    bool hasApp = false;                        // an "application" section is present
+    AppInfo app;
 };
 
 struct ManifestError {

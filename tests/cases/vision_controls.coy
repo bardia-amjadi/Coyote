@@ -1,0 +1,87 @@
+# VisionUI 0.16: progress bar, slider, combo box, list box, radio buttons, separator, memo/password, Card panels, focus/blur/dblclick/key events, load/resize (headless backend).
+use "Standard"
+use "VisionUI"
+
+class Demo : Window {
+    constructor() {
+        here.Model.Set("Volume", 30)
+        here.Model.Set("Color", 1)
+        here.Handle("Loaded", (EventArgs e) : EventResults => here.Log("load", e))
+        here.Handle("Resized", (EventArgs e) : EventResults => here.Log("resize " + e.Value, e))
+        here.Handle("Changed", (EventArgs e) : EventResults => here.Log("change " + e.Source!.Id + " value=" + e.Value + " index=" + e.Index, e))
+        here.Handle("Focused", (EventArgs e) : EventResults => here.Log("focus " + e.Source!.Id, e))
+        here.Handle("Blurred", (EventArgs e) : EventResults => here.Log("blur " + e.Source!.Id, e))
+        here.Handle("Double", (EventArgs e) : EventResults => here.Log("dblclick " + e.Source!.Id, e))
+        here.Handle("Key", (EventArgs e) : EventResults => here.Log("key " + e.Source!.Id + " " + e.Value + " code=" + e.Key, e))
+        here.Handle("Clicked", (EventArgs e) : EventResults => here.Log("click " + e.Source!.Id, e))
+    }
+    method Log(string s, EventArgs e): EventResults {
+        Shell.PrintLine("  event: " + s)
+        return EventResults.Handled
+    }
+}
+
+string xml = "<Window ns=\"T\" name=\"Demo\" onLoad=\"Loaded\" onResize=\"Resized\">" +
+    "<Meta><Basic title=\"Controls\" width=\"420\" height=\"500\" /><Import src=\"VisionUI.Packages.Designs.Ocean\" /></Meta>" +
+    "<Card id=\"card\" padding=\"10\" orientation=\"vertical\">" +
+    "<Label id=\"title\" text=\"Volume $Model.Volume\" onClick=\"Clicked\" onDoubleClick=\"Double\" />" +
+    "<Slider id=\"vol\" min=\"0\" max=\"100\" value=\"$Model.Volume\" onChange=\"Changed\" />" +
+    "<ProgressBar id=\"bar\" value=\"$Model.Volume\" />" +
+    "</Card>" +
+    "<Separator id=\"sep\" />" +
+    "<ComboBox id=\"combo\" items=\"Red, Green, Blue\" selected=\"$Model.Color\" onSelect=\"Changed\" onFocus=\"Focused\" onBlur=\"Blurred\" />" +
+    "<ListBox id=\"list\" height=\"90\" onChange=\"Changed\" onDoubleClick=\"Double\"><Item text=\"One\"/><Item>Two</Item><Item text=\"Three\"/></ListBox>" +
+    "<RadioButton id=\"r1\" text=\"Small\" group=\"size\" checked=\"true\" onChange=\"Changed\" />" +
+    "<RadioButton id=\"r2\" text=\"Large\" group=\"size\" onChange=\"Changed\" />" +
+    "<TextBox id=\"pw\" password=\"true\" text=\"secret\" onKeyDown=\"Key\" onFocus=\"Focused\" />" +
+    "<TextBox id=\"memo\" multiline=\"true\" readonly=\"true\" text=\"notes\" />" +
+    "</Window>"
+
+var builder = ApplicationBuilder.Create()
+builder.Configuration.SetupText("{ \"Targeting\": { \"Platform\": \"Windows\" }, \"Logging\": { \"Level\": \"Error\" } }")
+var app = builder.Build()
+var w = new Demo()
+app.MapText(xml, "demo.xml", w)
+app.Prepare()
+Shell.PrintLine(w.Dump())
+
+Shell.PrintLine("slider -> 80")
+w.Find("vol")!.Select(80)
+app.Run()
+Shell.PrintLine("volume=" + w.Model.GetInt("Volume") + " bar=" + w.Find("bar")!.Value + " title=" + w.Find("title")!.Text)
+
+Shell.PrintLine("combo -> Blue, list -> Two")
+w.Find("combo")!.Select(2)
+w.Find("list")!.Select(1)
+app.Run()
+Shell.PrintLine("color=" + w.Model.GetInt("Color") + " combo=" + w.Find("combo")!.SelectedText + " list=" + w.Find("list")!.SelectedText)
+
+Shell.PrintLine("radio r2")
+w.Find("r2")!.Click()
+app.Run()
+Shell.PrintLine("r1=" + w.Find("r1")!.Checked + " r2=" + w.Find("r2")!.Checked)
+
+Shell.PrintLine("focus, blur, double click, keys")
+w.Find("combo")!.SimFocus()
+w.Find("combo")!.SimBlur()
+w.Find("title")!.DoubleClick()
+w.Find("title")!.Click()
+w.Find("list")!.DoubleClick()
+w.Find("pw")!.SimFocus()
+w.Find("pw")!.PressKey(13)
+w.Find("pw")!.PressKey(27)
+w.Find("pw")!.PressKey(65)
+app.Run()
+
+Shell.PrintLine("set items from code")
+var items = new array<string>(0)
+items.push("X")
+items.push("Y")
+w.Find("combo")!.SetItems(items)
+w.Find("combo")!.Value = 1
+Shell.PrintLine(w.Dump())
+
+try { var a2 = builder.Build(); a2.MapText("<Window><Slider min=\"9\" max=\"3\"/></Window>", "x.xml", new Window()); a2.Prepare() } catch (e) { Shell.PrintLine(e.Message) }
+try { var a3 = builder.Build(); a3.MapText("<Window><ComboBox><Foo/></ComboBox></Window>", "x.xml", new Window()); a3.Prepare() } catch (e) { Shell.PrintLine(e.Message) }
+try { var a4 = builder.Build(); a4.MapText("<Window><Slider min=\"x\"/></Window>", "x.xml", new Window()); a4.Prepare() } catch (e) { Shell.PrintLine(e.Message) }
+try { var a5 = builder.Build(); a5.MapText("<Window><Meta><Import src=\"Nope\"/></Meta></Window>", "x.xml", new Window()); a5.Prepare() } catch (e) { Shell.PrintLine(e.Message) }

@@ -1,5 +1,6 @@
 # VisionUI: controls. One class covers every element of a window file; Kind says what it is:
-#   label, button, textbox, checkbox  (native Windows controls)   stack  (a layout container without a window of its own)
+#   label, button, textbox, memo, password, checkbox, radio, progress, slider, combobox, listbox, separator  (native Windows controls)
+#   stack  (a layout container; with a background it gets a "panel" control behind its children)
 use "Standard"
 
 public class Control {
@@ -15,6 +16,17 @@ public class Control {
     public field string CheckedTemplate = "false"
     public field string ClickHandler = ""
     public field string ChangeHandler = ""
+    public field string FocusHandler = ""
+    public field string BlurHandler = ""
+    public field string DoubleClickHandler = ""
+    public field string KeyHandler = ""
+    public field string ValueTemplate = "0"      # progress, slider: the position; combobox, listbox: the selected index (-1 none); may be $Model.Name
+    public field int Min = 0
+    public field int Max = 100
+    public field string Group = ""               # radio: buttons with the same group exclude each other
+    public field boolean ReadOnly = false
+    public field int Padding = 0                 # stack: space between its edge and its children
+    public field array<string> ItemList = new array<string>(0)
     public field int WidthSpec = 0               # 0 automatic, > 0 pixels, -1 stretch
     public field int HeightSpec = 0
     public field int Spacing = -1                # stack: -1 = the design's spacing
@@ -38,6 +50,8 @@ public class Control {
     public field string ShownText = ""
     public field boolean ShownEnabled = true
     public field boolean ShownChecked = false
+    public field int ShownValue = -2
+    public field string ShownItems = "#unset#"
     public field boolean WantVisible = true
     public field boolean NativeVisible = true
 
@@ -81,6 +95,41 @@ public class Control {
         }
     }
 
+    # progress, slider: the position. combobox, listbox: the selected index (-1 = none). Setting it replaces a $Model binding.
+    public property int Value {
+        get {
+            if (Owner == null) { return int(ValueTemplate) }
+            string s = Binding.Expand(ValueTemplate, Owner!.Model)
+            try { return int(s) } catch (e) { return 0 }
+            return 0
+        }
+        set { ValueTemplate = "" + value; Touch() }
+    }
+    # The text of the selected entry of a combo box or list box ("" when nothing is selected).
+    public property string SelectedText {
+        get {
+            int i = Value
+            if (i < 0 || i >= ItemList.length) { return "" }
+            return ItemList[i]
+        }
+    }
+    # Replaces the entries of a combo box or list box.
+    public method SetItems(array<string> items) {
+        ItemList = items
+        Touch()
+    }
+    public method Focus() {
+        if (Handle != 0) { UiHost.ControlFocus(Handle) }
+    }
+    # Tests and automation: act as if the user had picked an entry / moved the slider, focused, left, double-clicked or pressed a key.
+    public method Select(int value) {
+        if (Handle != 0) { UiHost.SimSelect(Handle, value) }
+    }
+    public method SimFocus() { if (Handle != 0) { UiHost.SimEvent(Handle, "focus", 0) } }
+    public method SimBlur() { if (Handle != 0) { UiHost.SimEvent(Handle, "blur", 0) } }
+    public method DoubleClick() { if (Handle != 0) { UiHost.SimEvent(Handle, "dblclick", 0) } }
+    public method PressKey(int code) { if (Handle != 0) { UiHost.SimEvent(Handle, "key", code) } }
+
     # Acts as if the user had clicked the control (tests, automation); the event is handled by Application.Run.
     public method Click() {
         if (Handle != 0) { UiHost.SimClick(Handle) }
@@ -109,7 +158,22 @@ public class Control {
                 ShownEnabled = en
                 UiHost.ControlSetEnabled(Handle, en)
             }
-            if (Kind == "checkbox") {
+            if (Kind == "progress" || Kind == "slider" || Kind == "combobox" || Kind == "listbox") {
+                if (Kind == "combobox" || Kind == "listbox") {
+                    string joined = ItemList.Join("\n")
+                    if (joined != ShownItems) {
+                        ShownItems = joined
+                        UiHost.ControlSetItems(Handle, joined)
+                        ShownValue = -2
+                    }
+                }
+                int v = Value
+                if (v != ShownValue) {
+                    ShownValue = v
+                    UiHost.ControlSetValue(Handle, v)
+                }
+            }
+            if (Kind == "checkbox" || Kind == "radio") {
                 boolean ch = Truth(CheckedTemplate)
                 if (ch != ShownChecked) {
                     ShownChecked = ch
@@ -128,6 +192,16 @@ public class Control {
             TextTemplate = text
         } else if (Owner != null) {
             Owner!.Model.Set(name, text)
+        }
+    }
+    # The user moved a slider or picked an entry.
+    public method UserValue(int value) {
+        ShownValue = value
+        string name = Binding.SingleName(ValueTemplate)
+        if (name == "") {
+            ValueTemplate = "" + value
+        } else if (Owner != null) {
+            Owner!.Model.Set(name, value)
         }
     }
     # The user ticked or cleared a check box.

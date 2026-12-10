@@ -154,6 +154,14 @@ Events are TAB-separated strings: `click<TAB>ctl`, `change<TAB>ctl`, `close<TAB>
   so `app.Run()` ends by itself. This is what the regression tests use (`tests/cases/vision_*.coy`).
 * The `ui` hosts are **not native yet**: `coyote-llvm` builds Vision programs as a bundled-PVM executable (with the usual note).
 
+## 0.16.0: more controls, events, designs
+
+**Controls** (XML element names): `ProgressBar`, `Slider`, `ComboBox`, `ListBox`, `RadioButton`, `Separator`, `Card`, and `TextBox` with `multiline` / `password`. `StackPanel` takes `padding`; `Card` and a stack with a `background` draw a panel.
+**Events**: `onFocus`, `onBlur`, `onDoubleClick`, `onKeyDown`, `onSelect` on controls; `onLoad` and `onResize` on the window.
+**Designs**: `Light`, `Ocean`, `Forest`, `Rose` besides the earlier ones (`design="Ocean"` on the window).
+**Resize fix**: windows now repaint their controls on resize and maximize (class styles CS_HREDRAW/CS_VREDRAW, clipped children, explicit invalidation). This is Windows-only code and has not been run on Windows.
+**Designer**: grouped toolbox, typed property editors, design picker. Tests: `tests/cases/vision_controls.coy`.
+
 ## Not there yet (Gen One, in this order of likelihood)
 Android; timers/`async` work from UI code (one thread, so a long handler freezes the window); more controls (list, combo box, image, menu, tabs, grid layout); dialogs from XML;
 reflection-style binding; styles in files; compile-time check of handler names; Studio designer and templates in the Studio "New project" dialog; the new Visual-Studio-style installer

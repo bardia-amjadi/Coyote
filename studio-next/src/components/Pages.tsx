@@ -180,11 +180,11 @@ export function SettingsPage() {
 export function ProjectPage() {
   const m = useStore((x) => x.manifest);
   const root = useStore((x) => x.projectRoot);
-  const [f, setF] = useState({ name: '', version: '', description: '', entry: '', projectType: '', directory: 'bin', outName: '', kind: 'native', mode: 'auto', keepUnused: false, args: '', requires: '' });
+  const [f, setF] = useState({ name: '', version: '', description: '', entry: '', projectType: '', directory: 'bin', outName: '', kind: 'native', mode: 'auto', keepUnused: false, args: '', requires: '', app: { assemblyName: '', title: '', company: '', product: '', version: '', fileVersion: '', copyright: '', description: '', icon: '' } as Record<string, string> });
   useEffect(() => {
     if (!m?.ok || !m.manifest) return;
     const p = m.manifest; const st = m.settings;
-    setF({ name: String(p.name ?? ''), version: String(p.version ?? ''), description: String(p.description ?? ''), entry: String(p.entry ?? m.entry ?? ''), projectType: String(p.projectType ?? ''), directory: st?.directory ?? 'bin', outName: st?.name ?? '', kind: st?.kind ?? 'native', mode: st?.mode ?? 'auto', keepUnused: !!st?.keepUnused, args: (st?.args ?? []).join(' '), requires: (Array.isArray(p.requires) ? p.requires : []).join('\n') });
+    setF({ name: String(p.name ?? ''), version: String(p.version ?? ''), description: String(p.description ?? ''), entry: String(p.entry ?? m.entry ?? ''), projectType: String(p.projectType ?? ''), directory: st?.directory ?? 'bin', outName: st?.name ?? '', kind: st?.kind ?? 'native', mode: st?.mode ?? 'auto', keepUnused: !!st?.keepUnused, args: (st?.args ?? []).join(' '), requires: (Array.isArray(p.requires) ? p.requires : []).join('\n'), app: Object.fromEntries(['assemblyName', 'title', 'company', 'product', 'version', 'fileVersion', 'copyright', 'description', 'icon'].map((k) => [k, String(p.application?.[k] ?? '')])) });
   }, [m]);
   if (!root || !m?.ok) return <div className="page"><h1>Project</h1><p style={{ color: 'var(--muted)' }}>This folder has no project file.</p></div>;
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
@@ -195,11 +195,13 @@ export function ProjectPage() {
         requires: f.requires.split(/\s*\n\s*/).map((x) => x.trim()).filter(Boolean),
         output: { directory: f.directory, name: f.outName, kind: f.kind, mode: f.mode, keepUnused: f.keepUnused },
         run: { args: f.args.split(/\s+/).filter(Boolean) },
+        application: f.app,
       });
       await S.reloadProject(); await S.loadLibs(root); S.toast('Project saved', 'ok');
     } catch (e) { S.toast(errText(e), 'err'); }
   };
   const fld = (label: string, k: 'name' | 'version' | 'description' | 'entry' | 'directory' | 'outName' | 'args') => <div className="field"><label>{label}</label><input className="input" value={f[k]} onChange={(e) => set(k, e.target.value)} /></div>;
+  const afld = (label: string, k: string) => <div className="field"><label>{label}</label><input className="input" value={f.app[k] ?? ''} onChange={(e) => setF((x) => ({ ...x, app: { ...x.app, [k]: e.target.value } }))} /></div>;
   return (
     <div className="page" style={{ maxWidth: 860 }}>
       <div style={{ display: 'flex', alignItems: 'center', marginBottom: 18 }}><h1 style={{ margin: 0 }}>{f.name || 'Project'}</h1><div style={{ flex: 1 }} /><button className="btn primary" onClick={save}><Save size={14} />Save</button></div>
@@ -208,6 +210,10 @@ export function ProjectPage() {
         <div className="field"><label>Kind</label><select className="input" value={f.kind} onChange={(e) => set('kind', e.target.value)}><option value="native">Native executable</option><option value="ml">ML bytecode</option></select></div>
         <div className="field"><label>Mode</label><select className="input" value={f.mode} onChange={(e) => set('mode', e.target.value)}><option value="auto">Auto</option><option value="bundle">Bundle</option><option value="native-only">Native only</option></select></div></div>
         <Row title="Keep unused code" desc="Keeps declarations nothing uses in the build output."><Switch on={f.keepUnused} onChange={(v) => set('keepUnused', v)} /></Row></div>
+      <div className="card"><h4>Application (program properties)</h4>
+        <p style={{ color: 'var(--muted)', fontSize: 12, margin: '0 0 10px' }}>Shown in Windows Explorer and the file's Properties window. The icon (.ico or .png) and the version information are written into the built .exe; on other systems they are ignored.</p>
+        <div className="grid2">{afld('Assembly name (file name)', 'assemblyName')}{afld('Title', 'title')}{afld('Company', 'company')}{afld('Product', 'product')}{afld('Product version (1.2.3.4)', 'version')}{afld('File version (1.2.3.4)', 'fileVersion')}</div>
+        {afld('Copyright', 'copyright')}{afld('Description', 'description')}{afld('Icon file (relative to the project)', 'icon')}</div>
       <div className="card"><h4>Run</h4>{fld('Arguments', 'args')}</div>
       <div className="card"><h4>Required libraries</h4><div className="field"><label>One per line</label><textarea className="input" style={{ height: 90, padding: 8, fontFamily: 'var(--mono)' }} value={f.requires} onChange={(e) => set('requires', e.target.value)} /></div></div>
     </div>

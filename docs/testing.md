@@ -56,3 +56,5 @@ PATH edits, command line) with any C++17 compiler. `tests/cases/vision_style.coy
 `tests/cases/vision_parsers.coy` (JSON/XML readers with their error messages, settings, `$Model` bindings, designs) and `tests/cases/vision_window.coy` (a window from XML on the headless backend: layout dump,
 two-way text box and check box, enabled/visible bindings, `attach`, handler fallback `OnEvent`, a throwing handler, cancelled/accepted closing, window-file errors, unsupported platform).
 `selftest/SelfTestVision` is the same idea on the real backend (Windows) and is part of `selftest/run-selftest.bat`.
+
+0.16.0 adds: `vision_controls` (headless native controls and events) and the "application section / cpm stamp" checks in the XML group of `tests/run.sh`. Stamping itself (UpdateResource) cannot run on Linux.

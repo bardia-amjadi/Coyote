@@ -204,6 +204,7 @@ Json projectNodeToJson(const Node& root) {
     for (const Node& k : root.kids) {
         if (k.name == "Description") { noKids(k); put(o, "description", str(k.text, k)); }
         else if (k.name == "Output") { noKids(k); put(o, "output", attrsToObject(k, {}, {"keepUnused"})); }
+        else if (k.name == "Application") { noKids(k); put(o, "application", attrsToObject(k)); }
         else if (k.name == "Run") {
             expectKids(k, "Arg");
             Json run = mk(Json::Object, k), args = mk(Json::Array, k);
@@ -246,7 +247,7 @@ Json projectNodeToJson(const Node& root) {
         } else if (k.name == "Editor") {
             noKids(k);
             put(o, "editor", attrsToObject(k));
-        } else fail(k.line, k.col, "unknown element <" + k.name + "> (known: Description, Output, Run, Requires, Dependencies, Workflows)");
+        } else fail(k.line, k.col, "unknown element <" + k.name + "> (known: Description, Output, Application, Run, Requires, Dependencies, Workflows)");
     }
     return o;
 }
@@ -335,9 +336,10 @@ Json parseSolutionText(const std::string& text) { return looksLikeXml(text) ? so
 std::string projectToXml(const Json& root) {
     if (root.kind != Json::Object) shape(root, "a project must be an object");
     std::string r = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<Project" + attrList(root, {"schemaVersion", "name", "version", "type", "projectType", "entry"},
-        {"description", "output", "run", "requires", "dependencies", "workflows", "editor"}) + ">\n";
+        {"description", "output", "application", "run", "requires", "dependencies", "workflows", "editor"}) + ">\n";
     if (const Json* d = root.find("description")) { if (d->kind != Json::String) shape(*d, "'description' must be a string"); if (!d->string.empty()) r += "  <Description>" + esc(d->string, false) + "</Description>\n"; }
     if (const Json* o = root.find("output")) { if (o->kind != Json::Object) shape(*o, "'output' must be an object"); r += "  <Output" + attrList(*o, {"directory", "name", "kind", "mode", "keepUnused"}) + " />\n"; }
+    if (const Json* ap = root.find("application")) { if (ap->kind != Json::Object) shape(*ap, "'application' must be an object"); r += "  <Application" + attrList(*ap, {"assemblyName", "title", "company", "product", "version", "fileVersion", "copyright", "trademark", "description", "comments", "icon"}) + " />\n"; }
     if (const Json* e = root.find("editor")) { if (e->kind != Json::Object) shape(*e, "'editor' must be an object"); r += "  <Editor" + attrList(*e, {}) + " />\n"; }
     if (const Json* ru = root.find("run")) {
         if (ru->kind != Json::Object) shape(*ru, "'run' must be an object");
