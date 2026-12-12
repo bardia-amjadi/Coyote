@@ -1,0 +1,163 @@
+name: Tests
+
+# Runs the language test suite (tests/run.sh) on the PVM, also with the garbage collector forced before every allocation.
+# Separate from ci.yml (build + packaging) so that the packaging workflow stays as it is.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  suite:
+    name: tests (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x86_64, runner: windows-2022 }
+          - { name: linux-x86_64,   runner: ubuntu-24.04 }
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4.2.2
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOYOTE_WARNINGS_AS_ERRORS=ON -DCOYOTE_BUILD_TESTS=OFF
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Install (binaries and libraries side by side, as in the release package)
+        run: cmake --install build --config Release --prefix "${RUNNER_TEMP}/coyote"
+
+      - name: Run the suite (PVM)
+        run: bash tests/run.sh "${RUNNER_TEMP}/coyote/bin"
+
+      - name: Run the suite (PVM, GC stress)
+        run: bash tests/run.sh "${RUNNER_TEMP}/coyote/bin" --gc-stress
+
+      # Native backend (0.9+): compares the PVM and the real native executables on every conformance case.
+      # Linux uses the preinstalled clang; Windows downloads the same llvm-mingw build as ci.yml.
+      # continue-on-error until the first Windows run has shown that these steps are green (then remove it).
+      - name: Get clang for native builds (Windows)
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        run: |
+          set -eu
+          ver=20241030
+          curl -fsSL -o "${RUNNER_TEMP}/llvm-mingw.zip" "https://github.com/mstorsjo/llvm-mingw/releases/download/${ver}/llvm-mingw-${ver}-ucrt-x86_64.zip"
+          unzip -q "${RUNNER_TEMP}/llvm-mingw.zip" -d "${RUNNER_TEMP}/llvm-extract"
+          dir="$(ls -d "${RUNNER_TEMP}"/llvm-extract/llvm-mingw-* | head -n 1)"
+          echo "$(cygpath -w "${dir}/bin")" >> "$GITHUB_PATH"
+
+      - name: Run the suite (native vs PVM)
+        continue-on-error: true
+        run: bash tests/run.sh "${RUNNER_TEMP}/coyote/bin" --native
+
+  studio-next:
+    name: new Studio (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux,   runner: ubuntu-24.04 }
+          # Windows is where Studio is used; it must pass too. It is allowed to fail until its first green run (then remove continue-on-error).
+          - { name: windows, runner: windows-2022 }
+    continue-on-error: ${{ matrix.name == 'windows' }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: studio-next
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4.2.2
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4.1.0
+        with:
+          node-version: "20"
+
+      - name: System packages (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev patchelf git
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Type check and build the front end
+        run: npm run build
+
+      - name: Front end tests
+        run: npm test
+
+      - name: Rust tests
+        working-directory: studio-next/src-tauri
+        run: cargo test --locked
+
+      - name: Debug build of the app
+        working-directory: studio-next/src-tauri
+        run: cargo build --locked
+
+  setup-app:
+    name: Tauri setup app (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux,   runner: ubuntu-24.04 }
+          # the Windows build is the only one that compiles the registry and shortcut code (src/win.rs); allowed to fail until its first green run
+          - { name: windows, runner: windows-2022 }
+    continue-on-error: ${{ matrix.name == 'windows' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4.2.2
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4.1.0
+        with:
+          node-version: "20"
+
+      - name: System packages (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev patchelf python3
+
+      - name: "Install packages (Studio first: the setup shares its theme engine)"
+        run: |
+          (cd studio-next && npm ci)
+          (cd installer-app && npm ci)
+
+      - name: Type check and build the setup front end
+        working-directory: installer-app
+        run: npm run build
+
+      - name: Rust tests (payload reader, install, PATH edit, python payload builder)
+        working-directory: installer-app/src-tauri
+        run: cargo test --locked
+
+      - name: Debug build of the setup
+        working-directory: installer-app/src-tauri
+        run: cargo build --locked
