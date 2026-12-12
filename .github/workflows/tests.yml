@@ -43,6 +43,10 @@ jobs:
       - name: Install (binaries and libraries side by side, as in the release package)
         run: cmake --install build --config Release --prefix "${RUNNER_TEMP}/coyote"
 
+      - name: Python markdown (for the website test)
+        shell: bash
+        run: python3 -m pip install markdown || python -m pip install markdown || true
+
       - name: Run the suite (PVM)
         run: bash tests/run.sh "${RUNNER_TEMP}/coyote/bin"
 
@@ -59,7 +63,8 @@ jobs:
           set -eu
           ver=20241030
           curl -fsSL -o "${RUNNER_TEMP}/llvm-mingw.zip" "https://github.com/mstorsjo/llvm-mingw/releases/download/${ver}/llvm-mingw-${ver}-ucrt-x86_64.zip"
-          unzip -q "${RUNNER_TEMP}/llvm-mingw.zip" -d "${RUNNER_TEMP}/llvm-extract"
+          # git-bash on the runner has no unzip; 7-Zip is preinstalled
+          7z x -y -bso0 -bsp0 -o"${RUNNER_TEMP}/llvm-extract" "${RUNNER_TEMP}/llvm-mingw.zip"
           dir="$(ls -d "${RUNNER_TEMP}"/llvm-extract/llvm-mingw-* | head -n 1)"
           echo "$(cygpath -w "${dir}/bin")" >> "$GITHUB_PATH"
 

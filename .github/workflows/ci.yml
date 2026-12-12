@@ -156,7 +156,8 @@ jobs:
           set -eu
           ver=20241030
           curl -fsSL -o llvm-mingw.zip "https://github.com/mstorsjo/llvm-mingw/releases/download/${ver}/llvm-mingw-${ver}-ucrt-x86_64.zip"
-          unzip -q llvm-mingw.zip -d llvm-extract
+          # git-bash on the runner has no unzip; 7-Zip is preinstalled
+          7z x -y -bso0 -bsp0 -ollvm-extract llvm-mingw.zip
           mv llvm-extract/llvm-mingw-* clang-dir
           # only x86_64 programs are built: drop the other targets to keep the installer smaller
           rm -rf clang-dir/armv7-w64-mingw32 clang-dir/aarch64-w64-mingw32 clang-dir/i686-w64-mingw32
