@@ -126,6 +126,15 @@ target_include_directories(cdt PRIVATE src/cdt)
 target_link_libraries(cdt PRIVATE coyote_compiler coyote_pkg)
 coyote_target_defaults(cdt)
 
+# Files removed from the source tree in a release cannot be removed by a "changed files" zip. Delete the ones we know
+# are stale (0.17.0 moved VisionUI's own Json/Xml into Standard.Text.Json/Xml; leftovers make "class conflicts" errors).
+foreach(stale vision/VisionUI/src/json.coy vision/VisionUI/src/xml.coy)
+  if(EXISTS ${CMAKE_SOURCE_DIR}/${stale})
+    message(STATUS "removing stale file ${stale} (moved to the Standard libraries in 0.17.0)")
+    file(REMOVE ${CMAKE_SOURCE_DIR}/${stale})
+  endif()
+endforeach()
+
 # The standard library: every project under stdlib/ is packed with the compiler we just built into <tools>/libs
 # (standard.io.lib, standard.text.lib, ..., and the umbrella standard.lib that requires them all).
 set(COYOTE_STDLIB_PROJECTS Standard.IO Standard.Text Standard.Text.Json Standard.Text.Xml Standard.Math Standard.Time Standard.System Standard.Http Standard.Collections Standard.Testing Standard.Windows Standard.Encoding Standard.Process Standard.Runtime Standard.Resources Standard.Configuration Standard.Coyote.InteropServices Standard.Windows.InteropServices Standard Community.Text Community.Timer Community)

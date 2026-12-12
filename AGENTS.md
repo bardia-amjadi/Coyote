@@ -87,3 +87,7 @@ python3 tools/make_site.py site     # build the website (needs: pip install mark
 * Behaviour: the tests (`tests/`) and the reference docs. If a doc and the code disagree, the code and tests win; fix the doc in the same change.
 * Plans and decisions: `docs/roadmap-to-1.0.md`, `docs/alpha-1.0-musts.md`, the "Remaining work" list in `docs/HANDOFF.md`.
 * History of each version: `FORAI.md` (technical notes, newest last) and `docs/HANDOFF.md`.
+
+## Delivering deletions
+
+A "changed files" zip cannot delete anything. When you remove or move a source file, either also add it to the stale-file list in `CMakeLists.txt` (see the `foreach(stale ...)` block) or tell the owner to delete it. 0.17.0 moved `vision/VisionUI/src/json.coy` and `xml.coy` into `Standard.Text.Json/Xml`; the leftovers on the owner's disk broke the 0.18 CI build with "class 'Json' conflicts" errors until 0.18.2 deleted them at configure time.
