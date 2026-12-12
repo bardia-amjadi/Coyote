@@ -1,6 +1,7 @@
 # VisionUI: controls. One class covers every element of a window file; Kind says what it is:
 #   label, button, textbox, memo, password, checkbox, radio, progress, slider, combobox, listbox, separator, toggle, number, datepicker, link, groupbox  (native Windows controls)
-#   stack  (a layout container; with a background it gets a "panel" control behind its children)
+#   table, tree, tabs  (native list view, tree view and tab control; items are rows / nodes / tab titles, Value is the selected index)
+#   stack, wrap, grid, dock  (layout containers; with a background a stack gets a "panel" control behind its children), spacer (empty space)
 use "Standard"
 
 public class Control {
@@ -39,7 +40,32 @@ public class Control {
     public field int Background = -1
     public field string Align = ""               # label: text alignment; any control in a vertical stack: left, center, right, stretch
     public field boolean MiddleV = false         # label: text vertically centered in its height
-    public field int Margin = 0                  # empty space around the control (pixels)
+    public field int Margin = 0                  # empty space around the control (pixels); ML, MT, MR, MB are the four sides
+    public field int ML = 0
+    public field int MT = 0
+    public field int MR = 0
+    public field int MB = 0
+    public field int PL = 0                      # container padding per side
+    public field int PT = 0
+    public field int PR = 0
+    public field int PB = 0
+    public field int Weight = 0                  # in a stack: the share of the space that is left over (0 = natural size)
+    public field int MinW = 0
+    public field int MaxW = 0
+    public field int MinH = 0
+    public field int MaxH = 0
+    public field string VAlign = ""              # top, center, bottom, stretch
+    public field string Dock = "top"             # child of a dock: top, bottom, left, right, fill
+    public field int Row = 0                     # child of a grid
+    public field int Col = 0
+    public field int RowSpan = 1
+    public field int ColSpan = 1
+    public field array<string> ColSpecs = new array<string>(0)   # grid: "100", "auto", "*", "2*"
+    public field array<string> RowSpecs = new array<string>(0)
+    public field array<int> ColNat = new array<int>(0)
+    public field array<int> RowNat = new array<int>(0)
+    public field array<string> Columns = new array<string>(0)    # table: "title<TAB>width"
+    public field boolean StretchW = false
     # layout results and what is currently shown (used to skip needless host calls)
     public field int MW = 0
     public field int MH = 0
@@ -118,6 +144,26 @@ public class Control {
         ItemList = items
         Touch()
     }
+    # table: adds a row (one text per column).
+    public method AddRow(array<string> cells) {
+        ItemList.push(cells.Join("\t"))
+        Touch()
+    }
+    # table, list box, combo box, tree: removes every entry.
+    public method Clear() {
+        ItemList = new array<string>(0)
+        Touch()
+    }
+    # table: the text of one cell.
+    public method Cell(int row, int column): string {
+        if (row < 0 || row >= ItemList.length) { return "" }
+        array<string> cells = ItemList[row].Split("\t")
+        if (column < 0 || column >= cells.length) { return "" }
+        return cells[column]
+    }
+    public property int Count {
+        get { return ItemList.length }
+    }
     public method Focus() {
         if (Handle != 0) { UiHost.ControlFocus(Handle) }
     }
@@ -158,8 +204,8 @@ public class Control {
                 ShownEnabled = en
                 UiHost.ControlSetEnabled(Handle, en)
             }
-            if (Kind == "progress" || Kind == "slider" || Kind == "combobox" || Kind == "listbox") {
-                if (Kind == "combobox" || Kind == "listbox") {
+            if (Kind == "progress" || Kind == "slider" || Kind == "combobox" || Kind == "listbox" || Kind == "table" || Kind == "tree" || Kind == "tabs") {
+                if (Kind == "combobox" || Kind == "listbox" || Kind == "table" || Kind == "tree" || Kind == "tabs") {
                     string joined = ItemList.Join("\n")
                     if (joined != ShownItems) {
                         ShownItems = joined

@@ -27,6 +27,8 @@ hand:ui controlSetRange(int ctl, int min, int max)
 hand:ui controlSetValue(int ctl, int value)
 hand:ui controlGetValue(int ctl): int
 hand:ui controlSetItems(int ctl, string items)
+hand:ui controlSetColumns(int ctl, string columns)
+hand:ui controlColumnCount(int ctl): int
 hand:ui controlItemCount(int ctl): int
 hand:ui controlItem(int ctl, int index): string
 hand:ui controlSetReadOnly(int ctl, boolean readOnly)
@@ -69,6 +71,8 @@ public class UiHost {
     public shared method ControlSetValue(int c, int v) { controlSetValue(c, v) }
     public shared method ControlGetValue(int c): int { return controlGetValue(c) }
     public shared method ControlSetItems(int c, string items) { controlSetItems(c, items) }
+    public shared method ControlSetColumns(int c, string cols) { controlSetColumns(c, cols) }
+    public shared method ControlColumnCount(int c): int { return controlColumnCount(c) }
     public shared method ControlItemCount(int c): int { return controlItemCount(c) }
     public shared method ControlItem(int c, int i): string { return controlItem(c, i) }
     public shared method ControlSetReadOnly(int c, boolean v) { controlSetReadOnly(c, v) }

@@ -1,0 +1,46 @@
+# VisionUI 0.18: Grid, DockPanel, WrapPanel, weights, Spacer, per-side margins, TextArea, Table, Tree, Tabs (headless backend).
+use "Standard"
+use "VisionUI"
+
+class Demo : Window {
+    constructor() {
+        here.Handle("Picked", (EventArgs e) : EventResults => here.Log("pick " + e.Source!.Id + " index=" + e.Index + " value=" + e.Value, e))
+    }
+    method Log(string s, EventArgs e): EventResults {
+        Shell.PrintLine("  event: " + s)
+        return EventResults.Handled
+    }
+}
+
+string xml = "<Window ns=\"T\" name=\"Demo\"><Meta><Basic title=\"Layout\" width=\"500\" height=\"420\" /></Meta>" +
+    "<DockPanel gap=\"4\">" +
+    "<Toolbar dock=\"top\"><Button text=\"New\" width=\"60\" /><Spacer /><Button text=\"Save\" width=\"60\" /></Toolbar>" +
+    "<StatusBar dock=\"bottom\"><Label text=\"Ready\" /></StatusBar>" +
+    "<Tabs id=\"tabs\" dock=\"fill\" onChange=\"Picked\">" +
+    "<Tab title=\"Form\"><Grid columns=\"80,*\" rows=\"auto,auto,*\" gap=\"6\">" +
+    "<Label text=\"Name\" row=\"0\" col=\"0\" /><TextBox id=\"name\" row=\"0\" col=\"1\" />" +
+    "<Label text=\"Notes\" row=\"1\" col=\"0\" /><TextArea id=\"notes\" rows=\"3\" row=\"1\" col=\"1\" />" +
+    "<Table id=\"tbl\" row=\"2\" col=\"0\" colSpan=\"2\" onSelect=\"Picked\"><Column title=\"Name\" width=\"120\" /><Column title=\"Age\" width=\"60\" />" +
+    "<Row cells=\"Ada,36\" /><Row><Cell>Linus</Cell><Cell>55</Cell></Row></Table>" +
+    "</Grid></Tab>" +
+    "<Tab title=\"Tree\"><StackPanel><Tree id=\"tree\" weight=\"1\" onSelect=\"Picked\"><Node text=\"src\"><Node text=\"main.coy\" /></Node><Node text=\"docs\" /></Tree>" +
+    "<WrapPanel margin=\"4,2\"><Badge text=\"new\" /><Badge text=\"fast\" /></WrapPanel></StackPanel></Tab>" +
+    "</Tabs></DockPanel></Window>"
+
+var builder = ApplicationBuilder.Create()
+builder.Configuration.SetupText("{ \"Targeting\": { \"Platform\": \"Windows\" }, \"Logging\": { \"Level\": \"Error\" } }")
+var app = builder.Build()
+var w = new Demo()
+app.MapText(xml, "demo.xml", w)
+app.Prepare()
+Shell.PrintLine(w.Dump())
+
+var t = w.Find("tbl")!
+Shell.PrintLine("rows=" + t.Count + " cell(1,0)=" + t.Cell(1, 0))
+t.AddRow(new array<string>(2))
+Shell.PrintLine("rows after add=" + t.Count)
+t.Select(1)
+w.Find("tree")!.Select(1)
+w.Find("tabs")!.Select(1)
+app.Run()
+Shell.PrintLine(w.Dump())

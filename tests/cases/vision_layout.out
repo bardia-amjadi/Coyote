@@ -1,0 +1,52 @@
+window "Layout" 500x420 design=Default
+  stack vertical
+    dock size=476x396
+      stack horizontal padding=6
+        button "New" visible bounds=18,18,60,30
+        spacer weight=1 size=328x0
+        button "Save" visible bounds=422,18,60,30
+      stack horizontal padding=6
+        label "Ready" visible bounds=18,380,48,22
+      tabs tabs=Form|Tree selected=0 bounds=12,58,476,312 size=476x312
+        stack vertical
+          grid cols=80|* rows=auto|auto|* size=460x268
+            label "Name" visible bounds=20,94,40,22
+            textbox "" visible bounds=106,94,374,28 id=name
+            label "Notes" visible bounds=20,128,48,22
+            memo "" visible bounds=106,128,374,66 id=notes
+            table "" visible bounds=20,200,460,162 selected=-1 columns=Name:120|Age:60 rows=Ada,36|Linus,55 id=tbl
+        stack vertical
+          stack vertical
+            tree "" hidden bounds=0,0,0,0 selected=-1 items=src|>main.coy|docs id=tree
+            wrap size=452x24
+              label "new" hidden bounds=0,0,0,0 style=0,1,16777215,-1,1,1
+              label "fast" hidden bounds=0,0,0,0 style=0,1,16777215,-1,1,1
+
+rows=2 cell(1,0)=Linus
+rows after add=3
+  event: pick tbl index=1 value=Linus	55
+  event: pick tabs index=1 value=Tree
+window "Layout" 500x420 design=Default
+  stack vertical
+    dock size=476x396
+      stack horizontal padding=6
+        button "New" visible bounds=18,18,60,30
+        spacer weight=1 size=328x0
+        button "Save" visible bounds=422,18,60,30
+      stack horizontal padding=6
+        label "Ready" visible bounds=18,380,48,22
+      tabs tabs=Form|Tree selected=1 bounds=12,58,476,312 size=476x312
+        stack vertical
+          grid cols=80|* rows=auto|auto|* size=460x268
+            label "Name" hidden bounds=20,94,40,22
+            textbox "" hidden bounds=106,94,374,28 id=name
+            label "Notes" hidden bounds=20,128,48,22
+            memo "" hidden bounds=106,128,374,66 id=notes
+            table "" hidden bounds=20,200,460,162 selected=1 columns=Name:120|Age:60 rows=Ada,36|Linus,55|, id=tbl
+        stack vertical
+          stack vertical
+            tree "" visible bounds=20,94,460,232 selected=-1 items=src|>main.coy|docs id=tree
+            wrap size=452x24
+              label "new" visible bounds=24,336,32,24 style=0,1,16777215,-1,1,1
+              label "fast" visible bounds=64,336,40,24 style=0,1,16777215,-1,1,1
+

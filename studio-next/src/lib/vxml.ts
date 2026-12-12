@@ -127,7 +127,9 @@ export function findParent(root: VNode, id: number): VNode | null {
   for (const c of root.children) { if (c.id === id) return root; const f = findParent(c, id); if (f) return f; }
   return null;
 }
-export const isContainer = (n: VNode) => n.tag === 'StackPanel' || n.tag === 'Card' || n.tag === 'GroupBox' || n.tag === 'Window';
+/** Elements that hold other controls (a Tabs holds <Tab> pages, which hold the controls). */
+export const CONTAINERS = ['StackPanel', 'Card', 'Panel', 'Toolbar', 'StatusBar', 'GroupBox', 'Grid', 'DockPanel', 'WrapPanel', 'Tab', 'Window'];
+export const isContainer = (n: VNode) => CONTAINERS.includes(n.tag);
 
 export function removeNode(root: VNode, id: number): boolean {
   const p = findParent(root, id);
@@ -162,7 +164,12 @@ export function cloneNode(n: VNode): VNode {
 }
 
 /** The default look of each control a person can add from the toolbox. */
-export const TOOLBOX: { tag: string; label: string; group: string; attrs: [string, string][] }[] = [
+export interface ToolSpec { tag: string; label: string; group: string; attrs: [string, string][]; kids?: { tag: string; attrs: [string, string][]; kids?: ToolSpec['kids'] }[] }
+/** Makes the node (with its ready-made children) for a toolbox entry. */
+export function buildTool(t: { tag: string; attrs: [string, string][]; kids?: ToolSpec['kids'] }): VNode {
+  return newNode(t.tag, t.attrs.map(([a, b]) => [a, b] as [string, string]), (t.kids ?? []).map(buildTool));
+}
+export const TOOLBOX: ToolSpec[] = [
   { tag: 'Label', label: 'Label', group: 'Text', attrs: [['text', 'Label']] },
   { tag: 'Button', label: 'Button', group: 'Text', attrs: [['text', 'Button'], ['onClick', 'OnClick']] },
   { tag: 'TextBox', label: 'TextBox', group: 'Input', attrs: [['text', '$Model.Text']] },
@@ -179,7 +186,28 @@ export const TOOLBOX: { tag: string; label: string; group: string; attrs: [strin
   { tag: 'NumberBox', label: 'NumberBox', group: 'Input', attrs: [['text', '0'], ['onChange', 'OnChange']] },
   { tag: 'DatePicker', label: 'DatePicker', group: 'Input', attrs: [['text', '2026-01-01'], ['onChange', 'OnChange']] },
   { tag: 'Link', label: 'Link', group: 'Text', attrs: [['text', 'Learn more'], ['onClick', 'OnClick']] },
+  { tag: 'Heading', label: 'Heading', group: 'Text', attrs: [['text', 'Heading'], ['level', '1']] },
+  { tag: 'Badge', label: 'Badge', group: 'Text', attrs: [['text', 'New']] },
+  { tag: 'TextArea', label: 'TextArea', group: 'Input', attrs: [['text', ''], ['rows', '5']] },
+  { tag: 'Table', label: 'Table', group: 'Data', attrs: [['id', 'table1'], ['height', '160'], ['onSelect', 'OnSelect']], kids: [
+    { tag: 'Column', attrs: [['title', 'Name'], ['width', '140']] }, { tag: 'Column', attrs: [['title', 'Value'], ['width', '80']] },
+    { tag: 'Row', attrs: [['cells', 'First,1']] }, { tag: 'Row', attrs: [['cells', 'Second,2']] }] },
+  { tag: 'Tree', label: 'Tree', group: 'Data', attrs: [['id', 'tree1'], ['height', '160'], ['onSelect', 'OnSelect']], kids: [
+    { tag: 'Node', attrs: [['text', 'Root']], kids: [{ tag: 'Node', attrs: [['text', 'Child']] }] }] },
   { tag: 'GroupBox', label: 'GroupBox', group: 'Layout', attrs: [['text', 'Group'], ['height', '80']] },
+  { tag: 'Tabs', label: 'Tabs', group: 'Layout', attrs: [['height', '200']], kids: [{ tag: 'Tab', attrs: [['title', 'First']] }, { tag: 'Tab', attrs: [['title', 'Second']] }] },
+  { tag: 'Grid', label: 'Grid', group: 'Layout', attrs: [['columns', '100,*'], ['rows', 'auto,auto'], ['gap', '8']], kids: [
+    { tag: 'Label', attrs: [['text', 'Name'], ['row', '0'], ['col', '0']] }, { tag: 'TextBox', attrs: [['text', ''], ['row', '0'], ['col', '1']] },
+    { tag: 'Label', attrs: [['text', 'Email'], ['row', '1'], ['col', '0']] }, { tag: 'TextBox', attrs: [['text', ''], ['row', '1'], ['col', '1']] }] },
+  { tag: 'DockPanel', label: 'DockPanel', group: 'Layout', attrs: [['height', '240'], ['gap', '6']], kids: [
+    { tag: 'Toolbar', attrs: [['dock', 'top']], kids: [{ tag: 'Button', attrs: [['text', 'Action'], ['width', '90']] }] },
+    { tag: 'StatusBar', attrs: [['dock', 'bottom']], kids: [{ tag: 'Label', attrs: [['text', 'Ready']] }] },
+    { tag: 'Panel', attrs: [['dock', 'fill']] }] },
+  { tag: 'WrapPanel', label: 'WrapPanel', group: 'Layout', attrs: [['gap', '6']], kids: [{ tag: 'Badge', attrs: [['text', 'one']] }, { tag: 'Badge', attrs: [['text', 'two']] }, { tag: 'Badge', attrs: [['text', 'three']] }] },
+  { tag: 'Toolbar', label: 'Toolbar', group: 'Layout', attrs: [['gap', '6']], kids: [{ tag: 'Button', attrs: [['text', 'New'], ['width', '80']] }, { tag: 'Spacer', attrs: [] }, { tag: 'Button', attrs: [['text', 'Save'], ['width', '80']] }] },
+  { tag: 'StatusBar', label: 'StatusBar', group: 'Layout', attrs: [], kids: [{ tag: 'Label', attrs: [['text', 'Ready']] }] },
+  { tag: 'Panel', label: 'Panel', group: 'Layout', attrs: [['orientation', 'vertical'], ['gap', '8']] },
+  { tag: 'Spacer', label: 'Spacer', group: 'Layout', attrs: [] },
   { tag: 'StackPanel', label: 'StackPanel', group: 'Layout', attrs: [['orientation', 'vertical'], ['spacing', '8']] },
   { tag: 'Card', label: 'Card', group: 'Layout', attrs: [['orientation', 'vertical'], ['spacing', '8']] },
 ];
@@ -187,14 +215,16 @@ export const TOOLBOX: { tag: string; label: string; group: string; attrs: [strin
 export type AttrKind = 'text' | 'int' | 'bool' | 'color' | 'enum' | 'handler';
 export interface AttrSpec { name: string; kind: AttrKind; options?: string[]; hint?: string }
 const COMMON: AttrSpec[] = [
-  { name: 'id', kind: 'text', hint: 'name used from code: window.Find("id")' }, { name: 'width', kind: 'text', hint: 'pixels or stretch' }, { name: 'height', kind: 'int' }, { name: 'margin', kind: 'int' },
+  { name: 'id', kind: 'text', hint: 'name used from code: window.Find("id")' }, { name: 'width', kind: 'text', hint: 'pixels or stretch' }, { name: 'height', kind: 'int' }, { name: 'margin', kind: 'text', hint: '8 (all), 8,4 (horizontal,vertical) or left,top,right,bottom' },
+  { name: 'minWidth', kind: 'int' }, { name: 'maxWidth', kind: 'int' }, { name: 'minHeight', kind: 'int' }, { name: 'maxHeight', kind: 'int' },
+  { name: 'valign', kind: 'enum', options: ['top', 'center', 'bottom', 'stretch'] },
   { name: 'align', kind: 'enum', options: ['left', 'center', 'right', 'stretch'] }, { name: 'color', kind: 'color' }, { name: 'background', kind: 'color' },
   { name: 'fontSize', kind: 'int' }, { name: 'bold', kind: 'bool' }, { name: 'visible', kind: 'text', hint: 'true, false or $Model.Name' }, { name: 'enabled', kind: 'text', hint: 'true, false or $Model.Name' },
   { name: 'attach', kind: 'text', hint: 'ids of controls handed to the handler' },
 ];
 const FOCUS: AttrSpec[] = [{ name: 'onFocus', kind: 'handler' }, { name: 'onBlur', kind: 'handler' }];
 export const ATTRS_BY_TAG: Record<string, AttrSpec[]> = {
-  Label: [{ name: 'text', kind: 'text' }, { name: 'valign', kind: 'enum', options: ['top', 'middle'] }, { name: 'onClick', kind: 'handler' }, { name: 'onDoubleClick', kind: 'handler' }, ...COMMON],
+  Label: [{ name: 'text', kind: 'text' }, { name: 'onClick', kind: 'handler' }, { name: 'onDoubleClick', kind: 'handler' }, ...COMMON],
   Button: [{ name: 'text', kind: 'text' }, { name: 'style', kind: 'enum', options: ['primary', 'secondary'] }, { name: 'onClick', kind: 'handler' }, ...FOCUS, ...COMMON],
   TextBox: [{ name: 'text', kind: 'text' }, { name: 'multiline', kind: 'bool' }, { name: 'password', kind: 'bool' }, { name: 'readonly', kind: 'bool' }, { name: 'onChange', kind: 'handler' }, { name: 'onKeyDown', kind: 'handler' }, ...FOCUS, ...COMMON],
   CheckBox: [{ name: 'text', kind: 'text' }, { name: 'checked', kind: 'text', hint: 'true, false or $Model.Name' }, { name: 'onChange', kind: 'handler' }, { name: 'onClick', kind: 'handler' }, ...FOCUS, ...COMMON],
@@ -209,9 +239,33 @@ export const ATTRS_BY_TAG: Record<string, AttrSpec[]> = {
   Link: [{ name: 'text', kind: 'text' }, { name: 'onClick', kind: 'handler' }, ...COMMON],
   GroupBox: [{ name: 'text', kind: 'text' }, ...COMMON],
   Separator: [...COMMON],
-  StackPanel: [{ name: 'orientation', kind: 'enum', options: ['vertical', 'horizontal'] }, { name: 'spacing', kind: 'int' }, { name: 'padding', kind: 'int' }, ...COMMON],
-  Card: [{ name: 'orientation', kind: 'enum', options: ['vertical', 'horizontal'] }, { name: 'spacing', kind: 'int' }, { name: 'padding', kind: 'int' }, ...COMMON],
+  Heading: [{ name: 'text', kind: 'text' }, { name: 'level', kind: 'enum', options: ['1', '2', '3'] }, ...COMMON],
+  Badge: [{ name: 'text', kind: 'text' }, ...COMMON],
+  TextArea: [{ name: 'text', kind: 'text' }, { name: 'rows', kind: 'int', hint: 'visible lines' }, { name: 'readonly', kind: 'bool' }, { name: 'onChange', kind: 'handler' }, { name: 'onKeyDown', kind: 'handler' }, ...FOCUS, ...COMMON],
+  Table: [{ name: 'selected', kind: 'text' }, { name: 'onSelect', kind: 'handler' }, { name: 'onDoubleClick', kind: 'handler' }, ...COMMON],
+  Column: [{ name: 'title', kind: 'text' }, { name: 'width', kind: 'int' }],
+  Row: [{ name: 'cells', kind: 'text', hint: 'comma separated, one per column' }],
+  Tree: [{ name: 'selected', kind: 'text' }, { name: 'onSelect', kind: 'handler' }, { name: 'onDoubleClick', kind: 'handler' }, ...COMMON],
+  Node: [{ name: 'text', kind: 'text' }],
+  Tabs: [{ name: 'selected', kind: 'text', hint: 'index of the open tab' }, { name: 'onSelect', kind: 'handler' }, ...COMMON],
+  Tab: [{ name: 'title', kind: 'text' }],
+  Grid: [{ name: 'columns', kind: 'text', hint: 'for example 100,*,2* or auto,*' }, { name: 'rows', kind: 'text', hint: 'for example auto,*' }, { name: 'gap', kind: 'int' }, { name: 'padding', kind: 'text' }, ...COMMON],
+  DockPanel: [{ name: 'gap', kind: 'int' }, { name: 'padding', kind: 'text' }, ...COMMON],
+  WrapPanel: [{ name: 'gap', kind: 'int' }, { name: 'padding', kind: 'text' }, ...COMMON],
+  Toolbar: [{ name: 'gap', kind: 'int' }, { name: 'padding', kind: 'text' }, ...COMMON],
+  StatusBar: [{ name: 'gap', kind: 'int' }, { name: 'padding', kind: 'text' }, ...COMMON],
+  Panel: [{ name: 'orientation', kind: 'enum', options: ['vertical', 'horizontal'] }, { name: 'gap', kind: 'int' }, { name: 'padding', kind: 'text' }, ...COMMON],
+  Spacer: [{ name: 'weight', kind: 'int' }, { name: 'width', kind: 'int' }, { name: 'height', kind: 'int' }],
+  StackPanel: [{ name: 'orientation', kind: 'enum', options: ['vertical', 'horizontal'] }, { name: 'spacing', kind: 'int' }, { name: 'padding', kind: 'text', hint: '12 (all), 12,6 or left,top,right,bottom' }, ...COMMON],
+  Card: [{ name: 'orientation', kind: 'enum', options: ['vertical', 'horizontal'] }, { name: 'spacing', kind: 'int' }, { name: 'padding', kind: 'text', hint: '12 (all), 12,6 or left,top,right,bottom' }, ...COMMON],
 };
+/** Properties that depend on where a control sits: grid cell, dock side, stretch weight. */
+export function contextAttrs(parentTag: string | undefined): AttrSpec[] {
+  if (parentTag === 'Grid') return [{ name: 'row', kind: 'int' }, { name: 'col', kind: 'int' }, { name: 'rowSpan', kind: 'int' }, { name: 'colSpan', kind: 'int' }];
+  if (parentTag === 'DockPanel') return [{ name: 'dock', kind: 'enum', options: ['top', 'bottom', 'left', 'right', 'fill'] }];
+  if (parentTag && ['StackPanel', 'Card', 'Panel', 'Toolbar', 'StatusBar', 'GroupBox', 'Tab'].includes(parentTag)) return [{ name: 'weight', kind: 'int', hint: 'share of the free space (0 = natural size)' }];
+  return [];
+}
 
 export const DESIGNS = ['Default', 'Material', 'Bootstrap', 'Fluent', 'Nord', 'Solarized', 'Dracula', 'Sunset', 'Midnight', 'Dark', 'Light', 'Ocean', 'Forest', 'Rose'] as const;
 /** Design packs with ready-made styles (vision/styles/*.xml): style="<Pack>.Heading" ... Material and Bootstrap are copied into every new Vision project; the others are added from the installer's packs. */

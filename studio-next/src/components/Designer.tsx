@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Copy, Trash2, ArrowUp, ArrowDown, Code2, Type, MousePointerClick, TextCursorInput, CheckSquare, Rows3, Plus, X, SlidersHorizontal, ChevronDown, List, CircleDot, Minus, Loader, PanelTop, Lock, AlignLeft, ToggleRight, Hash, CalendarDays, Link2, SquareDashed, Search, Puzzle } from 'lucide-react';
+import { Table2, ListTree, PanelsTopLeft, LayoutGrid, PanelBottom, StretchHorizontal, WrapText, Heading1, Tag, Copy, Trash2, ArrowUp, ArrowDown, Code2, Type, MousePointerClick, TextCursorInput, CheckSquare, Rows3, Plus, X, SlidersHorizontal, ChevronDown, List, CircleDot, Minus, Loader, PanelTop, Lock, AlignLeft, ToggleRight, Hash, CalendarDays, Link2, SquareDashed, Search, Puzzle } from 'lucide-react';
 import { useStore, type Doc } from '../store';
 import { api } from '../api';
 import * as S from '../store';
@@ -7,7 +7,7 @@ import { modelOf, replaceAll } from '../lib/models';
 import { keyOf } from '../lib/paths';
 import {
   parseXml, serializeXml, findNode, findParent, isContainer, removeNode, moveNode, nudge, cloneNode, newNode,
-  getAttr, setAttr, decodeEntities, encodeAttr, TOOLBOX, ATTRS_BY_TAG, DESIGNS, DESIGN_LOOK, designOf, STYLE_PACKS, PACK_STYLES, XmlError, type AttrSpec, type VNode,
+  getAttr, setAttr, decodeEntities, encodeAttr, buildTool, contextAttrs, TOOLBOX, ATTRS_BY_TAG, DESIGNS, DESIGN_LOOK, designOf, STYLE_PACKS, PACK_STYLES, XmlError, type AttrSpec, type VNode,
 } from '../lib/vxml';
 
 type Tree = { prolog: string; root: VNode };
@@ -18,9 +18,21 @@ const color = (v?: string) => (v ? NAMED[v.toLowerCase()] ?? v : undefined);
 const TOOL_ICON: Record<string, JSX.Element> = {
   Label: <Type size={15} />, Button: <MousePointerClick size={15} />, TextBox: <TextCursorInput size={15} />, CheckBox: <CheckSquare size={15} />, StackPanel: <Rows3 size={15} />,
   RadioButton: <CircleDot size={15} />, ComboBox: <ChevronDown size={15} />, ListBox: <List size={15} />, Slider: <SlidersHorizontal size={15} />, ProgressBar: <Loader size={15} />, Separator: <Minus size={15} />, ToggleButton: <ToggleRight size={15} />, NumberBox: <Hash size={15} />, DatePicker: <CalendarDays size={15} />, Link: <Link2 size={15} />, GroupBox: <SquareDashed size={15} />, Card: <PanelTop size={15} />,
+  Table: <Table2 size={15} />, Tree: <ListTree size={15} />, Tabs: <PanelsTopLeft size={15} />, Grid: <LayoutGrid size={15} />, DockPanel: <PanelBottom size={15} />, WrapPanel: <WrapText size={15} />, Toolbar: <StretchHorizontal size={15} />, StatusBar: <PanelBottom size={15} />, Panel: <Rows3 size={15} />, Spacer: <Minus size={15} />, Heading: <Heading1 size={15} />, Badge: <Tag size={15} />, TextArea: <AlignLeft size={15} />,
 };
 const iconFor = (label: string, tag: string) => (label.startsWith('Password') ? <Lock size={15} /> : label.startsWith('Memo') ? <AlignLeft size={15} /> : TOOL_ICON[tag] ?? <Code2 size={15} />);
-const isStack = (n: VNode | null) => n?.tag === 'StackPanel' || n?.tag === 'Card' || n?.tag === 'GroupBox';
+const isStack = (n: VNode | null) => ['StackPanel', 'Card', 'GroupBox', 'Panel', 'Toolbar', 'StatusBar', 'Tab'].includes(n?.tag ?? '');
+/** "8" / "8,4" / "l,t,r,b" (Vision) as CSS (top right bottom left). */
+const sides = (v?: string) => {
+  if (!v) return undefined;
+  const p = v.split(',').map((x) => Number(x.trim()));
+  if (p.some((x) => Number.isNaN(x))) return undefined;
+  if (p.length === 1) return `${p[0]}px`;
+  if (p.length === 2) return `${p[1]}px ${p[0]}px`;
+  if (p.length === 4) return `${p[1]}px ${p[2]}px ${p[3]}px ${p[0]}px`;
+  return undefined;
+};
+const trackOf = (spec: string) => spec.split(',').map((x) => { const t = x.trim().toLowerCase(); return t === 'auto' || t === '' ? 'auto' : t.endsWith('*') ? `${t === '*' ? 1 : parseFloat(t)}fr` : `${parseFloat(t)}px`; }).join(' ');
 const WINDOW_EVENTS = ['onLoad', 'onResize', 'onClosing'];
 const itemsOf = (n: VNode): string[] => {
   const fromAttr = (getAttr(n, 'items') ?? '').split(',').map((s) => decodeEntities(s.trim())).filter(Boolean);
@@ -35,7 +47,7 @@ const px = (v?: string) => (v && /^\d+(\.\d+)?$/.test(v) ? `${v}px` : v);
 function styleOf(n: VNode, parent: VNode | null): CSSProperties {
   const a = (k: string) => getAttr(n, k);
   const horizParent = isStack(parent) && getAttr(parent!, 'orientation') === 'horizontal';
-  const st: CSSProperties = { width: px(a('width')), height: px(a('height')), margin: px(a('margin')), color: color(a('color')), background: color(a('background')), fontSize: a('fontSize') ? Number(a('fontSize')) : undefined, fontWeight: a('bold') === 'true' ? 700 : undefined };
+  const st: CSSProperties = { width: px(a('width')), height: px(a('height')), margin: sides(a('margin')), minWidth: px(a('minWidth')), maxWidth: px(a('maxWidth')), minHeight: px(a('minHeight')), maxHeight: px(a('maxHeight')), flexGrow: a('weight') ? Number(a('weight')) : undefined, color: color(a('color')), background: color(a('background')), fontSize: a('fontSize') ? Number(a('fontSize')) : undefined, fontWeight: a('bold') === 'true' ? 700 : undefined };
   for (const k of Object.keys(st) as (keyof CSSProperties)[]) if (st[k] === undefined) delete st[k];
   if (!horizParent) st.alignSelf = a('width') ? (a('align') === 'center' ? 'center' : a('align') === 'right' ? 'flex-end' : 'flex-start') : 'stretch';
   return st;
@@ -115,6 +127,91 @@ function Ctl({ n, parent, cx }: { n: VNode; parent: VNode | null; cx: Ctx }) {
       return <div className={`${cls} vtext`} style={{ color: color(a('color')) ?? dz.accent, textDecoration: 'underline', ...base }} {...dnd}>{shown}</div>;
     case 'GroupBox':
       return <div className={`${cls}`} style={{ position: 'relative', minHeight: 60, border: `1px solid ${border}`, borderRadius: 6, padding: '14px 8px 8px', color: dz.fg, ...base }} {...dnd}><span style={{ position: 'absolute', top: -9, left: 10, padding: '0 6px', background: dz.bg, fontSize: 12 }}>{shown}</span>{n.children.map((c) => <Ctl key={c.id} n={c} parent={n} cx={cx} />)}</div>;
+    case 'Heading': {
+      const lv = a('level') ?? '1';
+      return <div className={`${cls} vtext`} style={{ color: dz.fg, fontWeight: 700, fontSize: lv === '1' ? 22 : lv === '2' ? 16 : 13, ...base }} {...dnd}>{shown || ' '}</div>;
+    }
+    case 'Badge':
+      return <div className={`${cls} vbtn`} style={{ background: dz.accent, color: '#fff', fontWeight: 700, minHeight: 24, borderRadius: 12, padding: '0 10px', alignSelf: 'flex-start', ...base }} {...dnd}>{shown}</div>;
+    case 'TextArea':
+      return <div className={`${cls} vbox`} style={{ ...field, minHeight: numAttr(a('rows'), 5) * 18 + 12, alignItems: 'flex-start', paddingTop: 6, ...base }} {...dnd}>{shown || ' '}</div>;
+    case 'Spacer':
+      return <div className={`${cls}`} style={{ flexGrow: numAttr(a('weight'), 1), minHeight: 12, minWidth: 12, outline: `1px dashed ${border}`, ...base }} title="Spacer" {...dnd} />;
+    case 'Table': {
+      const cols = n.children.filter((c) => c.tag === 'Column');
+      const rows = n.children.filter((c) => c.tag === 'Row').map((r) => (getAttr(r, 'cells') ?? '').split(',').map((x) => decodeEntities(x)));
+      return (
+        <div className={`${cls}`} style={{ ...field, display: 'block', minHeight: 90, overflow: 'hidden', ...base }} {...dnd}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+            <thead><tr>{cols.map((c) => <th key={c.id} style={{ textAlign: 'left', padding: '4px 8px', width: px(getAttr(c, 'width')), background: dz.secondary, color: dz.secondaryText, borderBottom: `1px solid ${border}` }}>{decodeEntities(getAttr(c, 'title') ?? '')}</th>)}</tr></thead>
+            <tbody>{rows.map((r, i) => <tr key={i}>{cols.map((_, j) => <td key={j} style={{ padding: '3px 8px', borderBottom: `1px solid ${border}` }}>{r[j] ?? ''}</td>)}</tr>)}</tbody>
+          </table>
+        </div>
+      );
+    }
+    case 'Tree': {
+      const rows: { t: string; d: number }[] = [];
+      const walk = (x: VNode, d: number) => { for (const c of x.children) if (c.tag === 'Node') { rows.push({ t: decodeEntities(getAttr(c, 'text') ?? ''), d }); walk(c, d + 1); } };
+      walk(n, 0);
+      return <div className={`${cls}`} style={{ ...field, display: 'block', minHeight: 90, padding: 6, fontSize: 13, ...base }} {...dnd}>{rows.map((r, i) => <div key={i} style={{ paddingLeft: r.d * 16 }}>{r.d === 0 ? '▾ ' : '• '}{r.t}</div>)}</div>;
+    }
+    case 'Tabs': {
+      const tabs = n.children.filter((c) => c.tag === 'Tab');
+      const holds = (x: VNode): boolean => x.id === cx.sel || x.children.some(holds);
+      let open = tabs.findIndex(holds);
+      if (open < 0) open = Math.min(Math.max(numAttr(a('selected'), 0), 0), Math.max(tabs.length - 1, 0));
+      return (
+        <div className={`${cls}`} style={{ ...field, display: 'flex', flexDirection: 'column', minHeight: 120, ...base }} {...dnd}>
+          <div style={{ display: 'flex', gap: 2, borderBottom: `1px solid ${border}`, background: dz.secondary }}>
+            {tabs.map((t, i) => <div key={t.id} onClick={(e) => { e.stopPropagation(); cx.select(t.id); }} style={{ padding: '6px 14px', fontSize: 12, background: i === open ? dz.surface : 'transparent', color: i === open ? dz.accent : dz.fg, fontWeight: i === open ? 600 : 400, cursor: 'pointer' }}>{decodeEntities(getAttr(t, 'title') ?? 'Tab')}</div>)}
+          </div>
+          {tabs[open] && <Ctl key={tabs[open].id} n={tabs[open]} parent={n} cx={cx} />}
+        </div>
+      );
+    }
+    case 'Tab':
+      return <div className={`${cls} vstack`} style={{ flex: 1, padding: 8, gap: 8, flexDirection: 'column', minHeight: 60 }} {...dnd}>{n.children.map((c) => <Ctl key={c.id} n={c} parent={n} cx={cx} />)}</div>;
+    case 'Grid': {
+      const gap = numAttr(a('gap'), 8);
+      return (
+        <div className={`${cls}`} style={{ display: 'grid', gridTemplateColumns: trackOf(a('columns') ?? '*'), gridTemplateRows: a('rows') ? trackOf(a('rows')!) : undefined, gap, padding: sides(a('padding')), minHeight: 40, outline: `1px dashed ${border}`, ...base }} {...dnd}>
+          {n.children.map((c) => {
+            const r = numAttr(getAttr(c, 'row'), 0) + 1, col = numAttr(getAttr(c, 'col') ?? getAttr(c, 'column'), 0) + 1;
+            return <div key={c.id} style={{ gridRow: `${r} / span ${numAttr(getAttr(c, 'rowSpan'), 1)}`, gridColumn: `${col} / span ${numAttr(getAttr(c, 'colSpan') ?? getAttr(c, 'columnSpan'), 1)}`, display: 'flex', flexDirection: 'column', minWidth: 0 }}><Ctl n={c} parent={n} cx={cx} /></div>;
+          })}
+        </div>
+      );
+    }
+    case 'DockPanel': {
+      const gap = numAttr(a('gap'), 8);
+      const side = (c: VNode) => getAttr(c, 'dock') ?? 'top';
+      const kids = n.children.filter((c) => c.tag !== '#comment');
+      const sel = (...d: string[]) => kids.filter((c) => d.includes(side(c)));
+      return (
+        <div className={`${cls}`} style={{ display: 'flex', flexDirection: 'column', gap, flexGrow: parent?.tag === 'Window' ? 1 : undefined, padding: sides(a('padding')), minHeight: 80, outline: `1px dashed ${border}`, ...base }} {...dnd}>
+          {sel('top').map((c) => <Ctl key={c.id} n={c} parent={n} cx={cx} />)}
+          <div style={{ display: 'flex', gap, flex: 1, minHeight: 0 }}>
+            {sel('left').map((c) => <Ctl key={c.id} n={c} parent={n} cx={cx} />)}
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>{sel('fill').map((c) => <Ctl key={c.id} n={c} parent={n} cx={cx} />)}</div>
+            {sel('right').map((c) => <Ctl key={c.id} n={c} parent={n} cx={cx} />)}
+          </div>
+          {sel('bottom').map((c) => <Ctl key={c.id} n={c} parent={n} cx={cx} />)}
+        </div>
+      );
+    }
+    case 'WrapPanel':
+      return <div className={`${cls}`} style={{ display: 'flex', flexWrap: 'wrap', gap: numAttr(a('gap'), 8), padding: sides(a('padding')), minHeight: 36, outline: `1px dashed ${border}`, ...base }} {...dnd}>{n.children.map((c) => <Ctl key={c.id} n={c} parent={n} cx={cx} />)}</div>;
+    case 'Toolbar':
+    case 'StatusBar':
+    case 'Panel': {
+      const bar = n.tag !== 'Panel';
+      const horiz = bar ? a('orientation') !== 'vertical' : a('orientation') === 'horizontal';
+      return (
+        <div className={`${cls} vstack`} style={{ ...base, background: a('background') ? color(a('background')) : bar ? dz.surface : undefined, padding: sides(a('padding')) ?? (bar ? 6 : undefined), flexDirection: horiz ? 'row' : 'column', gap: numAttr(a('gap') ?? a('spacing'), 8), alignItems: horiz ? 'center' : undefined, borderTop: n.tag === 'StatusBar' ? `1px solid ${border}` : undefined, minHeight: n.children.length ? undefined : 32, outline: n.children.length ? undefined : '1px dashed #bbb' }} {...dnd}>
+          {n.children.map((c) => <Ctl key={c.id} n={c} parent={n} cx={cx} />)}
+        </div>
+      );
+    }
     case 'Separator':
       return <div className={`${cls}`} style={{ height: 2, minHeight: 2, background: border, ...base }} {...dnd} />;
     case 'StackPanel':
@@ -123,7 +220,7 @@ function Ctl({ n, parent, cx }: { n: VNode; parent: VNode | null; cx: Ctx }) {
       const card = n.tag === 'Card';
       const bg = a('background') ? color(a('background')) : card ? dz.surface : undefined;
       return (
-        <div className={`${cls} vstack`} style={{ ...base, background: bg, padding: px(a('padding')) ?? (card ? 12 : undefined), borderRadius: card ? 10 : undefined, border: card ? `1px solid ${border}` : undefined, flexDirection: horiz ? 'row' : 'column', gap: Number(a('spacing') ?? 0), justifyContent: horiz ? justify(a('align')) : undefined, alignItems: horiz ? 'center' : undefined, minHeight: n.children.length ? undefined : 36, outline: n.children.length ? undefined : '1px dashed #bbb' }} {...dnd}>
+        <div className={`${cls} vstack`} style={{ ...base, background: bg, padding: sides(a('padding')) ?? (card ? 12 : undefined), borderRadius: card ? 10 : undefined, border: card ? `1px solid ${border}` : undefined, flexDirection: horiz ? 'row' : 'column', gap: Number(a('spacing') ?? a('gap') ?? 0), justifyContent: horiz ? justify(a('align')) : undefined, alignItems: horiz ? 'center' : undefined, minHeight: n.children.length ? undefined : 36, outline: n.children.length ? undefined : '1px dashed #bbb' }} {...dnd}>
           {n.children.map((c) => <Ctl key={c.id} n={c} parent={n} cx={cx} />)}
         </div>
       );
@@ -201,7 +298,7 @@ export function Designer({ doc }: { doc: Doc }) {
     const ci = comps.find((c) => 'c:' + c.src === tool);
     const tb = ci ? { tag: ci.name, attrs: [] as [string, string][] } : TOOLBOX.find((t) => t.label === tool);
     if (!tb || !tree) return;
-    const node = newNode(tb.tag, tb.attrs.map(([a, b]) => [a, b] as [string, string]));
+    const node = buildTool(tb);
     commit((t) => {
       if (ci) {   // a component must be imported in <Meta> before it can be used
         const metaN = t.root.children.find((c) => c.tag === 'Meta');
@@ -256,7 +353,8 @@ export function Designer({ doc }: { doc: Doc }) {
 
   const body = tree.root.children.filter((c) => c.tag !== 'Meta');
   const attrsShown = selected ? selected.attrs.map(([k]) => k) : [];
-  const specs: AttrSpec[] = selected ? ATTRS_BY_TAG[selected.tag] ?? [] : [];
+  const selParent = selected && tree ? findParent(tree.root, selected.id) : null;
+  const specs: AttrSpec[] = selected ? [...(ATTRS_BY_TAG[selected.tag] ?? []), ...contextAttrs(selParent?.tag)] : [];
   const dzName = designOf(getAttr(tree.root.children.find((c) => c.tag === 'Meta')?.children.find((c) => c.tag === 'Import') ?? tree.root, 'src'));
   const look = DESIGN_LOOK[dzName];
   const setDesign = (name: string) => {

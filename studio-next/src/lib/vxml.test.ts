@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cloneNode, decodeEntities, encodeAttr, findNode, getAttr, moveNode, newNode, nudge, parseXml, removeNode, serializeXml, setAttr, XmlError, TOOLBOX, ATTRS_BY_TAG, DESIGNS, DESIGN_LOOK, STYLE_PACKS, PACK_STYLES, designOf, isContainer } from './vxml';
+import { cloneNode, decodeEntities, encodeAttr, findNode, getAttr, moveNode, newNode, nudge, parseXml, removeNode, serializeXml, setAttr, XmlError, TOOLBOX, ATTRS_BY_TAG, DESIGNS, DESIGN_LOOK, STYLE_PACKS, PACK_STYLES, designOf, isContainer, buildTool, contextAttrs } from './vxml';
 
 const SRC = `<Window ns="A.B" name="MainWindow">
     <Meta>
@@ -77,5 +77,20 @@ describe('0.17 controls and design packs', () => {
     const src = '<Window ns="A" name="W">\n    <Meta>\n        <Import src="VisionUI.Designs.Nord" type="Style" />\n    </Meta>\n    <GroupBox text="G">\n        <ToggleButton text="x" />\n    </GroupBox>\n</Window>\n';
     const tree = parseXml(src);
     expect(serializeXml(tree)).toBe(src);
+  });
+  it('0.18 layout and data controls: ready-made children, containers and per-parent properties', () => {
+    for (const label of ['Grid', 'DockPanel', 'Tabs', 'Table', 'Tree', 'TextArea', 'WrapPanel', 'Toolbar', 'StatusBar', 'Spacer']) expect(TOOLBOX.some((t) => t.label === label), label).toBe(true);
+    const table = buildTool(TOOLBOX.find((t) => t.label === 'Table')!);
+    expect(table.children.map((c) => c.tag)).toEqual(['Column', 'Column', 'Row', 'Row']);
+    const tabs = buildTool(TOOLBOX.find((t) => t.label === 'Tabs')!);
+    expect(tabs.children.every((c) => c.tag === 'Tab' && isContainer(c))).toBe(true);
+    expect(isContainer(tabs)).toBe(false); // controls go into a <Tab>, not into <Tabs>
+    expect(['Grid', 'DockPanel', 'WrapPanel', 'Toolbar', 'StatusBar', 'Panel'].every((t) => isContainer(newNode(t)))).toBe(true);
+    expect(contextAttrs('Grid').map((a) => a.name)).toEqual(['row', 'col', 'rowSpan', 'colSpan']);
+    expect(contextAttrs('DockPanel').map((a) => a.name)).toEqual(['dock']);
+    expect(contextAttrs('StackPanel').map((a) => a.name)).toEqual(['weight']);
+    expect(contextAttrs('Window')).toEqual([]);
+    const src = '<Window ns="A" name="W">\n    <Grid columns="100,*" rows="auto,*" gap="8">\n        <Label text="Name" row="0" col="0" />\n        <Table row="1" col="0" colSpan="2">\n            <Column title="Name" width="120" />\n            <Row cells="Ada,36" />\n        </Table>\n    </Grid>\n</Window>\n';
+    expect(serializeXml(parseXml(src))).toBe(src);
   });
 });

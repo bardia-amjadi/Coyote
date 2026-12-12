@@ -61,3 +61,17 @@ A **component** (`models/...xml`) is a control made from other controls, with ru
 
 Dialogs (`Dialogs.OpenFile`, `SaveFile`, `BrowseFolder`, `Confirm`) and all controls are described in the [Vision UI reference](../vision.md).
 Use the designer in Coyote Studio to drag controls, components and design packs onto a window.
+
+## Layout
+
+Besides `StackPanel`, a window can use `Grid`, `DockPanel`, `WrapPanel` and `Tabs`:
+
+```xml
+<Grid columns="80,*" rows="auto,*" gap="8">
+    <Label text="Name" row="0" col="0" />
+    <TextBox id="name" row="0" col="1" />
+    <Table row="1" col="0" colSpan="2"><Column title="Name" width="200" /><Row cells="Ada" /></Table>
+</Grid>
+```
+
+`*` columns share the free width, `auto` fits the content, a number is pixels. In a stack, `weight="1"` makes a control take the free space and `<Spacer />` pushes the next control to the end. All of this is described in the [Vision UI reference](../vision.md).

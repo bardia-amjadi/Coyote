@@ -58,7 +58,9 @@ struct Ctl {
     std::string text;
     bool visible = true, enabled = true, checked = false, readonly = false;
     int value = 0, minv = 0, maxv = 100;       // progress, slider: position in [minv, maxv]; combobox, listbox: the selected index (-1 = none)
-    std::vector<std::string> items;             // combobox, listbox
+    std::vector<std::string> items;             // combobox, listbox; table (cells separated by a tab); tree (leading tabs = depth); tabs (titles)
+    std::vector<std::string> columns;           // table: "title\twidth" per column
+    std::vector<void*> nodes;                   // tree (Windows): the HTREEITEM of every item
     int x = 0, y = 0, w = 0, h = 0;
     // style (controlSetStyle): colors 0xRRGGBB or -1 = from the window theme; align 0 left 1 center 2 right; valign 0 top 1 middle
     int fontSize = 0, fg = -1, bg = -1, align = 0, valign = 0;
@@ -277,6 +279,26 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             if (nh && nh->code == DTN_DATETIMECHANGE && !g_suppress) {
                 auto it = g_ctls.find(static_cast<int>(nh->idFrom));
                 if (it != g_ctls.end()) pushEvent("change\t" + std::to_string(it->first));
+            } else if (nh) {
+                auto it = g_ctls.find(static_cast<int>(nh->idFrom));
+                if (it != g_ctls.end()) {
+                    Ctl& c = it->second;
+                    const std::string id = std::to_string(c.id);
+                    if (c.kind == "table" && nh->code == LVN_ITEMCHANGED && !g_suppress) {
+                        const NMLISTVIEW* lv = reinterpret_cast<const NMLISTVIEW*>(lp);
+                        if ((lv->uChanged & LVIF_STATE) && (lv->uNewState & LVIS_SELECTED) && !(lv->uOldState & LVIS_SELECTED)) {
+                            c.value = lv->iItem;
+                            pushEvent("change\t" + id);
+                        }
+                    } else if (c.kind == "tree" && nh->code == TVN_SELCHANGEDW && !g_suppress) {
+                        const NMTREEVIEWW* tv = reinterpret_cast<const NMTREEVIEWW*>(lp);
+                        for (size_t i = 0; i < c.nodes.size(); ++i)
+                            if (c.nodes[i] == tv->itemNew.hItem) { c.value = static_cast<int>(i); pushEvent("change\t" + id); break; }
+                    } else if (c.kind == "tabs" && nh->code == TCN_SELCHANGE && !g_suppress) {
+                        c.value = static_cast<int>(SendMessageW(c.hwnd, TCM_GETCURSEL, 0, 0));
+                        pushEvent("change\t" + id);
+                    } else if ((c.kind == "table" || c.kind == "tree") && nh->code == NM_DBLCLK) pushEvent("dblclick\t" + id);
+                }
             }
             return 0;
         }
@@ -401,7 +423,7 @@ void ensureClass() {
     HDC dc = GetDC(nullptr);
     g_scale = GetDeviceCaps(dc, LOGPIXELSX) / 96.0;
     ReleaseDC(nullptr, dc);
-    INITCOMMONCONTROLSEX icc = {sizeof(icc), ICC_PROGRESS_CLASS | ICC_BAR_CLASSES | ICC_DATE_CLASSES};
+    INITCOMMONCONTROLSEX icc = {sizeof(icc), ICC_PROGRESS_CLASS | ICC_BAR_CLASSES | ICC_DATE_CLASSES | ICC_LISTVIEW_CLASSES | ICC_TREEVIEW_CLASSES | ICC_TAB_CLASSES};
     InitCommonControlsEx(&icc);
     WNDCLASSEXW wc;
     ZeroMemory(&wc, sizeof(wc));
@@ -523,9 +545,9 @@ Value u_windowClientSize(const Args& a, HostContext&) {
 Value u_controlCreate(const Args& a, HostContext&) {
     Win& w = win(static_cast<int>(a[0].i));
     const std::string kind = a[1].s;
-    static const char* kKinds[] = {"label", "button", "textbox", "checkbox", "memo", "password", "radio", "progress", "slider", "combobox", "listbox", "separator", "panel", "groupbox", "link", "toggle", "number", "datepicker"};
+    static const char* kKinds[] = {"label", "button", "textbox", "checkbox", "memo", "password", "radio", "progress", "slider", "combobox", "listbox", "separator", "panel", "groupbox", "link", "toggle", "number", "datepicker", "table", "tree", "tabs"};
     if (std::find_if(std::begin(kKinds), std::end(kKinds), [&](const char* k) { return kind == k; }) == std::end(kKinds))
-        throw HostError{"ui.controlCreate: unknown control kind '" + kind + "' (label, button, textbox, checkbox, memo, password, radio, progress, slider, combobox, listbox, separator, panel, groupbox, link, toggle, number, datepicker)"};
+        throw HostError{"ui.controlCreate: unknown control kind '" + kind + "' (label, button, textbox, checkbox, memo, password, radio, progress, slider, combobox, listbox, separator, panel, groupbox, link, toggle, number, datepicker, table, tree, tabs)"};
     Ctl c;
     c.id = g_nextCtl++;
     c.win = w.id;
@@ -550,6 +572,9 @@ Value u_controlCreate(const Args& a, HostContext&) {
         else if (kind == "slider") { cls = TRACKBAR_CLASSW; style |= WS_TABSTOP | TBS_HORZ | TBS_NOTICKS; }
         else if (kind == "combobox") { cls = L"COMBOBOX"; style |= WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST; }
         else if (kind == "listbox") { cls = L"LISTBOX"; style |= WS_TABSTOP | WS_BORDER | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT; }
+        else if (kind == "table") { cls = WC_LISTVIEWW; style |= WS_TABSTOP | WS_BORDER | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS; }
+        else if (kind == "tree") { cls = WC_TREEVIEWW; style |= WS_TABSTOP | WS_BORDER | TVS_HASBUTTONS | TVS_HASLINES | TVS_LINESATROOT | TVS_SHOWSELALWAYS; }
+        else if (kind == "tabs") { cls = WC_TABCONTROLW; style |= WS_TABSTOP | WS_CLIPSIBLINGS; }
         else if (kind == "memo") { cls = L"EDIT"; style |= WS_TABSTOP | WS_BORDER | WS_VSCROLL | ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL; }
         else if (kind == "password") { cls = L"EDIT"; style |= WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL | ES_PASSWORD; }
         else { cls = L"EDIT"; style |= WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL; }
@@ -560,6 +585,7 @@ Value u_controlCreate(const Args& a, HostContext&) {
         c.hwnd = h;
         if (kind == "progress") SendMessageW(h, PBM_SETRANGE32, 0, 100);
         if (kind == "slider") SendMessageW(h, TBM_SETRANGE, TRUE, MAKELONG(0, 100));
+        if (kind == "table") SendMessageW(h, LVM_SETEXTENDEDLISTVIEWSTYLE, 0, LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES | LVS_EX_DOUBLEBUFFER);
         if (kind == "datepicker") SendMessageW(h, DTM_SETFORMATW, 0, reinterpret_cast<LPARAM>(L"yyyy-MM-dd"));
         if (isEdit(kind) || kind == "combobox" || kind == "listbox" || kind == "button" || kind == "checkbox" || kind == "radio" || kind == "slider" || kind == "toggle" || kind == "number")
             SetWindowSubclass(h, keyProc, 1, 0);  // key events
@@ -763,6 +789,19 @@ Value u_controlSetValue(const Args& a, HostContext&) {
         else if (c.kind == "slider") SendMessageW(c.hwnd, TBM_SETPOS, TRUE, v);
         else if (c.kind == "combobox") SendMessageW(c.hwnd, CB_SETCURSEL, v, 0);
         else if (c.kind == "listbox") SendMessageW(c.hwnd, LB_SETCURSEL, v, 0);
+        else if (c.kind == "tabs") { g_suppress = true; SendMessageW(c.hwnd, TCM_SETCURSEL, v, 0); g_suppress = false; }
+        else if (c.kind == "table") {
+            g_suppress = true;
+            LVITEMW it; ZeroMemory(&it, sizeof(it));
+            it.stateMask = LVIS_SELECTED | LVIS_FOCUSED; it.state = 0;
+            SendMessageW(c.hwnd, LVM_SETITEMSTATE, static_cast<WPARAM>(-1), reinterpret_cast<LPARAM>(&it));
+            if (v >= 0) { it.state = LVIS_SELECTED | LVIS_FOCUSED; SendMessageW(c.hwnd, LVM_SETITEMSTATE, v, reinterpret_cast<LPARAM>(&it)); }
+            g_suppress = false;
+        } else if (c.kind == "tree") {
+            g_suppress = true;
+            if (v >= 0 && v < static_cast<int>(c.nodes.size())) SendMessageW(c.hwnd, TVM_SELECTITEM, TVGN_CARET, reinterpret_cast<LPARAM>(c.nodes[static_cast<size_t>(v)]));
+            g_suppress = false;
+        }
     }
 #endif
     return Value::none();
@@ -775,6 +814,8 @@ Value u_controlGetValue(const Args& a, HostContext&) {
         if (c.kind == "slider") c.value = static_cast<int>(SendMessageW(c.hwnd, TBM_GETPOS, 0, 0));
         else if (c.kind == "combobox") c.value = static_cast<int>(SendMessageW(c.hwnd, CB_GETCURSEL, 0, 0));
         else if (c.kind == "listbox") c.value = static_cast<int>(SendMessageW(c.hwnd, LB_GETCURSEL, 0, 0));
+        else if (c.kind == "tabs") c.value = static_cast<int>(SendMessageW(c.hwnd, TCM_GETCURSEL, 0, 0));
+        else if (c.kind == "table") c.value = static_cast<int>(SendMessageW(c.hwnd, LVM_GETNEXTITEM, static_cast<WPARAM>(-1), LVNI_SELECTED));
     }
 #endif
     return Value::ofInt(c.value);
@@ -801,11 +842,94 @@ Value u_controlSetItems(const Args& a, HostContext&) {
         if (c.kind == "combobox" || c.kind == "listbox") {
             SendMessageW(c.hwnd, reset, 0, 0);
             for (const std::string& it : c.items) SendMessageW(c.hwnd, addStr, 0, reinterpret_cast<LPARAM>(W(it).c_str()));
+        } else if (c.kind == "tabs") {
+            g_suppress = true;
+            SendMessageW(c.hwnd, TCM_DELETEALLITEMS, 0, 0);
+            for (size_t i = 0; i < c.items.size(); ++i) {
+                std::wstring t = W(c.items[i]);
+                TCITEMW ti; ZeroMemory(&ti, sizeof(ti));
+                ti.mask = TCIF_TEXT; ti.pszText = const_cast<wchar_t*>(t.c_str());
+                SendMessageW(c.hwnd, TCM_INSERTITEMW, i, reinterpret_cast<LPARAM>(&ti));
+            }
+            if (!c.items.empty()) { SendMessageW(c.hwnd, TCM_SETCURSEL, 0, 0); c.value = 0; }
+            g_suppress = false;
+        } else if (c.kind == "table") {
+            g_suppress = true;
+            SendMessageW(c.hwnd, LVM_DELETEALLITEMS, 0, 0);
+            for (size_t r = 0; r < c.items.size(); ++r) {
+                size_t from = 0, col = 0;
+                const std::string& row = c.items[r];
+                for (;;) {
+                    size_t tb = row.find('\t', from);
+                    std::wstring cell = W(row.substr(from, tb == std::string::npos ? std::string::npos : tb - from));
+                    LVITEMW li; ZeroMemory(&li, sizeof(li));
+                    li.mask = LVIF_TEXT; li.iItem = static_cast<int>(r); li.iSubItem = static_cast<int>(col); li.pszText = const_cast<wchar_t*>(cell.c_str());
+                    if (col == 0) SendMessageW(c.hwnd, LVM_INSERTITEMW, 0, reinterpret_cast<LPARAM>(&li));
+                    else SendMessageW(c.hwnd, LVM_SETITEMW, 0, reinterpret_cast<LPARAM>(&li));
+                    if (tb == std::string::npos) break;
+                    from = tb + 1; ++col;
+                }
+            }
+            g_suppress = false;
+        } else if (c.kind == "tree") {
+            g_suppress = true;
+            SendMessageW(c.hwnd, TVM_DELETEITEM, 0, reinterpret_cast<LPARAM>(TVI_ROOT));
+            c.nodes.clear();
+            std::vector<void*> stack;  // the last node of every depth
+            for (const std::string& raw : c.items) {
+                size_t depth = 0;
+                while (depth < raw.size() && raw[depth] == '\t') ++depth;
+                if (depth > stack.size()) depth = stack.size();
+                stack.resize(depth);
+                std::wstring t = W(raw.substr(raw.find_first_not_of('\t') == std::string::npos ? raw.size() : raw.find_first_not_of('\t')));
+                TVINSERTSTRUCTW ins; ZeroMemory(&ins, sizeof(ins));
+                ins.hParent = depth == 0 ? TVI_ROOT : reinterpret_cast<HTREEITEM>(stack[depth - 1]);
+                ins.hInsertAfter = TVI_LAST;
+                ins.item.mask = TVIF_TEXT; ins.item.pszText = const_cast<wchar_t*>(t.c_str());
+                HTREEITEM hi = reinterpret_cast<HTREEITEM>(SendMessageW(c.hwnd, TVM_INSERTITEMW, 0, reinterpret_cast<LPARAM>(&ins)));
+                stack.push_back(hi);
+                c.nodes.push_back(hi);
+            }
+            for (void* n : c.nodes) SendMessageW(c.hwnd, TVM_EXPAND, TVE_EXPAND, reinterpret_cast<LPARAM>(n));
+            g_suppress = false;
         }
     }
 #endif
     return Value::none();
 }
+
+// controlSetColumns(ctl, "Name\t120\nAge\t60"): the columns of a table (title, width in pixels per line)
+Value u_controlSetColumns(const Args& a, HostContext&) {
+    Ctl& c = ctl(static_cast<int>(a[0].i));
+    c.columns.clear();
+    const std::string& s = a[1].s;
+    if (!s.empty()) {
+        size_t from = 0;
+        for (;;) {
+            size_t nl = s.find('\n', from);
+            c.columns.push_back(s.substr(from, nl == std::string::npos ? std::string::npos : nl - from));
+            if (nl == std::string::npos) break;
+            from = nl + 1;
+        }
+    }
+#ifdef _WIN32
+    if (c.hwnd && c.kind == "table") {
+        while (SendMessageW(c.hwnd, LVM_DELETECOLUMN, 0, 0)) {}
+        for (size_t i = 0; i < c.columns.size(); ++i) {
+            const std::string& d = c.columns[i];
+            size_t tb = d.find('\t');
+            std::wstring title = W(d.substr(0, tb));
+            LVCOLUMNW lc; ZeroMemory(&lc, sizeof(lc));
+            lc.mask = LVCF_TEXT | LVCF_WIDTH; lc.pszText = const_cast<wchar_t*>(title.c_str());
+            lc.cx = tb == std::string::npos ? 100 : px(std::atoi(d.c_str() + tb + 1));
+            SendMessageW(c.hwnd, LVM_INSERTCOLUMNW, i, reinterpret_cast<LPARAM>(&lc));
+        }
+    }
+#endif
+    return Value::none();
+}
+
+Value u_controlColumnCount(const Args& a, HostContext&) { return Value::ofInt(static_cast<long long>(ctl(static_cast<int>(a[0].i)).columns.size())); }
 
 Value u_controlItemCount(const Args& a, HostContext&) { return Value::ofInt(static_cast<long long>(ctl(static_cast<int>(a[0].i)).items.size())); }
 
@@ -1021,6 +1145,8 @@ void registerUiHosts(HostRegistry& r) {
     add(r, "controlSetValue", {I, I}, V, u_controlSetValue);
     add(r, "controlGetValue", {I}, I, u_controlGetValue);
     add(r, "controlSetItems", {I, S}, V, u_controlSetItems);
+    add(r, "controlSetColumns", {I, S}, V, u_controlSetColumns);
+    add(r, "controlColumnCount", {I}, I, u_controlColumnCount);
     add(r, "controlItemCount", {I}, I, u_controlItemCount);
     add(r, "controlItem", {I, I}, S, u_controlItem);
     add(r, "controlSetReadOnly", {I, B}, V, u_controlSetReadOnly);

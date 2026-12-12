@@ -162,6 +162,45 @@ Events are TAB-separated strings: `click<TAB>ctl`, `change<TAB>ctl`, `close<TAB>
 **Resize fix**: windows now repaint their controls on resize and maximize (class styles CS_HREDRAW/CS_VREDRAW, clipped children, explicit invalidation). This is Windows-only code and has not been run on Windows.
 **Designer**: grouped toolbox, typed property editors, design picker. Tests: `tests/cases/vision_controls.coy`.
 
+## 0.18.0: layout system and more controls
+
+The designer is only a wizard for the XML file: everything it does can be typed by hand.
+
+**Common attributes (every control):** `margin` and `padding` take `8` (all sides), `8,4` (left+right, top+bottom) or `left,top,right,bottom`; `minWidth`, `maxWidth`, `minHeight`, `maxHeight`; `valign` (`top`, `center`, `bottom`, `stretch`); `align` (`left`, `center`, `right`, `stretch`); `weight` (see StackPanel); `gap` (same as `spacing`).
+
+**Layout containers**
+
+| Element | What it does |
+|---|---|
+| `StackPanel` / `Card` / `Panel` | one direction (`orientation`), `spacing`/`gap`. A child with `weight="1"` takes the space that is left over (shared by weight). |
+| `Toolbar`, `StatusBar` | horizontal stack with a surface background, stretched to the full width. |
+| `Grid` | `columns="100,*,2*"` and `rows="auto,*"`: a number is pixels, `auto` fits the content, `*` / `2*` share what is left. Children say `row`, `col`, `rowSpan`, `colSpan`. A cell outside the grid is an error that names the line. |
+| `DockPanel` | children say `dock="top\|bottom\|left\|right\|fill"`; they are placed in order, the last `fill` takes the rest. |
+| `WrapPanel` | children flow left to right and wrap. |
+| `Tabs` | `<Tabs><Tab title="General">...</Tab></Tabs>`; `selected` is the open tab, `onSelect` fires when it changes. |
+| `GroupBox` | with children it is a framed stack. |
+| `Spacer` | empty space; `weight` defaults to 1, so it pushes the controls after it to the end of a row. |
+
+A window with one `Grid`, `DockPanel` or `Tabs` as its only child lets it fill the whole window.
+
+**New controls:** `TextArea` (`rows`), `Table` (`<Column title width/>`, `<Row cells="a,b"/>` or `<Row><Cell>..</Cell></Row>`; code: `AddRow`, `Clear`, `Cell(r, c)`, `Count`, `Value` = selected row, events `onSelect`/`onDoubleClick`), `Tree` (`<Node text="..."><Node .../></Node>`; `Value` = index in the flattened list), `Heading` (`level` 1-3), `Badge`, `PasswordBox`.
+
+```xml
+<DockPanel gap="6">
+    <Toolbar dock="top"><Button text="New" width="70" /><Spacer /><Button text="Save" width="70" /></Toolbar>
+    <StatusBar dock="bottom"><Label text="Ready" /></StatusBar>
+    <Grid dock="fill" columns="80,*" rows="auto,*" gap="8">
+        <Label text="Name" row="0" col="0" /><TextBox id="name" row="0" col="1" />
+        <Table id="people" row="1" col="0" colSpan="2" onSelect="Picked">
+            <Column title="Name" width="200" /><Column title="Age" width="60" />
+            <Row cells="Ada,36" />
+        </Table>
+    </Grid>
+</DockPanel>
+```
+
+**Not there yet:** scroll views, menus, tooltips, images, and a tree with collapsible state in code. The Win32 versions of Table/Tree/Tabs were not run on Windows.
+
 ## 0.17.0: dialogs, controls, styles, components, folders, multi-window
 
 **Dialogs** (`VisionUI.Dialogs`): `Dialogs.OpenFile(title, filter)`, `Dialogs.SaveFile(...)`, `Dialogs.Folder(title)`, `Dialogs.Message(title, text)`; they return the chosen path or an empty string. On Windows they are the native Win32 dialogs; the headless backend answers from a script (used by the tests).
