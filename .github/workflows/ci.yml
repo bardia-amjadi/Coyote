@@ -150,7 +150,16 @@ jobs:
         working-directory: editors/vscode
         run: npx --yes @vscode/vsce@3.2.1 package --allow-missing-repository --skip-license -o coyote-vscode.vsix
 
+      # clang (llvm-mingw) is downloaded once and then restored from the Actions cache; bump the key to refresh it.
+      - name: Cache clang (llvm-mingw)
+        id: clang-cache
+        uses: actions/cache@v4
+        with:
+          path: clang-dir
+          key: llvm-mingw-20241030-ucrt-x86_64-trimmed
+
       - name: Download clang for native builds (llvm-mingw)
+        if: steps.clang-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -eu
