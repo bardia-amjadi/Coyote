@@ -389,7 +389,7 @@ dependencies = [
 
 [[package]]
 name = "coyote-studio"
-version = "0.18.3"
+version = "0.18.4"
 dependencies = [
  "portable-pty",
  "regex",
