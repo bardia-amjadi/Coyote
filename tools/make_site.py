@@ -9,7 +9,7 @@ out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(root, "site")
 version = open(os.path.join(root, "VERSION")).read().strip()
 
 LEARN = [f for f in sorted(os.listdir(os.path.join(root, "docs", "learn"))) if f.endswith(".md")]
-REF = ["language", "libraries", "vision", "projects", "cpm", "compiler", "debugging", "templates", "installer", "studio-next", "testing", "architecture"]
+REF = ["index", "glossary", "language", "grammar", "libraries", "vision", "projects", "cpm", "cpx", "cdt", "solutions", "templates", "compiler", "debugging", "llvm", "ml-spec", "architecture", "installer", "studio-next", "testing", "windows-verification", "HANDOFF"]
 
 def title_of(path, fallback):
     for line in open(path, encoding="utf-8"):
@@ -24,7 +24,10 @@ for f in LEARN:
     pages.append(("Learn", "learn/" + f[:-3] + ".html", os.path.join(root, "docs", "learn", f), title_of(os.path.join(root, "docs", "learn", f), f)))
 for n in REF:
     p = os.path.join(root, "docs", n + ".md")
-    if os.path.exists(p): pages.append(("Reference", n + ".html", p, title_of(p, n)))
+    if os.path.exists(p): pages.append(("Reference", ("docs-map" if n == "index" else n) + ".html", p, title_of(p, n)))
+for rel, oname, ttl in (("AGENTS.md", "agents.html", "AGENTS: guide for AI agents"), ("README.md", "readme.html", "README")):
+    p = os.path.join(root, rel)
+    if os.path.exists(p): pages.append(("For AI agents" if oname == "agents.html" else "Project", oname, p, ttl))
 known = {os.path.relpath(s, root).replace("\\", "/"): o for _, o, s, _ in pages}
 
 CSS = """:root{--bg:#fbfbfd;--fg:#1c2130;--mut:#667085;--ac:#5b4bdb;--ac2:#0ea5e9;--cd:#f2f3f8;--bd:#e2e5ee;--code:#12151f;--codefg:#e6e9f2;--hd:rgba(251,251,253,.85)}

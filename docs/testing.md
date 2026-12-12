@@ -1,64 +1,64 @@
-# Testing (0.8.0)
+# Testing
 
-The repository carries a small, fast regression suite in `tests/`. It runs the real `coyote` and `pvm` binaries, so build first
-(`cmake -S . -B build && cmake --build build`), then:
+Coyote has a regression suite (`tests/`), verification apps for Windows (`selftest/`) and unit tests inside Studio, the setup program and the Rust tools.
+This page says what each one checks, how to run it, and how to add a test.
+
+## The main suite: `tests/run.sh`
+
+It runs the real binaries, so build first:
 
 ```
-tests/run.sh build                    # every case on the PVM + every error case
-tests/run.sh build --gc-stress        # + each case again with the garbage collector forced before every allocation
-tests/run.sh build --native           # + PVM-versus-native comparison (tools/diff-native.sh; needs clang)
-tests/run.sh build ref                # only tests whose name contains "ref"
-tests/run.sh build --bless            # rewrite the expected .out files from the current output (review the diff!)
+cmake -S . -B b -DCMAKE_BUILD_TYPE=Release && cmake --build b --parallel 8
+bash tests/run.sh b                  # everything; the last line is "== N passed, M failed" and the exit code is M
+bash tests/run.sh b vision           # only tests whose name contains "vision"
+bash tests/run.sh b --gc-stress      # also run each case with the garbage collector forced before every allocation (slow)
+bash tests/run.sh b --native         # also compare native (coyote-llvm) output with the PVM (needs clang)
+bash tests/run.sh b NAME --bless     # rewrite NAME's expected output from the current output: read the diff before you keep it
 ```
 
-The exit code is the number of failed tests. CI: `.github/workflows/tests.yml` (new in 0.7.0, separate from `ci.yml`) builds and installs Coyote on `windows-2022` and `ubuntu-24.04` and runs the suite plain and with `--gc-stress`;
-it has **not run yet** (nothing was run on GitHub Actions or real Windows by the author). Line endings are ignored when comparing output, `.gitattributes` keeps `tests/` on LF.
+Edits to `stdlib/` or `vision/` need `cmake --build b` first (the libraries are compiled into the build). Line endings are ignored when comparing output.
 
-| Folder | Files | A test passes when |
+### What it checks (in the order it runs)
+
+| Section | Files | A test passes when |
 |---|---|---|
-| `tests/cases/` | `name.coy`, `name.out`, optional `name.in` (stdin), optional `name.rc` (expected exit code, default 0) | `coyote run` exits 0 and prints exactly `name.out` (and, with `--gc-stress`, the same output under forced collection) |
-| `tests/projects/<name>/` | `main.coy` (+ other files), `expected.out` | `coyote run main.coy` prints exactly `expected.out` (multi-file programs: namespaces, qualified names) |
-| `tests/errors/` | `name.coy`, `name.err` | `coyote check` fails and every non-empty line of `name.err` appears in its diagnostics |
+| cases (PVM) | `tests/cases/NAME.coy`, `NAME.out`, optional `NAME.in` (stdin), `NAME.rc` (expected exit code) | `coyote run` prints exactly `NAME.out` (and, with `--gc-stress`, the same under forced collection) |
+| projects | `tests/projects/NAME/` (several files + `expected.out`) | the multi-file program (namespaces) prints `expected.out` |
+| solutions | `tests/solutions/NAME/` (`.cysln` + projects) | `cpx start` prints `expected.out`, or `cpx check` fails with the lines of `expected.err` |
+| project templates | (generated) | `cpm template` export/import/show/remove round-trips |
+| built-in templates | (generated) | every built-in template is created, then run or packed |
+| XML project files | (generated) | XML `.cyproj`/`.cysln` read and write, `cpm convert`, bad XML gives line numbers, JSON is still read, application section, `cpm stamp --dry-run` |
+| Vision design packs | `vision/styles/*.xml` | every pack parses, is imported by a window and styles it; `tools/make_style_packs.py --check` |
+| website | `tools/make_site.py`, `tools/check_docs.py` | the site builds (skipped when Python's `markdown` is not installed) and every relative link and `#anchor` in the Markdown docs resolves |
+| learning lessons | `docs/learn/*.md` | every runnable `coy` block in the lessons compiles and runs |
+| errors | `tests/errors/NAME.coy`, `NAME.err` | `coyote check` fails and every non-empty line of `NAME.err` appears in the diagnostics |
 
-Current cases: `basics`, `native_basic` (inside the native subset; `--native` compares PVM and native output), `classes` (inheritance, interfaces, shared fields, properties),
-`generics_lambdas`, `errors_try`, `collections_gc` (linked list, maps; heavy allocation), `constructors` (overloading), `overloads`, `ref_copy` (`(copy)`/`(ref)`),
-`mouths` (host variables; exits with code 3), `encoding` (Standard.Encoding), `regex` (Community.Text), and since 0.7.0 `core_types` (long, byte, bitwise, literals, strings, `array<byte>`), `core_types_rt` (checked conversions and overflow),
-`dyn_long`, `bytes_files` (`File.ReadAllBytes/WriteAllBytes`, `Encoding.ToBytes/FromBytes`, long time/size values) and `enum_switch`. since 0.9 `native_scalars`, `native_arrays` and `native_classes`, `native_maps`, `native_closures`, `native_exceptions`, `native_strings`, `native_obj`, `native_dyn`, `native_files`, `native_random`, `native_runtime`, `lib_sort_time` (inside the native subset, so `--native` compares PVM and native), since 0.8.0 `exceptions` (Exception classes, typed catch, finally, traces), `closures_shared`, `globals`, `object_protocol` and the project `qualified`. Error cases: `exceptions`..`exceptions4`, `constructors`, `ref_copy`, `mouths`, `mouths_syntax`, `core_types`, `enum_switch`, `enum_dup`.
+The Vision UI tests run on the **headless backend** (no screen): `vision_parsers`, `vision_window` (layout dump, bindings, events, window-file errors), `vision_controls`, `vision_styles`,
+`vision_dialogs`, `vision_layout` (Grid, DockPanel, WrapPanel, Tabs, Table, Tree, weights, margins). The `Dump()` of a window is a text picture of the layout, which is what these tests compare.
 
-Rules for new tests: keep them deterministic (no clock, no random numbers, no machine-specific paths), small and fast; a new language feature gets one case plus one
-error case for its diagnostics; bless the `.out` only after reading the output yourself. The suite does not cover Windows-only libraries, Studio or the VS Code extension.
+### Adding a test
 
-## Verification apps (`selftest/`, since 0.10.1)
+* A new language or library feature: one case in `tests/cases/` and, when there are new error messages, one in `tests/errors/`. Keep them deterministic (no clock, random numbers or machine paths), small and fast.
+* Write the program, run it, **read the output yourself**, then `--bless` it. Never bless without reading.
+* A new Vision UI control or layout: extend `vision_layout` (or add a case) and look at the `Dump()` numbers.
+* The suite does not cover Windows-only code, Studio or the VS Code extension; those have their own tests below.
 
-`selftest/run-selftest.bat` (or `.sh`) runs everything that does not need a person and writes `selftest-report.txt`: the conformance suite on the PVM, with
-GC stress and as native executables, the self-test apps (`SelfTest` = native subset, run as PVM and native and compared; `SelfTestSystem` = processes, Windows
-features, DLL calls, HTTP; `SelfTestUi` = dialogs, you answer questions) and the `cpx` project flow. See [windows-verification.md](windows-verification.md).
+## Other tests
 
+| What | Command | Covers |
+|---|---|---|
+| Studio front end | `cd studio-next && npx tsc --noEmit && npx vitest run` | paths, themes, designer XML round trip and toolbox, fuzzy matching, key matching |
+| Studio backend | `cd studio-next/src-tauri && cargo test --offline` | toolchain discovery, settings, project files, search, runner, debug protocol, git, PTY, designer XML (`vision.rs`) |
+| Setup program | `cd installer-app/src-tauri && cargo test --offline`; `cd installer-app && npx tsc --noEmit` | payload reader behind an .exe, damaged entries, path escapes, install with dependencies, uninstaller stub, PATH edits, the Python payload builder |
+| Win32 bootstrapper (legacy) | `installer/bootstrapper/tests/run.sh` | the old portable setup core |
+| Version numbers | `node tools/version.js check` | every manifest has the version in `VERSION` |
 
-## Solutions and templates (0.14.0)
+## Verification apps for Windows: `selftest/`
 
-`tests/run.sh` has two more sections. `solutions/<name>/` holds a `.cysln` and its projects; `expected.out` means `cpx -q -C dir start` must print it, `expected.err` means `cpx check` must fail with those lines (basic, chain, cycle, missing, badkey). The template section round-trips export, import, list, create, never-overwrite, unsafe paths, remove and `cpm sln`. The Studio Rust tests cover `read_solution`, the template list/`new_project --template` and the ancestor library folders.
+`selftest/run-selftest.bat` (or `.sh`) runs everything that does not need a person and writes `selftest-report.txt`: the conformance suite on the PVM, with GC stress and as native executables,
+the self-test apps (`SelfTest`, `SelfTestSystem`, `SelfTestVision`, `SelfTestUi`) and the `cpx` project flow. It is how Windows-only behaviour gets verified. See [windows-verification.md](windows-verification.md).
 
-## 0.15.0
+## In CI
 
-`tests/run.sh` section "XML project files": read XML, write XML, `cpm convert`, bad XML with line numbers, JSON still read, built-in templates (`cpm template list`, `cpm init --template calculator` etc. create and check). `tools/make_builtin_templates.py --check` fails when `src/pkg/builtin_templates.cpp` is out of date with `templates/`.
-Studio Rust tests: XML project round trip, `delete_project_folder` guards, `add_foreign_lib`. Setup app: `cd installer-app/src-tauri && cargo test` (payload reader behind an .exe, damaged entries, path escapes, install with dependencies, uninstaller stub, PATH edit, python payload builder), `cd installer-app && npm run build`.
-
-## New Studio tests (0.13.0)
-
-`cd studio-next && npm test` (vitest: paths, themes incl. Monaco color format, XML round trip of the designer model, fuzzy matching, key matching) and `cd studio-next/src-tauri && cargo test` (toolchain discovery, settings, project file, search, runner, debug protocol, git, diagnostics, PTY). `npm run build` also type-checks. Not covered: Windows, the GUI itself (checked by hand with screenshots).
-
-## Setup core tests (0.12.0)
-`installer/bootstrapper/tests/run.sh` builds and runs `test_core.cpp` (component manifest, selection with dependencies, SHA-256 known answers,
-PATH edits, command line) with any C++17 compiler. `tests/cases/vision_style.coy` runs the Windows App (VUI) template headless (styles, entities, counter handlers).
-
-## Vision UI tests (0.11.0)
-`tests/cases/vision_parsers.coy` (JSON/XML readers with their error messages, settings, `$Model` bindings, designs) and `tests/cases/vision_window.coy` (a window from XML on the headless backend: layout dump,
-two-way text box and check box, enabled/visible bindings, `attach`, handler fallback `OnEvent`, a throwing handler, cancelled/accepted closing, window-file errors, unsupported platform).
-`selftest/SelfTestVision` is the same idea on the real backend (Windows) and is part of `selftest/run-selftest.bat`.
-
-0.16.0 adds: `vision_controls` (headless native controls and events) and the "application section / cpm stamp" checks in the XML group of `tests/run.sh`. Stamping itself (UpdateResource) cannot run on Linux.
-
-
-## 0.17.0 additions
-`tests/run.sh` also checks: design packs, the setup layout, the learning lessons (every runnable `coy` block in `docs/learn` compiles and runs), and that `tools/make_site.py` builds the website (needs `pip install markdown`).
+`.github/workflows/tests.yml`: job `suite` (build and run `tests/run.sh` plain and with `--gc-stress` on Windows and Linux, plus the native comparison), job `studio-next`, job `setup-app`.
+`ci.yml` builds the release (toolchain on several platforms, VS Code extension, the Windows setup, the website). **None of these workflows has run on GitHub yet.**

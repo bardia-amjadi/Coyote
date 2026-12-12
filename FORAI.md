@@ -1,8 +1,10 @@
-> **Starting a new session? Read docs/HANDOFF.md first** (state, rules, remaining work, build/test, gotchas).
+> **Starting a new session? Read [AGENTS.md](AGENTS.md) first**, then [docs/index.md](docs/index.md) and [docs/HANDOFF.md](docs/HANDOFF.md) (history, state, remaining work).
+>
+> This file is the **per-version technical log** (oldest first, newest at the bottom). Early notes mention things that have since changed (Electron Studio, Inno installer, 348 CTest cases); the current facts are in AGENTS.md and the docs.
 
 # FORAI.md - read this first (for the AI that continues this project)
 
-Project: **Coyote**, a programming language + toolchain, written from scratch by Bardia (Iran). Current version: see `VERSION` (0.5.5).
+Project: **Coyote**, a programming language + toolchain, written from scratch by Bardia (Iran). Current version: see `VERSION`.
 Source files are `.coy` (the name is **Coyote**, never "Cayote"). Project files are `<Name>.cyproj`. Files start with `namespace Name`; `use "Name"` brings in a namespace of the project, an installed package or a `.lib` library (`import` was removed in 0.6).
 
 ## Tests (since 0.6.5)

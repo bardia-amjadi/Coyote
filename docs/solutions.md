@@ -1,4 +1,4 @@
-# Solutions (0.14.0)
+# Solutions
 
 A **solution** groups several projects that are built and run together. It is one file, `<Name>.cysln`, next to the project folders.
 

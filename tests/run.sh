@@ -182,6 +182,7 @@ if [ -z "$filter" ] || [[ "site" == *"$filter"* ]]; then
     if python3 "$here/../tools/make_site.py" "$tmp/site" >/dev/null && [ -f "$tmp/site/index.html" ] && [ -f "$tmp/site/learn/01-hello.html" ]; then echo "  ok    site builds"; pass=$((pass+1)); else echo "  FAIL  site build"; fail=$((fail+1)); fi
   else echo "  skip  (python 'markdown' not installed)"; fi
 fi
+  if python3 "$here/../tools/check_docs.py" >/dev/null; then echo "  ok    doc links resolve"; pass=$((pass+1)); else echo "  FAIL  doc links (run python3 tools/check_docs.py)"; fail=$((fail+1)); fi
 
 echo "== learning lessons (docs/learn: every runnable snippet runs)"
 if [ -z "$filter" ] || [[ "learn" == *"$filter"* ]]; then

@@ -1,11 +1,69 @@
-# Coyote language — what is implemented today (0.7.0)
+# The Coyote language
 
-This page describes only what the current compiler accepts. Everything else in the language
-design is **rejected with an error**, never silently ignored. Syntax marked *provisional* is a
-working choice that may change when the language design is finalized.
+This is the reference for the language the compiler accepts **today** (version 0.18). Anything not
+described here is **rejected with an error**, never silently ignored, so if code compiles it means
+what this page says. Syntax marked *provisional* may change before 1.0. Each section was written
+against the compiler; sections tagged with a version (0.7, 0.8, ...) say when a feature arrived.
+
+New to Coyote? Read the lessons in [learn](learn/01-hello.md) first; this page is the
+reference you come back to. Words you do not know are in the [glossary](glossary.md).
+
+## A quick tour
+
+One file that touches the main features. It runs as shown (`coyote run tour.coy`) and prints
+`total area 13`, `value: 36`, `caught an error`, `twice 21 = 42`.
+
+```coy
+use "Standard"
+
+enum Color { Red, Green }
+
+interface Shape {
+    method Area(): int
+}
+
+class Square : Shape {
+    field int side
+    constructor(int s) { side = s }
+    method Area(): int { return side * side }
+}
+
+method Describe<T>(T value): string {
+    return "value: " + value
+}
+
+var shapes = new List<Shape>()
+shapes.Add(new Square(3))
+int total = 0
+array<Shape> arr = [new Square(3), new Square(2)]
+in (var s of arr) { total = total + s.Area() }
+Shell.PrintLine("total area " + total)
+
+var ages = new map<string, int>()
+ages["Ada"] = 36
+Shell.PrintLine(Describe(ages["Ada"]))
+
+try {
+    array<int> xs = [1, 2]
+    int bad = xs[5]
+} catch (e) {
+    Shell.PrintLine("caught an error")
+}
+
+var twice = (int x) : int => x * 2
+Shell.PrintLine("twice 21 = " + twice(21))
+```
+
+Things worth noticing:
+
+* `use "Standard"` brings in the standard library; almost every program starts with it.
+* A statement ends at a newline; blocks use `{ }`; comments start with `#`.
+* Types come first (`int total`, `array<Shape> arr`); `var` infers the type.
+* Loops over arrays are written `in (var x of array) { }`. A `List` is not an array: use `list.Count` with an index, or convert it.
+* Errors are exceptions: `try { } catch (e) { }`.
+* Everything the file prints goes through the standard library (`Shell.PrintLine`).
 
 ## Source files
-
 `.coy` files, UTF-8. `#` starts a comment that runs to the end of the line. Identifiers are
 case-sensitive (`[A-Za-z_][A-Za-z0-9_]*`). Blocks use curly braces. Semicolons are optional: a
 statement ends at a newline, at `;`, or at a closing `}`. Two statements on one line must be
@@ -13,15 +71,13 @@ separated by `;`.
 
 ## Program shape
 
-A file is a sequence of `hand` declarations, `method` declarations and statements. Statements at
+A file is a sequence of `hand` declarations (native bindings, rarely needed in app code), `method` declarations and statements. Statements at
 the top level run in order, top to bottom, as the program's entry point. `hand` and `method`
 declarations are visible in the whole file, including above their declaration.
 
 ```
-hand:con println(string text)
-
 method greet(string name) {
-    println("Hello, " + name + "!")
+    Shell.PrintLine("Hello, " + name + "!")
 }
 
 greet("Coyote")

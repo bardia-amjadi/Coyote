@@ -1,61 +1,59 @@
-# Vision UI (0.12.0, Gen One preview)
+# Vision UI: windows from XML
 
-Vision is Coyote's GUI framework: windows are described in XML, the code behind them is a Coyote class, and the controls
-are **native Windows controls** (Win32 STATIC / BUTTON / EDIT). It is the library `VisionUI` (`use "VisionUI"`), an
-**optional component**: the installer offers it separately, `libs/visionui.lib` is all it needs.
+Vision UI is Coyote's GUI framework. You describe a window in an **XML file**, write the logic in a **Coyote class**, and Vision turns
+the XML into native Windows controls. It is the library `VisionUI` (`use "VisionUI"`).
 
-Status: **Windows only** (Android comes later). Everything except the Win32 drawing was run on Linux through a headless backend
-(the same code path, no screen). The Win32 backend compiles warning-free with MinGW and links into `pvm.exe`, but it has
-**never been run on real Windows**: `selftest\run-selftest.bat` has a Vision step for that (see `docs/windows-verification.md`).
+> **Status.** Windows is the target. Everything except the actual Win32 drawing runs on Linux through a *headless backend* (same code, no screen),
+> and that is what the tests use. The Win32 code (all controls, dialogs, Table/Tree/Tabs) compiles but **has not been run on real Windows yet**;
+> see [windows-verification.md](windows-verification.md). Android is not available.
 
-## A project
+**On this page:** [A first project](#a-first-project) · [The window file](#the-window-file) · [Controls](#controls) · [Layout](#layout) ·
+[Bindings and events](#bindings-and-events) · [Styles, designs and components](#styles-designs-and-components) · [Dialogs](#dialogs) ·
+[Several windows](#several-windows) · [The designer](#the-designer) · [Code reference](#code-reference) · [Limits](#limits)
 
-`cpm init MyApp --vision` creates it (needs no network; run `cpx`/`coyote` from the project folder):
+## A first project
 
 ```
-MyApp.cyproj            requires ["VisionUI"]
-appsettings.json
-src/main.coy
-windows/MainWindow.xml
-windows/MainWindow.xml.coy
+mkdir MyApp && cd MyApp
+cpm init MyApp --vision        # creates the project in the current folder; needs no network; --vui is the same
+coyote run src/main.coy
 ```
 
-(The project file is `.cyproj` like every Coyote project.)
+This creates (the folder names are fixed; Vision looks for them):
+
+```
+MyApp.cyproj          the project file, "projectType": "windows-app-vui", requires ["VisionUI"]
+appsettings.json      settings, read with app.Configuration
+src/main.coy          starts the application
+windows/              one XML file per window, plus MainWindow.xml.coy (the code of that window)
+models/               your own components (reusable pieces of XML, see below)
+styles/               style packs: every design pack that is installed, plus your own
+```
 
 **src/main.coy**
 ```
 use "Standard"
 use "VisionUI"
-use "MyApp.Windows"           # the namespace of MainWindow.xml.coy (= ns="..." in the XML)
+use "MyApp.Windows"                      # the namespace of the window code (the ns="..." of the XML)
 
 var builder = ApplicationBuilder.Create()
 builder.Configuration.Setup("appsettings.json")
 var app = builder.Build()
 
-app.Map("~/windows/MainWindow.xml", new MainWindow())   # the first mapped window is the main window
-
+app.Map("~/windows/MainWindow.xml", new MainWindow())    # the first window mapped is the main window
 app.Run()
 ```
-`~` is the folder of `appsettings.json` (the working directory when no settings file was loaded). Run from the project folder:
-`coyote run src/main.coy`.
-
-**appsettings.json** - JSON, read by the small forgiving reader in VisionUI (comments, a missing comma and trailing commas are accepted):
-```
-{ "Targeting": { "Platform": "Windows" }, "Logging": { "Level": "Information" } }
-```
-`Targeting.Platform` must be `Windows` (anything else is an error for now). `Logging.Level`: Trace, Debug, Information, Warning, Error, None
-(`app.Log.Info(...)` etc. print `[info] ...`). Read your own values with `app.Configuration.Get("A.B", "default")`, `GetInt`, `GetBool`.
+`~` is the folder of `appsettings.json`.
 
 **windows/MainWindow.xml**
-```
+```xml
 <Window ns="MyApp.Windows" name="MainWindow">
     <Meta>
         <Basic title="Main Window" width="480" height="320" />
-        <Import src="VisionUI.Packages.Designs.Material" />
+        <Import src="VisionUI.Designs.Material" type="Style" />
     </Meta>
-    <Label text="Hello World" />
-    <Label id="counterLabel" text="You clicked $Model.Counter times" visible="false" />
-    <Button text="Click Me" onClick="ButtonClicked" attach="counterLabel" />
+    <Label text="Clicked $Model.Counter times" />
+    <Button text="Click me" onClick="Clicked" />
 </Window>
 ```
 
@@ -68,122 +66,101 @@ use "VisionUI"
 public class MainWindow : Window {
     constructor() {
         here.Model.Set("Counter", 0)
-        here.Handle("ButtonClicked", (EventArgs e) : EventResults => here.ButtonClicked(e))
+        here.Handle("Clicked", (EventArgs e) : EventResults => here.Clicked(e))
     }
-    method ButtonClicked(EventArgs e): EventResults {
-        int n = here.Model.GetInt("Counter") + 1
-        here.Model.Set("Counter", n)
-        e.Attached[0].Visible = true
+    method Clicked(EventArgs e): EventResults {
+        here.Model.Set("Counter", here.Model.GetInt("Counter") + 1)
         return EventResults.Handled
     }
 }
 ```
 
-### Why it differs from the first sketch
-The sketch used `here.Counter++` on a property and `onClick` as a method name. Coyote has no reflection (the language is frozen), so the XML
-cannot look up a property or a method by name. Vision therefore uses two small, explicit tables instead:
-* **`Model`** (`ViewModel`): named values. `$Model.Counter` in the XML reads `Model.Get("Counter")`; `Model.Set` refreshes the window.
-* **`Handle(name, fn)`**: connects the name in `onClick="ButtonClicked"` to code. Alternative: override `OnEvent(string handlerName, EventArgs e)` and `switch` on the name.
+Two small tables connect XML and code, because Coyote has no reflection: the **Model** (named values: `$Model.Counter` in XML reads `Model.Get("Counter")`,
+`Model.Set` redraws the window) and **Handle(name, fn)** (connects `onClick="Clicked"` to a function).
+`appsettings.json` is `{ "Targeting": { "Platform": "Windows" }, "Logging": { "Level": "Information" } }`
+(levels: Trace, Debug, Information, Warning, Error, None). Your own values: `app.Configuration.Get("A.B", "default")`, `GetInt`, `GetBool`.
 
-Reflection-based binding (`here.Counter` directly) is a possible Gen One language addition; it needs your decision because the language is frozen.
+## The window file
 
-## Windows App (VUI): the project type (0.12.0)
+The root is `<Window ns="Namespace" name="ClassName" [onClosing="Handler"] [onLoad="Handler"] [onResize="Handler"]>`. Its children: one `<Meta>`, then controls.
 
-`"projectType": "windows-app-vui"` in the `.cyproj` (values: `console-app`, `library`, `windows-app-vui`). It is what
-**New Project > Windows App (VUI)** in Coyote Studio and `cpm init Name --vision` (alias `--vui`) create. The default is a
-**Hello World with a counter**: an accent banner, a big `$Model.Counter`, a message line and three buttons (`-`, `Count up`, `Reset`).
-`MainWindow.xml.coy` is the child of `MainWindow.xml`: Studio shows it nested under the XML in the project tree (click the arrow),
-and the VS Code extension turns on `explorer.fileNesting` for `*.xml` -> `${capture}.xml.coy`.
+```xml
+<Meta>
+    <Basic title="Settings" width="480" height="320" />        <!-- window title and client size (default 480 x 360) -->
+    <Import src="VisionUI.Designs.Material" type="Style" />     <!-- a design/style pack -->
+    <Import src="MyApp.Models.Components.WarningButton" type="Component" />   <!-- a component of yours -->
+</Meta>
+```
 
-## Styling attributes (0.12.0)
+**Every page imports what it uses.** A style pack or component that is not imported is an error that names the line. `type` is `Style` (a pack from `styles/`
+or a built-in design such as `VisionUI.Designs.Material`, `.Ocean`, `.Dark`), `Component`, or `Design` (a built-in design by its full name, `VisionUI.Packages.Designs.Ocean`).
+Comments are `<!-- ... -->` only (`#` comments are not XML). Mistakes (unknown element, unclosed tag, unknown `attach` id, non-numeric size) are reported as `file: line N: message`.
 
-On any control: `fontSize` (points), `bold`, `color`, `background`, `margin`, `align` (`left|center|right|stretch`), `valign` (`middle`).
-Colors: `#RGB`, `#RRGGBB` or `accent`, `foreground`, `background`, `muted`, `surface`, `white`, `black`. Buttons: `style="secondary"`
-(soft tinted button; `primary` is the default look) with rounded corners. `&#8722;` / `&#x2212;` numeric entities work in the XML.
-`Dump()` prints `style=size,bold,color,background,align,valign` for styled controls.
+## Controls
 
-## The XML
-Root `<Window ns="..." name="...">`. Children: `<Meta>` then controls.
+Every control also accepts the [common attributes](#common-attributes). Events are listed with each control; the handler receives an `EventArgs`.
 
-| Element | What | Attributes |
-|---|---|---|
-| `<Meta><Basic title width height />` | window title and client size (default 480 x 360) | |
-| `<Meta><Import src="..." />` | design: `VisionUI.Packages.Designs.Default` (system look), `.Material`, `.Dark` | |
-| `<Label>` | text | `text` |
-| `<Button>` | push button | `text`, `onClick` |
-| `<TextBox>` | one-line edit box | `text`, `onChange` |
-| `<CheckBox>` | check box | `text`, `checked`, `onChange`, `onClick` |
-| `<StackPanel orientation="vertical\|horizontal" spacing="8">` | layout container, may nest | |
+| Element | What it is | Own attributes | Events |
+|---|---|---|---|
+| `Label` | text | `text` | `onClick`, `onDoubleClick` |
+| `Heading` | a label in a bigger bold font | `text`, `level` (1-3) | |
+| `Badge` | a small coloured pill | `text` | |
+| `Button` | push button | `text`, `style="secondary"` | `onClick`, `onFocus`, `onBlur` |
+| `Link` | clickable text | `text` | `onClick` |
+| `TextBox` | one-line edit box | `text`, `multiline`, `password`, `readonly` | `onChange`, `onKeyDown`, `onFocus`, `onBlur` |
+| `TextArea` | multi-line edit box | `text`, `rows` (lines shown, default 5), `readonly` | same as TextBox |
+| `PasswordBox` | edit box that hides its text | `text` | same as TextBox |
+| `NumberBox` | number edit box | `text`, `readonly` | `onChange` |
+| `DatePicker` | calendar drop-down, text is `yyyy-MM-dd` | `text` | `onChange` |
+| `CheckBox` | check box | `text`, `checked` | `onChange`, `onClick` |
+| `RadioButton` | one of a group | `text`, `group`, `checked` | `onChange` |
+| `ToggleButton` | on/off switch | `text`, `checked` | `onChange` |
+| `Slider` | position | `min`, `max`, `value` | `onChange` |
+| `ProgressBar` | progress | `min`, `max`, `value` | |
+| `ComboBox` | drop-down list | `items="A,B,C"` or `<Item text="A"/>`, `selected` | `onSelect` |
+| `ListBox` | list | `items`, `selected` | `onSelect`, `onDoubleClick` |
+| `Table` | rows and columns | `<Column title width/>`, `<Row cells="a,b"/>` or `<Row><Cell>a</Cell>..</Row>`, `selected` | `onSelect`, `onDoubleClick` |
+| `Tree` | expandable tree | `<Node text="..."><Node .../></Node>`, `selected` | `onSelect`, `onDoubleClick` |
+| `Tabs` | tab pages | `<Tab title="...">controls</Tab>`, `selected` | `onSelect` |
+| `Separator` | thin line | | |
+| `Spacer` | empty space (weight 1 by default) | `weight`, `width`, `height` | |
 
-Common attributes: `id` (find it with `window.Find("id")`), `visible`, `enabled`, `width` (pixels or `stretch`), `height`, `attach="id1,id2"`
-(the controls arrive in `e.Attached[0]`, `e.Attached[1]` ...). The text of a `<Button>x</Button>` element can also be its inner text.
-Unknown elements, unclosed tags, unknown `attach` ids and non-numeric sizes are errors with `file: line N: message`.
+Tables and trees have the selected index in `Value`; in code `table.AddRow(array)`, `Clear()`, `Cell(row, col)`, `Count`. A tree's index counts its nodes top to bottom.
 
-### Bindings
-In `text`, `visible`, `enabled` and `checked`, `$Model.Name` is replaced by `Model.GetString("Name")` (several per text are allowed). A **text box whose
-text is exactly `$Model.Name`** is two-way: typing writes the model; a **check box with `checked="$Model.Flag"`** likewise. `visible="$Model.Show"` accepts a boolean or `"true"`.
+### Common attributes
 
-### Layout
-No coordinates: controls are placed top to bottom with the design's padding and spacing. Labels, text boxes and check boxes stretch across the
-window; buttons are 140 px wide (or as wide as their text) unless `width` says otherwise; hidden controls take no room. A horizontal `StackPanel`
-uses automatic widths (label: 8 px per character, button 120+, text box 200). Resizing the window lays it out again. All sizes are device-independent pixels (96 dpi); the Win32 backend scales them.
-
-### Designs
-`Default`: the system look. `Material` (light gray-white, purple accent, Segoe UI 10) and `Dark`: window background, text colour and font are set,
-and **buttons are drawn flat in the accent colour** (owner-drawn, white text, darker while pressed). Labels and check boxes follow the colours; the edit box stays white.
-A design is chosen when the window is created; changing it later is not supported.
-
-## API
-* `ApplicationBuilder.Create()`, `.Configuration` (`Setup(path)`, `SetupText(json)`, `Get/GetInt/GetBool`, `BaseDirectory`), `.Build()`.
-* `Application`: `Map(path, window)`, `MapText(xml, sourceName, window)`, `Prepare()` (create + show the main window), `Run()` (event loop; returns 0), `Open(name)`, `WindowNamed(name)`, `Dispatch(event)`, `Log`, `Configuration`.
-* `Window`: `Model`, `Find(id)`, `Handle(name, fn)`, `OnEvent`, `OnClosing(e)` (return `EventResults.Cancel` to keep the window), `Close()`, `Refresh()`, `Title`, `Width`, `Height`, `Dump()`.
-  `onClosing="Name"` on the `<Window>` element names a handler for closing.
-* `Control`: `Id`, `Kind`, `Text`, `Visible`, `Enabled`, `Checked` (properties), `Click()`, `Type(text)` (simulate the user).
-* `EventArgs`: `Source`, `Sender`, `Name` (`click`, `change`, `closing`), `Value` (new text / "true"/"false"), `Attached`, `Find(id)`. `EventResults`: `Handled`, `Unhandled`, `Cancel`.
-* A handler that throws is logged (`[error] window X: handler 'Y' failed: ...`) and the program continues; an unknown handler name logs a warning.
-
-## The `ui` host module
-Permission `ui` (granted by `coyote run`, Studio and `pvm --allow-all`). Use it through `UiHost` (VisionUI) only; it is the thin layer under the library:
-`windowCreate/Show/Close/SetTitle/SetTheme/ClientSize`, `controlCreate/SetText/GetText/SetVisible/GetVisible/SetEnabled/GetEnabled/SetChecked/GetChecked/SetBounds/Bounds`,
-`nextEvent(waitMs)`, `simClick/simSetText/simClose`, `backend()`.
-Events are TAB-separated strings: `click<TAB>ctl`, `change<TAB>ctl`, `close<TAB>win`, `resize<TAB>win<TAB>w<TAB>h`, `quit`.
-
-* **Win32 backend** (Windows): real top-level windows; `nextEvent` pumps messages (tab navigation works; DPI aware, sizes scaled; the exe manifest gives modern control styling).
-  `WM_CLOSE` becomes a `close` event and the program decides (`Window.Close`). `nextEvent` returns `quit` when the last window is gone.
-* **Headless backend** (every other system, or Windows with `COYOTE_UI=headless`): the same model without a screen; `nextEvent` returns `quit` as soon as no event is pending,
-  so `app.Run()` ends by itself. This is what the regression tests use (`tests/cases/vision_*.coy`).
-* The `ui` hosts are **not native yet**: `coyote-llvm` builds Vision programs as a bundled-PVM executable (with the usual note).
-
-## 0.16.0: more controls, events, designs
-
-**Controls** (XML element names): `ProgressBar`, `Slider`, `ComboBox`, `ListBox`, `RadioButton`, `Separator`, `Card`, and `TextBox` with `multiline` / `password`. `StackPanel` takes `padding`; `Card` and a stack with a `background` draw a panel.
-**Events**: `onFocus`, `onBlur`, `onDoubleClick`, `onKeyDown`, `onSelect` on controls; `onLoad` and `onResize` on the window.
-**Designs**: `Light`, `Ocean`, `Forest`, `Rose` besides the earlier ones (`design="Ocean"` on the window).
-**Resize fix**: windows now repaint their controls on resize and maximize (class styles CS_HREDRAW/CS_VREDRAW, clipped children, explicit invalidation). This is Windows-only code and has not been run on Windows.
-**Designer**: grouped toolbox, typed property editors, design picker. Tests: `tests/cases/vision_controls.coy`.
-
-## 0.18.0: layout system and more controls
-
-The designer is only a wizard for the XML file: everything it does can be typed by hand.
-
-**Common attributes (every control):** `margin` and `padding` take `8` (all sides), `8,4` (left+right, top+bottom) or `left,top,right,bottom`; `minWidth`, `maxWidth`, `minHeight`, `maxHeight`; `valign` (`top`, `center`, `bottom`, `stretch`); `align` (`left`, `center`, `right`, `stretch`); `weight` (see StackPanel); `gap` (same as `spacing`).
-
-**Layout containers**
-
-| Element | What it does |
+| Attribute | Meaning |
 |---|---|
-| `StackPanel` / `Card` / `Panel` | one direction (`orientation`), `spacing`/`gap`. A child with `weight="1"` takes the space that is left over (shared by weight). |
-| `Toolbar`, `StatusBar` | horizontal stack with a surface background, stretched to the full width. |
-| `Grid` | `columns="100,*,2*"` and `rows="auto,*"`: a number is pixels, `auto` fits the content, `*` / `2*` share what is left. Children say `row`, `col`, `rowSpan`, `colSpan`. A cell outside the grid is an error that names the line. |
-| `DockPanel` | children say `dock="top\|bottom\|left\|right\|fill"`; they are placed in order, the last `fill` takes the rest. |
-| `WrapPanel` | children flow left to right and wrap. |
-| `Tabs` | `<Tabs><Tab title="General">...</Tab></Tabs>`; `selected` is the open tab, `onSelect` fires when it changes. |
-| `GroupBox` | with children it is a framed stack. |
-| `Spacer` | empty space; `weight` defaults to 1, so it pushes the controls after it to the end of a row. |
+| `id` | name to find the control: `window.Find("id")` |
+| `visible`, `enabled` | `true`, `false` or `$Model.Name`; hidden controls take no room |
+| `width` | pixels, or `stretch`; `height` pixels; `minWidth`, `maxWidth`, `minHeight`, `maxHeight` |
+| `margin`, `padding` | space outside / inside. `8` = all sides, `8,4` = left+right and top+bottom, `1,2,3,4` = left, top, right, bottom |
+| `align` | `left`, `center`, `right`, `stretch` (horizontal) |
+| `valign` | `top`, `center` (or `middle`), `bottom`, `stretch` |
+| `weight` | in a stack: share of the free space (`0` = natural size) |
+| `fontSize`, `bold`, `color`, `background` | look. Colours: `#RGB`, `#RRGGBB`, or `accent`, `foreground`, `background`, `muted`, `surface`, `white`, `black` (and `success`, `danger`, `warning`, `info` in packs that define them) |
+| `style` | a named style, or several: `style="Material.Primary,Material.Wide"` |
+| `attach="id1,id2"` | the controls arrive in `e.Attached[0]`, `e.Attached[1]`... |
 
-A window with one `Grid`, `DockPanel` or `Tabs` as its only child lets it fill the whole window.
+Text can also be the inner text of a button. Numeric entities such as `&#8722;` work.
 
-**New controls:** `TextArea` (`rows`), `Table` (`<Column title width/>`, `<Row cells="a,b"/>` or `<Row><Cell>..</Cell></Row>`; code: `AddRow`, `Clear`, `Cell(r, c)`, `Count`, `Value` = selected row, events `onSelect`/`onDoubleClick`), `Tree` (`<Node text="..."><Node .../></Node>`; `Value` = index in the flattened list), `Heading` (`level` 1-3), `Badge`, `PasswordBox`.
+## Layout
+
+No coordinates. A container places its children; you choose the container.
+
+| Container | How it places children |
+|---|---|
+| `StackPanel` (`Card`, `Panel`) | in one direction: `orientation="vertical"` (default) or `horizontal`; `spacing` (or `gap`) between children. A child with `weight="1"` takes the free space (shared by weight). `Card` has a surface background and padding. |
+| `Toolbar`, `StatusBar` | a horizontal stack with a surface background across the full width |
+| `Grid` | `columns="100,*,2*"`, `rows="auto,*"`: a number is pixels, `auto` fits the content, `*`/`2*` share what is left. Children say `row`, `col`, `rowSpan`, `colSpan` (counting from 0). A cell outside the grid is an error. |
+| `DockPanel` | each child says `dock="top"`, `bottom`, `left`, `right` or `fill`; children are placed in order and `fill` takes the rest |
+| `WrapPanel` | children flow left to right and start a new line when full |
+| `Tabs` | one `<Tab>` page is shown at a time |
+| `GroupBox` | a framed stack (when it has children) |
+
+Rules worth knowing: in a vertical stack labels, edit boxes and lists stretch across the width, buttons are 140 px (or as wide as their text) unless `width` is given;
+in a horizontal stack widths are automatic (label 8 px per character, button 120+, edit box 200). A window with one `Grid`, `DockPanel` or `Tabs` as its only child lets it fill the window.
+Resizing lays everything out again. Sizes are device-independent pixels (96 dpi).
 
 ```xml
 <DockPanel gap="6">
@@ -199,27 +176,79 @@ A window with one `Grid`, `DockPanel` or `Tabs` as its only child lets it fill t
 </DockPanel>
 ```
 
-**Not there yet:** scroll views, menus, tooltips, images, and a tree with collapsible state in code. The Win32 versions of Table/Tree/Tabs were not run on Windows.
+## Bindings and events
 
-## 0.17.0: dialogs, controls, styles, components, folders, multi-window
+* **Bindings.** In `text`, `visible`, `enabled`, `checked`, `value` and `selected`, `$Model.Name` is replaced by the model value (several per text are allowed). A text box whose text is exactly `$Model.Name`,
+  or a check box with `checked="$Model.Flag"`, is **two-way**: the user's input is written back to the model.
+* **Handlers.** `onClick="Name"` calls the function registered with `here.Handle("Name", fn)`; alternatively override `OnEvent(string handlerName, EventArgs e)` and `switch` on the name.
+  A handler returns `EventResults.Handled`, `Unhandled` or (closing) `Cancel`. A handler that throws is logged (`[error] window X: handler 'Y' failed: ...`) and the program continues; an unknown handler name logs a warning.
+* **Window events:** `onLoad`, `onResize`, `onClosing` (return `Cancel` to keep the window open).
+* **`EventArgs`:** `Source` (the control), `Sender`, `Name` (`click`, `change`, `focus`, `blur`, `dblclick`, `key`, `load`, `resize`, `closing`; a selection in a list, combo box, table, tree or tab is a `change`), `Value` (new text, `"true"`/`"false"`, or the selected entry), `Index` (selected index), `Key` (key code for `key`), `Attached`.
 
-**Dialogs** (`VisionUI.Dialogs`): `Dialogs.OpenFile(title, filter)`, `Dialogs.SaveFile(...)`, `Dialogs.Folder(title)`, `Dialogs.Message(title, text)`; they return the chosen path or an empty string. On Windows they are the native Win32 dialogs; the headless backend answers from a script (used by the tests).
+## Styles, designs and components
 
-**New controls:** `GroupBox`, `Link`, `Toggle`, `Number`, `DatePicker` (plus the controls of 0.16.0). All are in the designer palette and can be dragged onto a window.
+**Designs** set the window colours, font and spacing. Built in: `Default` (system look), `Material`, `Dark`, `Light`, `Ocean`, `Forest`, `Rose`.
+**Style packs** (the `styles/` folder) add a design *and* named styles; installed packs: Material, Bootstrap, Fluent, Nord, Solarized, Dracula, Sunset, Midnight (the setup program installs them as components; `cpm init --vision` copies Material and Bootstrap).
+A design is chosen when the window is created.
 
-**Folder structure of a Vision project:** `src/` (code), `windows/` (one XML file per window), `models/` (components), `styles/` (every installed style pack plus your own). `cpm init --vision` writes it.
+A **style** is a bundle of attributes for one kind of control:
+```xml
+<Style ns="Material.Label" base="x:Label"><Attribute color="muted"/></Style>
+```
+`base="x:Label"` means "every Label". Use it with `style="Material.Label"`, or give several (`style="A,B"`, later ones win). `default="true"` on a style applies it to every control of that base automatically.
 
-**Imports:** every page imports what it uses: `<Import src="VisionUI.Designs.Material" type="Style">` and `<Import src="MyApp.Models.Components.WarningButton" type="Component">`. A style or component that is not imported is an error.
+A **component** is your own reusable control, kept in `models/`:
+```xml
+<Component ns="MyApp.Models.Components" name="WarningButton">
+    <Meta>
+        <Basic title="Warning button" />
+        <Attributes>
+            <Normal allow="text,id,name" deny="width" />   <!-- which attributes the designer offers -->
+            <Events allow="*" />
+        </Attributes>
+    </Meta>
+    <Button style="secondary" width="90" />
+</Component>
+```
+Import it (`type="Component"`), then use it as `<WarningButton text="Careful" />`.
 
-**Styles:** `<Style ns="Material.Label" base="x:Label"><Attribute color="muted"/></Style>`; use `style="A,B"` on a control. `default="true"` styles apply to every control of the base type. The packs (Material, Bootstrap, Fluent, Flat, ...) are generated by `tools/make_style_packs.py` into `vision/styles/` and installed as components.
+## Dialogs
 
-**Components:** `<Component ns="MyApp.Models.Components" name="WarningButton"><Meta><Basic title="..."/><Attributes><Normal allow="text,id,name" deny="width"/><Events allow="*"/></Attributes></Meta><Button style="secondary" width="90"/></Component>`. `allow`/`deny` decide what the designer property grid offers; `*` means all.
+`Dialogs` (in `VisionUI`) belongs to a window; each call returns `""` when the user cancels. Filters look like `"Text (*.txt)|*.txt|All files|*.*"`.
 
-**Multi-window apps:** open a second window from code (template `templates/vui/multiwindow`). **Designer:** drag from the palette, a property grid grouped by kind (Basic, Layout, Style, Events), and a component/pack browser. The canvas does not yet preview pack styles.
+```
+string path = Dialogs.OpenFile(here, "Open a file", "Text (*.txt)|*.txt|All files|*.*", "")
+string save = Dialogs.SaveFile(here, "Save as", "Text (*.txt)|*.txt", "", "notes.txt")
+string dir  = Dialogs.BrowseFolder(here, "Choose a folder")
+if (Dialogs.Confirm(here, "Delete it?", "Delete")) { ... }            # Yes / No
+Dialogs.Info(here, "Saved.", "Notes")
+int answer = Dialogs.Message(here, "Keep changes?", "Notes", 3, 32)    # buttons 0 OK, 1 OK/Cancel, 3 Yes/No/Cancel, 4 Yes/No; icon 16 error, 32 question, 48 warning, 64 info
+```
+Results: `Dialogs.Ok`, `Cancel`, `Yes`, `No`. In tests (headless) the answers come from `Dialogs.Answer("...")`, in order.
 
-**Limit:** `#` comments are not supported in the XML; use `<!-- -->`.
+## Several windows
 
-## Not there yet (Gen One, in this order of likelihood)
-Android; timers/`async` work from UI code (one thread, so a long handler freezes the window); more controls (list, combo box, image, menu, tabs, grid layout); dialogs from XML;
-reflection-style binding; styles in files; compile-time check of handler names; Studio designer and templates in the Studio "New project" dialog; the new Visual-Studio-style installer
-(this version only adds a plain "Vision UI" component to the existing installer).
+Map every window in `main.coy` (`app.Map(path, new SettingsWindow())`); the first is the main window, the others are opened by name with `app.Open("SettingsWindow")`
+(call `app.Prepare()` first if you open from outside `Run`). The template `multiwindow` shows it (`cpm init MyApp --template vui/multiwindow`, or Studio: New Project, Windows App (VUI)).
+
+## The designer
+
+In Coyote Studio, open a `windows/*.xml` file and press `Ctrl+Shift+V` (or the *Designer* button). **The designer is only a wizard for the XML file**: it reads and writes exactly the file described above, so
+everything it does you can do by hand, and everything you type by hand it understands. You can drag controls from the toolbox onto the window (or into containers), move them, edit properties in the property grid
+(grouped: Basic, Layout, Style, Events; the grid offers `row`/`col` inside a Grid, `dock` inside a DockPanel, `weight` inside stacks), pick a design or style pack, and add your components.
+It previews the window with the chosen design; it does not preview the styles of a pack yet.
+
+## Code reference
+
+* `ApplicationBuilder.Create()`, `.Configuration` (`Setup(path)`, `SetupText(json)`, `Get/GetInt/GetBool`, `BaseDirectory`), `.Build()`.
+* `Application`: `Map(path, window)`, `MapText(xml, sourceName, window)`, `Prepare()`, `Run()` (event loop, returns 0), `Open(name)`, `WindowNamed(name)`, `Dispatch(event)`, `Log`, `Configuration`, `Styles`.
+* `Window`: `Model`, `Find(id)`, `Handle(name, fn)`, `OnEvent`, `OnClosing(e)`, `Close()`, `Refresh()`, `Title`, `Width`, `Height`, `Dump()` (a text picture of the window, used by tests).
+* `Control`: `Id`, `Kind`, `Text`, `Visible`, `Enabled`, `Checked`, `Value`, `SelectedText`, `Count`, `SetItems`, `AddRow`, `Clear`, `Cell`, `Focus()`, `Select(i)`, and for tests `Click()`, `Type(text)`, `DoubleClick()`, `PressKey(code)`.
+* The `ui` host module is the thin layer under the library (`UiHost`); use `VisionUI`, not the host directly. Permission `ui` is granted by `coyote run` and Studio.
+  The Win32 backend runs real windows; the headless backend (every other system, or `COYOTE_UI=headless`) ends `app.Run()` by itself when no event is pending.
+  `coyote-llvm` builds Vision programs as a bundled-PVM executable (the UI hosts are not native yet).
+
+## Limits
+
+Not available: scroll views, menus, tooltips, images, timers or `async` work from UI code (one thread: a long handler freezes the window), Android, reflection-style binding (`here.Counter`),
+checking handler names at compile time, a pack-style preview in the designer, generic methods in classes (language limit). Win32 behaviour has not been verified on Windows.

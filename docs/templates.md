@@ -1,4 +1,4 @@
-# Project templates (0.14.0)
+# Project templates
 
 A **template** is a whole project folder in one file, `<Name>.cytpl` (strict JSON), so a project can be saved, shared and used for new projects.
 

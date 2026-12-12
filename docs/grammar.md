@@ -1,4 +1,4 @@
-# Coyote 0.8 — formal grammar (language freeze candidate)
+# Formal grammar (language frozen since 0.8)
 
 This is the grammar of the language as the 0.8 parser accepts it. From the freeze on (see [compatibility](compatibility.md)) the constructs
 below only change in backward-compatible ways until a new major generation. The parser (`src/compiler/parser.cpp`) is the final authority; if

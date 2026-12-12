@@ -1,4 +1,4 @@
-# ML (Middle Language) specification — versions 1 to 12
+# ML (Middle Language) specification
 
 ML is the textual, versioned interface between the Coyote compiler and execution backends. The
 compiler (`coyote`) emits it; the PVM (`pvm`) loads, verifies and executes it. The two programs

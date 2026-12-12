@@ -1,4 +1,6 @@
-# Coyote: handoff for the next chat / AI (state at 0.14.0, 2026-12-06; sections 1-6 were written at 0.10.2)
+# Project history and status (handoff notes)
+
+> **Start with [AGENTS.md](../AGENTS.md)** (rules, repo map, build/test commands) and [docs/index.md](index.md) (what to read for which task). This page is the dated history: what each version added and what is still unverified. Sections 1-6 were written at 0.10.2 and are kept for context; where they disagree with AGENTS.md or the version notes below, those win. Current version: see `VERSION` (0.18.x).
 
 > **0.14.0:** solutions (`.cysln`, `src/pkg/solution.*`, `cpx` solution mode, `cpm sln`) and project templates (`.cytpl`, `src/pkg/template.*`, `cpm template`, `cpm init --template`), both in the new Studio. Docs: `docs/solutions.md`, `docs/templates.md`; tests: `tests/solutions/`, the template checks in `tests/run.sh`. Nothing new to stage: cpm/cpx are already in the installer; Studio ships as before. Not verified on Windows. Next: Android target, real Windows run of the installer, compiled libs.
 > **0.18.0:** Vision layout system (Grid, DockPanel, WrapPanel, Tabs, Spacer, weights, per-side margin/padding, min/max) and controls TextArea, Table, Tree, Heading, Badge; designer palette/property grid/canvas for all of them; new website theme. Win32 Table/Tree/Tabs unverified.
@@ -15,13 +17,11 @@ and `docs/windows-verification.md`. The owner is **Bardia Amjadi**; he gives sho
 
 ## 1. What Coyote is
 Own programming language + toolchain, all C++17: compiler (`coyote`) -> textual ML -> PVM (`pvm`, the reference interpreter); native backend
-`coyote-llvm` (ML -> LLVM IR + a C runtime -> clang); package/project tools `cpx` (projects, `.cyproj`), `cpm`, `cdt`; Coyote Studio (Electron
-IDE); VS Code extension; Inno Setup installer; GitHub Actions (`.github/workflows/ci.yml` is **user-supplied: never touch it**; `tests.yml` is ours).
+`coyote-llvm` (ML -> LLVM IR + a C runtime -> clang); package/project tools `cpx` (projects, `.cyproj`), `cpm`, `cdt`; Coyote Studio (Tauri 2 desktop IDE in `studio-next/`; the Electron Studio is legacy); VS Code extension; one Tauri setup app (`installer-app/`; the Inno Setup script is legacy); GitHub Actions (`ci.yml`, `tests.yml`, `pages.yml`; since 0.13 the owner allows editing them, but none has ever run).
 Language: source `.coy`; project `.cyproj`; name is spelled **Coyote** (never "Cayote"). Standard libs in `stdlib/` (Coyote source, compiled into the build).
 
 ## 2. Standing rules from the owner
-* Every delivery: bump `VERSION`, run `node tools/version.js sync`, document every feature (`docs/`, `README.md`, `FORAI.md` note, `docs/testing.md`), and **end with a source tarball**
-  (copy the tree to `coyote-X.Y.Z`, `tar --exclude=.git --exclude=build --exclude='b*' (build dirs) --exclude=node_modules`, send with SendUserFile).
+* Every delivery: bump `VERSION`, run `node tools/version.js sync`, document every feature (`docs/`, `README.md`, `FORAI.md` note, `docs/testing.md`), and **send the changed files as a zip** with their true project-relative paths (files newer than the previous zip; no `node_modules`, `target`, `dist`, `.git`) via SendUserFile.
 * Be honest about what was and was not verified. **Nothing has ever been run on real Windows or on GitHub Actions; Studio and the VS Code extension were never run.**
 * Do not touch `assets/brand/cayote-logo-showcase.png`. Commit messages (if git is used) end with the attribution lines the system gives.
 * **Motto: "don't trust the PVM, worry about LLVM".** Native must behave exactly like the PVM (stdout, stderr, exit code). If native differs: hotfix `X.Y.Z.9` first.

@@ -1,4 +1,9 @@
-# Coyote Studio and the Windows installer
+# Coyote Studio (classic, Electron): legacy
+
+> **Legacy.** This page describes the old Electron-based Studio in `studio/`. It is **no longer built by CI and no longer shipped**; it cannot read XML project files.
+> The current editor is described in [studio-next.md](studio-next.md). This page is kept for reference until the folder is deleted.
+
+(Original text follows.)
 
 **Coyote Studio** is a desktop IDE (Electron + Monaco) that uses the same toolchain as the command line:
 `coyote` (diagnostics, build, run), `cdt` (format), `cpx` (project workflows), `cpm` (packages), `coyote-llvm` (native executables) and `pvm --debug` ([debugging](debugging.md)).
