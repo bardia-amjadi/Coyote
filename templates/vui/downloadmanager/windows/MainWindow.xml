@@ -1,0 +1,32 @@
+<Window ns="$namespace$.Windows" name="MainWindow" onLoad="Loaded" timer="100" onTimer="Tick" onClosing="Closing">
+    <Meta>
+        <Basic title="$projectname$" width="760" height="460" />
+        <Import src="VisionUI.Designs.Material" type="Style" />
+    </Meta>
+
+    <DockPanel gap="8" padding="12">
+        <Grid dock="top" columns="*,90,90" gap="8">
+            <TextBox id="url" col="0" text="" onEnter="AddClicked" />
+            <Button id="add" col="1" text="Add" onClick="AddClicked" />
+            <Button id="folder" col="2" text="Folder..." onClick="FolderClicked" />
+        </Grid>
+        <Toolbar dock="top">
+            <Button id="startPause" text="Pause" width="90" onClick="StartPauseClicked" />
+            <Button id="cancel" text="Cancel" width="90" onClick="CancelClicked" />
+            <Button id="remove" text="Remove" width="90" onClick="RemoveClicked" />
+            <Spacer />
+            <Button id="clear" text="Clear finished" width="120" onClick="ClearClicked" />
+        </Toolbar>
+        <StatusBar dock="bottom">
+            <Label text="$Model.Status" />
+        </StatusBar>
+        <Table id="list" dock="fill" onSelect="Picked">
+            <Column title="File" width="230" />
+            <Column title="State" width="90" />
+            <Column title="Progress" width="80" />
+            <Column title="Size" width="110" />
+            <Column title="Speed" width="90" />
+            <Column title="Message" width="140" />
+        </Table>
+    </DockPanel>
+</Window>

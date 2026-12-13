@@ -31,3 +31,6 @@ The user's folder is `$COYOTE_TEMPLATES`, else `~/coyote/templates`.
 
 * **New Project** shows the built-in templates and yours (export and delete icons on your tiles); the **Import template…** tile reads a `.cytpl`.
 * Project view → **Templates**: *Save project as template…* (into your folder), *Export as template file…*, *Import template file…*. The same commands are in the palette (`Template: …`).
+
+## Download manager (0.19.0)
+`cpm init MyDownloads --template vui/downloadmanager` (Studio: New Project, Windows App (VUI), Download manager). A queue of `http://` downloads with Standard.Net: add by URL (Enter), pause/resume (Range), cancel, remove, clear finished, two at a time, list saved to `Downloads.Folder` (`appsettings.json`). It uses the window `timer` to step transfers. Test: `tests/net/dm_*`.

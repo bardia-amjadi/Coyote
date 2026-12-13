@@ -1,0 +1,138 @@
+namespace $namespace$.Windows
+use "Standard"
+use "VisionUI"
+use "$namespace$.Downloads"
+
+# The download manager window. The list and the rules are in src/downloads.coy; this class only connects them to the controls.
+public class MainWindow : Window {
+    hidden field DownloadQueue queue = new DownloadQueue()
+    hidden field int selected = -1
+    hidden field string listFile = "downloads.list"
+    hidden field long lastSaveMs = 0
+
+    constructor() {
+        here.Handle("AddClicked", (EventArgs e) : EventResults => here.AddUrl())
+        here.Handle("FolderClicked", (EventArgs e) : EventResults => here.ChooseFolder())
+        here.Handle("StartPauseClicked", (EventArgs e) : EventResults => here.StartPause())
+        here.Handle("CancelClicked", (EventArgs e) : EventResults => here.CancelSelected())
+        here.Handle("RemoveClicked", (EventArgs e) : EventResults => here.RemoveSelected())
+        here.Handle("ClearClicked", (EventArgs e) : EventResults => here.ClearFinished())
+        here.Handle("Picked", (EventArgs e) : EventResults => here.Pick(e.Value))
+        here.Handle("Tick", (EventArgs e) : EventResults => here.Advance())
+        here.Handle("Loaded", (EventArgs e) : EventResults => here.Loaded())
+        here.Handle("Closing", (EventArgs e) : EventResults => here.SaveNow())
+    }
+
+    # The queue (tests and other windows can add downloads to it).
+    public property DownloadQueue Queue { get { return here.queue } }
+
+    # Called when the window opens: reads the folder from appsettings.json and the saved list.
+    method Loaded(): EventResults {
+        string folder = here.App!.Configuration.Get("Downloads.Folder", "downloads")
+        here.queue.Folder = folder
+        here.queue.Load(here.listFile)
+        here.Redraw()
+        return EventResults.Handled
+    }
+
+    method Current(): DownloadItem? {
+        if (here.selected < 0 || here.selected >= here.queue.Items.length) { return null }
+        return here.queue.Items[here.selected]
+    }
+
+    method AddUrl(): EventResults {
+        Control url = here.Find("url")!
+        var item = here.queue.Add(url.Text)
+        if (item == null) {
+            here.Model.Set("Status", here.queue.Error)
+        } else {
+            url.Text = ""
+            here.selected = here.queue.Items.length - 1
+            here.Model.Set("Status", "Added " + item!.Name)
+        }
+        here.Redraw()
+        return EventResults.Handled
+    }
+
+    method ChooseFolder(): EventResults {
+        string dir = Dialogs.BrowseFolder(here, "Save downloads in")
+        if (dir != "") {
+            here.queue.Folder = dir
+            here.Model.Set("Status", "New downloads go to " + dir)
+            here.Refresh()
+        }
+        return EventResults.Handled
+    }
+
+    method StartPause(): EventResults {
+        var it = here.Current()
+        if (it != null) {
+            if (it!.State == "running" || it!.State == "queued") { here.queue.Pause(it!) } else { here.queue.Start(it!) }
+        }
+        here.Redraw()
+        return EventResults.Handled
+    }
+    method CancelSelected(): EventResults {
+        var it = here.Current()
+        if (it != null) { here.queue.Cancel(it!) }
+        here.Redraw()
+        return EventResults.Handled
+    }
+    method RemoveSelected(): EventResults {
+        var it = here.Current()
+        if (it != null) {
+            here.queue.Remove(it!)
+            if (here.selected >= here.queue.Items.length) { here.selected = here.queue.Items.length - 1 }
+        }
+        here.Redraw()
+        return EventResults.Handled
+    }
+    method ClearFinished(): EventResults {
+        here.queue.ClearFinished()
+        here.selected = -1
+        here.Redraw()
+        return EventResults.Handled
+    }
+    method Pick(string value): EventResults {
+        here.selected = int(value)
+        here.Redraw()
+        return EventResults.Handled
+    }
+
+    # Every timer tick: move the downloads forward, redraw when something changed, save the list now and then.
+    method Advance(): EventResults {
+        if (here.queue.Tick()) { here.Redraw() }
+        long now = Time.UptimeMs()
+        if (here.queue.Dirty && now - here.lastSaveMs > 2000) { here.SaveNow() }
+        return EventResults.Handled
+    }
+    method SaveNow(): EventResults {
+        here.queue.Save(here.listFile)
+        here.lastSaveMs = Time.UptimeMs()
+        return EventResults.Handled
+    }
+
+    # Fills the table and the status line from the queue.
+    public method Redraw() {
+        Control list = here.Find("list")!
+        list.Clear()
+        long speed = 0
+        int active = 0
+        in (var it of here.queue.Items) {
+            string progress = "-"
+            if (it.Percent >= 0) { progress = it.Percent + "%" }
+            string size = DownloadQueue.FormatSize(it.Received)
+            if (it.Total > 0) { size = size + " / " + DownloadQueue.FormatSize(it.Total) }
+            string sp = ""
+            if (it.State == "running") { sp = DownloadQueue.FormatSize(it.Speed) + "/s"; speed = speed + it.Speed; active = active + 1 }
+            list.AddRow([it.Name, it.State, progress, size, sp, it.Message])
+        }
+        if (here.selected >= 0 && here.selected < here.queue.Items.length) { list.Value = here.selected }
+        var cur = here.Current()
+        Control sp2 = here.Find("startPause")!
+        sp2.Text = "Pause"
+        if (cur != null && (cur!.State == "paused" || cur!.State == "failed" || cur!.State == "cancelled")) { sp2.Text = "Start" }
+        if (active > 0) { here.Model.Set("Status", active + " downloading, " + DownloadQueue.FormatSize(speed) + "/s") }
+        here.Refresh()
+    }
+}

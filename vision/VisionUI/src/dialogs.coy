@@ -27,6 +27,61 @@ public class Dialogs {
     public shared method Info(Window owner, string text, string title) {
         UiHost.DialogMessage(owner.NativeId, text, title, 0, 64)
     }
+    # An input box: asks for a line of text and returns it, or "" when the user cancels.
+    public shared method Prompt(Window owner, string text, string title, string initial): string {
+        if (UiHost.Backend() == "headless") {
+            if (UiHost.SimPending() > 0) { return UiHost.SimTake() }
+            return ""
+        }
+        var p = new PopupWindow()
+        string xml = "<Window name=\"Prompt\"><Meta><Basic title=\"" + Xml.Escape(title) + "\" width=\"420\" height=\"190\" /></Meta>" +
+            "<StackPanel padding=\"16\" spacing=\"10\">" +
+            "<Label text=\"" + Xml.Escape(text) + "\" />" +
+            "<TextBox id=\"value\" text=\"" + Xml.Escape(initial) + "\" onEnter=\"ok\" onEscape=\"cancel\" />" +
+            "<StackPanel orientation=\"horizontal\" spacing=\"8\" align=\"right\"><Button id=\"okButton\" text=\"OK\" onClick=\"ok\" /><Button id=\"cancelButton\" text=\"Cancel\" onClick=\"cancel\" /></StackPanel>" +
+            "</StackPanel></Window>"
+        if (!p.ShowFor(owner, xml)) { return "" }
+        p.Find("value")!.Focus()
+        owner.App!.RunUntilClosed(p)
+        owner.App!.Unmap(p)
+        if (p.Accepted) { return p.Result }
+        return ""
+    }
+    # A message box with Yes / No / Cancel: returns Dialogs.Yes, Dialogs.No or Dialogs.Cancel.
+    public shared method Ask(Window owner, string text, string title): int {
+        return UiHost.DialogMessage(owner.NativeId, text, title, 3, 32)
+    }
+    public shared method Error(Window owner, string text, string title) {
+        UiHost.DialogMessage(owner.NativeId, text, title, 0, 16)
+    }
+    public shared method Warning(Window owner, string text, string title) {
+        UiHost.DialogMessage(owner.NativeId, text, title, 0, 48)
+    }
+    # A small window with a message that closes itself after `milliseconds` (the application loop must be running).
+    public shared method Toast(Window owner, string text, int milliseconds) {
+        if (UiHost.Backend() == "headless") { return }
+        var p = new PopupWindow()
+        string xml = "<Window name=\"Toast\" timer=\"" + milliseconds + "\" onTimer=\"tick\"><Meta><Basic title=\"\" width=\"320\" height=\"90\" /></Meta>" +
+            "<StackPanel padding=\"16\"><Label text=\"" + Xml.Escape(text) + "\" /></StackPanel></Window>"
+        p.ShowFor(owner, xml)
+    }
+    # A progress window: `var pd = Dialogs.Progress(win, "Copying", "Starting", 100)`, then pd.Update(value, text) while you work,
+    # `if (pd.Cancelled) { ... }` and pd.Close() at the end.
+    public shared method Progress(Window owner, string title, string text, int max): ProgressDialog {
+        var d = new ProgressDialog()
+        d.Max = max
+        if (UiHost.Backend() == "headless" || owner.App == null) { return d }
+        var p = new PopupWindow()
+        string xml = "<Window name=\"Progress\"><Meta><Basic title=\"" + Xml.Escape(title) + "\" width=\"420\" height=\"170\" /></Meta>" +
+            "<StackPanel padding=\"16\" spacing=\"10\">" +
+            "<Label id=\"text\" text=\"" + Xml.Escape(text) + "\" />" +
+            "<ProgressBar id=\"bar\" min=\"0\" max=\"" + max + "\" value=\"0\" />" +
+            "<StackPanel orientation=\"horizontal\" align=\"right\"><Button text=\"Cancel\" onClick=\"cancel\" /></StackPanel>" +
+            "</StackPanel></Window>"
+        p.ShowFor(owner, xml)
+        d.Attach(p, owner.App!)
+        return d
+    }
     # Tests only: the answer of the next dialog (a path, or a result code such as "6" for Yes).
     public shared method Answer(string answer) { UiHost.SimDialog(answer) }
 }

@@ -1,0 +1,233 @@
+namespace $namespace$.Downloads
+use "Standard"
+use "Standard.Net"
+
+# One file that is queued, downloading, paused or finished.
+public class DownloadItem {
+    public field int Id = 0
+    public field string Url = ""
+    public field string Target = ""
+    # queued, running, paused, done, failed or cancelled
+    public field string State = "queued"
+    public field string Message = ""
+    # bytes of the file on disk, and the size the server announced (-1 = unknown)
+    public field long Received = 0
+    public field long Total = -1
+    public field long Speed = 0                 # bytes per second, measured over about half a second
+    public field HttpTransfer? Transfer = null
+    public field long sampleMs = 0
+    public field long sampleBytes = 0
+
+    property string Name { get { return Path.FileName(here.Target) } }
+    # 0 to 100; -1 when the size is not known
+    property int Percent { get {
+        if (here.State == "done") { return 100 }
+        if (here.Total <= 0) { return -1 }
+        return int(here.Received * 100 / here.Total)
+    } }
+}
+
+# The list of downloads and the rules that move them forward. The window calls Tick() from a timer.
+public class DownloadQueue {
+    public field array<DownloadItem> Items = new array<DownloadItem>(0)
+    public field string Folder = "downloads"
+    # how many downloads run at the same time
+    public field int MaxParallel = 2
+    public field int TimeoutMs = 8000
+    public field boolean Dirty = false
+    hidden field int nextId = 1
+
+    # A file name for a download: the last part of the address, made safe, and not used by another item or file.
+    public method NameFor(string url): string {
+        string raw = HttpUrl.Parse(url).FileName
+        string name = ""
+        int i = 0
+        while (i < raw.length) {
+            string c = raw.Substring(i, 1)
+            if (c == "/" || c == "\\" || c == ":" || c == "*" || c == "?" || c == "\"" || c == "<" || c == ">" || c == "|" || c == "%") { name = name + "_" } else { name = name + c }
+            i = i + 1
+        }
+        if (name == "" || name == ".") { name = "download" }
+        string stem = Path.FileNameWithoutExtension(name)
+        string ext = name.Substring(stem.length, name.length - stem.length)
+        string candidate = name
+        int n = 2
+        while (here.PathTaken(Path.Combine(here.Folder, candidate))) {
+            candidate = stem + " (" + n + ")" + ext
+            n = n + 1
+        }
+        return candidate
+    }
+    hidden method PathTaken(string path): boolean {
+        if (File.Exists(path)) { return true }
+        in (var it of here.Items) { if (it.Target == path) { return true } }
+        return false
+    }
+
+    # Adds an address to the queue. Returns null (with a reason in `error`) when it is not a usable http:// address.
+    public field string Error = ""
+    public method Add(string url): DownloadItem? {
+        string u = url.Trim()
+        var parsed = HttpUrl.Parse(u)
+        if (!parsed.Valid) { here.Error = "Type an address that starts with http://"; return null }
+        if (parsed.Scheme == "https") { here.Error = "https:// is not supported by the socket downloader yet (use http://)"; return null }
+        Directory.Create(here.Folder)
+        var item = new DownloadItem()
+        item.Id = here.nextId
+        here.nextId = here.nextId + 1
+        item.Url = u
+        item.Target = Path.Combine(here.Folder, here.NameFor(u))
+        here.Items.push(item)
+        here.Dirty = true
+        here.Error = ""
+        return item
+    }
+    public method Find(int id): DownloadItem? {
+        in (var it of here.Items) { if (it.Id == id) { return it } }
+        return null
+    }
+    public method Running(): int {
+        int n = 0
+        in (var it of here.Items) { if (it.State == "running") { n = n + 1 } }
+        return n
+    }
+
+    hidden method Begin(DownloadItem item) {
+        var http = new HttpClient()
+        http.TimeoutMs = here.TimeoutMs
+        item.Transfer = http.NewDownload(item.Url, item.Target, true)
+        item.State = "running"
+        item.Message = ""
+        item.sampleMs = Time.UptimeMs()
+        item.sampleBytes = item.Received
+        here.Dirty = true
+    }
+    # Start or resume: the item waits in the queue until a slot is free.
+    public method Start(DownloadItem item) {
+        if (item.State == "paused" || item.State == "failed" || item.State == "cancelled") {
+            item.State = "queued"
+            item.Message = ""
+            here.Dirty = true
+        }
+    }
+    # Stops the transfer but keeps the part that was saved, so Start can continue it.
+    public method Pause(DownloadItem item) {
+        if (item.State != "running" && item.State != "queued") { return }
+        if (item.Transfer != null) { item.Transfer!.Cancel() }
+        item.Transfer = null
+        item.State = "paused"
+        item.Speed = 0
+        here.Dirty = true
+    }
+    # Stops the transfer and deletes the part that was saved.
+    public method Cancel(DownloadItem item) {
+        if (item.State == "done") { return }
+        if (item.Transfer != null) { item.Transfer!.Cancel() }
+        item.Transfer = null
+        item.State = "cancelled"
+        item.Speed = 0
+        if (File.Exists(item.Target)) { File.Delete(item.Target) }
+        item.Received = 0
+        item.Total = -1
+        here.Dirty = true
+    }
+    public method Remove(DownloadItem item) {
+        if (item.Transfer != null) { item.Transfer!.Cancel() }
+        array<DownloadItem> keep = new array<DownloadItem>(0)
+        in (var it of here.Items) { if (it.Id != item.Id) { keep.push(it) } }
+        here.Items = keep
+        here.Dirty = true
+    }
+    # Removes finished, failed and cancelled items from the list (the files stay).
+    public method ClearFinished() {
+        array<DownloadItem> keep = new array<DownloadItem>(0)
+        in (var it of here.Items) { if (it.State == "queued" || it.State == "running" || it.State == "paused") { keep.push(it) } }
+        here.Items = keep
+        here.Dirty = true
+    }
+
+    # Moves every running download forward a little (a few 64 KiB pieces each) and starts queued ones when there is room.
+    # Returns true when something changed, so the window knows to redraw.
+    public method Tick(): boolean {
+        boolean changed = false
+        in (var it of here.Items) {
+            if (it.State == "queued" && here.Running() < here.MaxParallel) { here.Begin(it); changed = true }
+        }
+        in (var it of here.Items) {
+            if (it.State != "running" || it.Transfer == null) { continue }
+            var t = it.Transfer!
+            int steps = 0
+            while (steps < 8 && !t.Done) {
+                int got = t.Step()
+                steps = steps + 1
+                if (got == 0) { break }
+            }
+            it.Received = t.ResumedFrom + t.Received
+            it.Total = t.Total
+            long now = Time.UptimeMs()
+            if (now - it.sampleMs >= 500) {
+                it.Speed = (it.Received - it.sampleBytes) * 1000 / (now - it.sampleMs)
+                it.sampleMs = now
+                it.sampleBytes = it.Received
+            }
+            if (t.Done) {
+                it.Transfer = null
+                it.Speed = 0
+                if (t.Failed) {
+                    it.State = "failed"
+                    it.Message = t.Error
+                } else if (t.StatusCode >= 200 && t.StatusCode < 300) {
+                    it.State = "done"
+                    it.Total = it.Received
+                    it.Message = ""
+                } else {
+                    it.State = "failed"
+                    it.Message = "the server answered " + t.StatusCode
+                    if (File.Exists(it.Target)) { File.Delete(it.Target) }
+                    it.Received = 0
+                }
+                here.Dirty = true
+            }
+            changed = true
+        }
+        return changed
+    }
+
+    # "1.4 MB", "820 KB", "17 B"
+    public shared method FormatSize(long bytes): string {
+        if (bytes < 0) { return "?" }
+        if (bytes < 1024) { return bytes + " B" }
+        if (bytes < 1048576) { return (bytes / 1024) + " KB" }
+        long tenths = bytes * 10 / 1048576
+        return (tenths / 10) + "." + (tenths % 10) + " MB"
+    }
+
+    # The list is saved as lines: address, file, state (a running download is saved as paused).
+    public method Save(string file) {
+        string text = ""
+        in (var it of here.Items) {
+            string st = it.State
+            if (st == "running" || st == "queued") { st = "paused" }
+            text = text + it.Url + "\t" + it.Target + "\t" + st + "\n"
+        }
+        File.WriteAllText(file, text)
+        here.Dirty = false
+    }
+    public method Load(string file) {
+        if (!File.Exists(file)) { return }
+        in (var line of File.ReadAllText(file).Split("\n")) {
+            if (line.Trim() == "") { continue }
+            var parts = line.Split("\t")
+            if (parts.length < 3) { continue }
+            var item = new DownloadItem()
+            item.Id = here.nextId
+            here.nextId = here.nextId + 1
+            item.Url = parts[0]
+            item.Target = parts[1]
+            item.State = parts[2]
+            if (File.Exists(item.Target)) { item.Received = File.Size(item.Target) }
+            if (item.State == "done" && !File.Exists(item.Target)) { item.State = "cancelled" }
+            here.Items.push(item)
+        }
+    }
+}

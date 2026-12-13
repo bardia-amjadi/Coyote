@@ -1,0 +1,239 @@
+# HttpListener: a small web server on top of TcpListener (see net.coy). One request at a time:
+#
+#   var server = HttpListener.Start("127.0.0.1", 8080)
+#   while (true) {
+#       var req = server!.GetRequest(1000)          # null after 1 second without a request
+#       if (req != null) { req!.Respond(200, "Hello " + req!.Path, "text/plain") }
+#   }
+use "Standard.Http"
+
+hand:net status(): int
+hand:net error(): string
+hand:net tcpConnect(string host, int port, int timeoutMs): int
+hand:net tcpListen(string host, int port, int backlog): int
+hand:net accept(int listener, int timeoutMs): int
+hand:net localPort(int h): int
+hand:net peer(int h): string
+hand:net send(int h, array<byte> data): int
+hand:net recv(int h, int max, int timeoutMs): array<byte>
+hand:net udpOpen(string host, int port): int
+hand:net udpSend(int h, string host, int port, array<byte> data): int
+hand:net udpRecv(int h, int max, int timeoutMs): array<byte>
+hand:net udpFrom(): string
+hand:net close(int h)
+hand:text lower(string s): string
+hand:text trim(string s): string
+hand:text length(string s): int
+hand:text substring(string s, int start, int count): string
+hand:text indexOf(string s, string part): int
+hand:text replace(string s, string from, string to): string
+hand:encoding toBytes(string s): array<byte>
+hand:encoding fromBytes(array<byte> data): string
+hand:file appendBytes(string path, array<byte> data)
+hand:file writeBytes(string path, array<byte> data)
+hand:file exists(string path): boolean
+hand:file size(string path): long
+hand:file readBytes(string path): array<byte>
+hand:time uptimeMs(): long
+
+method statusText(int code): string {
+    if (code == 200) { return "OK" }
+    if (code == 201) { return "Created" }
+    if (code == 204) { return "No Content" }
+    if (code == 206) { return "Partial Content" }
+    if (code == 301) { return "Moved Permanently" }
+    if (code == 302) { return "Found" }
+    if (code == 304) { return "Not Modified" }
+    if (code == 400) { return "Bad Request" }
+    if (code == 401) { return "Unauthorized" }
+    if (code == 403) { return "Forbidden" }
+    if (code == 404) { return "Not Found" }
+    if (code == 405) { return "Method Not Allowed" }
+    if (code == 408) { return "Request Timeout" }
+    if (code == 413) { return "Payload Too Large" }
+    if (code == 500) { return "Internal Server Error" }
+    if (code == 501) { return "Not Implemented" }
+    if (code == 503) { return "Service Unavailable" }
+    return "Status"
+}
+
+method valueOf(string raw, string name): string {
+    string want = lower(name)
+    string rest = raw
+    while (length(rest) > 0) {
+        int nl = indexOf(rest, "\n")
+        string line = rest
+        if (nl >= 0) {
+            line = substring(rest, 0, nl)
+            rest = substring(rest, nl + 1, length(rest) - nl - 1)
+        } else {
+            rest = ""
+        }
+        int colon = indexOf(line, ":")
+        if (colon > 0 && lower(substring(line, 0, colon)) == want) { return trim(substring(line, colon + 1, length(line) - colon - 1)) }
+    }
+    return ""
+}
+
+# Replaces %XX and + in a URL query part.
+method urlDecode(string s): string {
+    array<byte> out = new array<byte>(0)
+    array<byte> src = toBytes(s)
+    int i = 0
+    while (i < src.length) {
+        int c = int(src[i])
+        if (c == 43) { out.push(byte(32)); i = i + 1 }
+        else if (c == 37 && i + 2 <= src.length - 1) {
+            int hi = indexOf("0123456789abcdef", lower(string(char(int(src[i + 1])))))
+            int lo = indexOf("0123456789abcdef", lower(string(char(int(src[i + 2])))))
+            if (hi >= 0 && lo >= 0) { out.push(byte(hi * 16 + lo)); i = i + 3 } else { out.push(byte(37)); i = i + 1 }
+        } else { out.push(byte(c)); i = i + 1 }
+    }
+    return fromBytes(out)
+}
+
+# One request that arrived. Answer it exactly once with Respond / RespondBytes / RespondFile.
+public class HttpRequest {
+    public field string Method = ""
+    # The path without the query: "/files/a.txt".
+    public field string Path = ""
+    # The raw query without the "?": "a=1&b=two".
+    public field string Query = ""
+    public field string Version = ""
+    # The headers, one "Name: value" per line.
+    public field string Headers = ""
+    # The body as text (Content-Length bytes, at most 16 MiB).
+    public field string Body = ""
+    public field string RemoteAddress = ""
+    # the connection (internal: use the Respond methods)
+    public field TcpClient? conn = null
+    hidden field boolean answered = false
+
+    # The value of a header ("" when absent; the name is not case sensitive).
+    public method Header(string name): string { return valueOf(here.Headers, name) }
+    # The decoded value of a query parameter ("" when absent).
+    public method QueryValue(string name): string {
+        string rest = here.Query
+        while (length(rest) > 0) {
+            int amp = indexOf(rest, "&")
+            string pair = rest
+            if (amp >= 0) {
+                pair = substring(rest, 0, amp)
+                rest = substring(rest, amp + 1, length(rest) - amp - 1)
+            } else {
+                rest = ""
+            }
+            int eq = indexOf(pair, "=")
+            string key = pair
+            string val = ""
+            if (eq >= 0) { key = substring(pair, 0, eq); val = substring(pair, eq + 1, length(pair) - eq - 1) }
+            if (urlDecode(key) == name) { return urlDecode(val) }
+        }
+        return ""
+    }
+    hidden method head(int status, string contentType, long length2, string extra): boolean {
+        if (here.answered || here.conn == null) { return false }
+        here.answered = true
+        string h = "HTTP/1.1 " + status + " " + statusText(status) + "\r\nContent-Type: " + contentType + "\r\nContent-Length: " + length2 + "\r\nConnection: close\r\nServer: Coyote-HttpListener/1.0\r\n"
+        if (extra != "") { h = h + replace(extra, "\n", "\r\n") + "\r\n" }
+        return here.conn!.Send(h + "\r\n")
+    }
+    # Sends the answer. contentType is for example "text/plain; charset=utf-8" or "application/json".
+    public method Respond(int status, string body, string contentType): boolean { return here.RespondBytes(status, toBytes(body), contentType, "") }
+    # The same with extra header lines ("Name: value" separated by "\n") and bytes as the body.
+    public method RespondBytes(int status, array<byte> body, string contentType, string extraHeaders): boolean {
+        if (!here.head(status, contentType, body.length, extraHeaders)) { return false }
+        boolean ok = true
+        if (body.length > 0 && here.Method != "HEAD") { ok = here.conn!.SendBytes(body) }
+        here.conn!.Close()
+        here.conn = null
+        return ok
+    }
+    # Sends a file (the whole file, in memory); 404 when it does not exist.
+    public method RespondFile(string path, string contentType): boolean {
+        if (!exists(path)) { return here.Respond(404, "Not found", "text/plain") }
+        return here.RespondBytes(200, readBytes(path), contentType, "")
+    }
+    # A redirect answer.
+    public method Redirect(string location): boolean { return here.RespondBytes(302, new array<byte>(0), "text/plain", "Location: " + location) }
+    # Drops the connection without an answer.
+    public method Abort() {
+        if (here.conn != null) { here.conn!.Close(); here.conn = null }
+        here.answered = true
+    }
+}
+
+public class HttpListener {
+    hidden field TcpListener? server = null
+    # Maximum time a client may take to send its request.
+    public field int ReadTimeoutMs = 5000
+
+    # Starts listening on host ("" = all addresses, "127.0.0.1" = this computer only) and port (0 = any free port).
+    public shared method Start(string host, int port): HttpListener? {
+        var l = TcpListener.Start(host, port)
+        if (l == null) { return null }
+        var h = new HttpListener()
+        h.server = l
+        return h
+    }
+    property int Port { get { return here.server!.Port } }
+    # Waits up to timeoutMs for a request; null on timeout. A malformed request is answered with 400 and skipped.
+    public method GetRequest(int timeoutMs): HttpRequest? {
+        var c = here.server!.Accept(timeoutMs)
+        if (c == null) { return null }
+        string first = c!.ReadLine(here.ReadTimeoutMs)
+        int sp1 = indexOf(first, " ")
+        int sp2 = -1
+        if (sp1 > 0) {
+            string tail = substring(first, sp1 + 1, length(first) - sp1 - 1)
+            int k = indexOf(tail, " ")
+            if (k >= 0) { sp2 = sp1 + 1 + k }
+        }
+        if (c!.Status != 0 || sp1 < 0 || sp2 < 0) {
+            c!.Send("HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            c!.Close()
+            return null
+        }
+        var r = new HttpRequest()
+        r.Method = substring(first, 0, sp1)
+        string target = substring(first, sp1 + 1, sp2 - sp1 - 1)
+        r.Version = substring(first, sp2 + 1, length(first) - sp2 - 1)
+        int q = indexOf(target, "?")
+        if (q >= 0) { r.Path = substring(target, 0, q); r.Query = substring(target, q + 1, length(target) - q - 1) } else { r.Path = target }
+        r.Path = urlDecode(r.Path)
+        string raw = ""
+        int lines = 0
+        while (lines < 200) {
+            string h = c!.ReadLine(here.ReadTimeoutMs)
+            if (c!.Status != 0) { c!.Close(); return null }
+            if (length(h) == 0) { break }
+            raw = raw + h + "\n"
+            lines = lines + 1
+        }
+        r.Headers = raw
+        string cl = valueOf(raw, "content-length")
+        if (cl != "") {
+            long want = long(cl)
+            if (want > 16777216) {
+                c!.Send("HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                c!.Close()
+                return null
+            }
+            array<byte> body = new array<byte>(0)
+            while (body.length < want) {
+                int more = 65536
+                if (want - body.length < more) { more = int(want - body.length) }
+                array<byte> d = c!.ReceiveBytes(more, here.ReadTimeoutMs)
+                if (d.length == 0) { c!.Close(); return null }
+                in (var b of d) { body.push(b) }
+            }
+            r.Body = fromBytes(body)
+        }
+        r.RemoteAddress = c!.RemoteAddress
+        r.conn = c
+        return r
+    }
+    public method Stop() {
+        if (here.server != null) { here.server!.Stop(); here.server = null }
+    }
+}

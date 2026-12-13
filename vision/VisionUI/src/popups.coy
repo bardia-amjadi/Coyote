@@ -1,0 +1,76 @@
+# VisionUI pop-ups built from VisionUI windows: an input box, a toast and a progress window.
+# (Message boxes and file dialogs are in dialogs.coy.) With COYOTE_UI=headless there is no screen: Prompt takes its answer
+# from Dialogs.Answer(...), Toast does nothing and Progress works without showing anything (so tests and scripts keep running).
+use "Standard"
+
+# The window class behind the pop-ups; you normally use Dialogs.Prompt / Toast / Progress instead of this class.
+public class PopupWindow : Window {
+    public field string Result = ""
+    public field boolean Accepted = false
+    public field boolean Cancelled = false
+
+    constructor() {
+        here.Handle("ok", (EventArgs e) : EventResults => here.Accept())
+        here.Handle("cancel", (EventArgs e) : EventResults => here.Cancel())
+        here.Handle("tick", (EventArgs e) : EventResults => here.Expire())
+    }
+    method Accept(): EventResults {
+        Control? v = here.Find("value")
+        if (v != null) { here.Result = v!.Text }
+        here.Accepted = true
+        here.Close()
+        return EventResults.Handled
+    }
+    method Cancel(): EventResults {
+        here.Cancelled = true
+        here.Close()
+        return EventResults.Handled
+    }
+    method Expire(): EventResults {
+        here.Close()
+        return EventResults.Handled
+    }
+    # The window file of the pop-up is mapped into the owner's application and shown. Returns false when there is no app.
+    public method ShowFor(Window owner, string xml): boolean {
+        Application? app = owner.App
+        if (app == null) { return false }
+        app!.MapText(xml, "popup", here)
+        here.Realize()
+        return true
+    }
+}
+
+# A window with a progress bar that your code updates while it works. Made by Dialogs.Progress.
+public class ProgressDialog {
+    hidden field PopupWindow? win = null
+    hidden field Application? app = null
+    public field int Max = 100
+    public field int Current = 0
+    public field boolean Closed = false
+
+    public method Update(int value, string text) {
+        here.Current = value
+        if (here.win == null || here.win!.Closed) { return }
+        Control? bar = here.win!.Find("bar")
+        if (bar != null) { bar!.Value = value }
+        Control? label = here.win!.Find("text")
+        if (label != null) { label!.Text = text }
+        here.win!.Refresh()
+        here.app!.Pump()
+    }
+    # True after the user pressed Cancel (check it in your loop and stop).
+    property boolean Cancelled { get {
+        if (here.win == null) { return false }
+        here.app!.Pump()
+        return here.win!.Cancelled
+    } }
+    public method Close() {
+        here.Closed = true
+        if (here.win != null && !here.win!.Closed) { here.win!.Close() }
+        if (here.app != null && here.win != null) { here.app!.Unmap(here.win!) }
+    }
+    public method Attach(PopupWindow w, Application a) {
+        here.win = w
+        here.app = a
+    }
+}

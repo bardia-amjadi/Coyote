@@ -113,6 +113,8 @@ void grantDefaultPermissions(HostRegistry& registry);
 void grantAllPermissions(HostRegistry& registry);
 // Registers the file/dir/env/sys/http modules (host_sys.cpp).
 void registerSystemHosts(HostRegistry& registry);
+// Registers the net.* module (host_net.cpp): TCP, listeners and UDP, permission "net".
+void registerNetHosts(HostRegistry& registry);
 // Registers proc.* (permission "process"), rt.* ("system") and coy.* ("interop"): host_proc.cpp.
 void registerProcessHosts(HostRegistry& registry);
 // Registers the win.* module (host_win.cpp): permission "windows"; real on Windows, a runtime error elsewhere.

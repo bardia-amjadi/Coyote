@@ -1,0 +1,38 @@
+use "Standard"
+# Test server: writes its port to the file given as argument 1, serves 3 requests, then stops.
+var server = HttpListener.Start("127.0.0.1", 0)
+File.WriteAllText(Environment.Arg(0), "" + server!.Port)
+int served = 0
+while (served < 3) {
+    var req = server!.GetRequest(10000)
+    if (req == null) { Shell.PrintLine("server timeout"); break }
+    served = served + 1
+    Shell.PrintLine(req!.Method + " " + req!.Path + " q=" + req!.Query + " body=" + req!.Body)
+    if (req!.Path == "/hello") { req!.Respond(200, "Hello " + req!.QueryValue("name"), "text/plain") }
+    else if (req!.Path == "/echo") { req!.Respond(200, req!.Method + ":" + req!.Body + ":" + req!.Header("X-Test"), "text/plain") }
+    else if (req!.Path == "/old") { req!.Redirect("/hello?name=redirected") }
+    else if (req!.Path == "/big") {
+        array<byte> big = new array<byte>(0)
+        int i = 0
+        while (i < 200000) { big.push(byte(i % 251)); i = i + 1 }
+        req!.RespondBytes(200, big, "application/octet-stream", "")
+    }
+    else if (req!.Path == "/range") {
+        # honours "Range: bytes=N-" for the resume test
+        string r = req!.Header("Range")
+        array<byte> all = new array<byte>(0)
+        int i = 0
+        while (i < 1000) { all.push(byte(i % 256)); i = i + 1 }
+        if (r == "") { req!.RespondBytes(200, all, "application/octet-stream", "") }
+        else {
+            int from = int(r.Substring(6, r.length - 7))
+            array<byte> part = new array<byte>(0)
+            int j = from
+            while (j < 1000) { part.push(all[j]); j = j + 1 }
+            req!.RespondBytes(206, part, "application/octet-stream", "Content-Range: bytes " + from + "-999/1000")
+        }
+    }
+    else { req!.Respond(404, "nope", "text/plain") }
+}
+server!.Stop()
+Shell.PrintLine("server done")

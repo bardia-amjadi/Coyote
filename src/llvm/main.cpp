@@ -55,6 +55,8 @@ R"RT(#include <stdint.h>
 #include <sys/stat.h>
 #include <dirent.h>
 #ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 #include <direct.h>
 #define rt_getcwd _getcwd
@@ -63,6 +65,12 @@ R"RT(#include <stdint.h>
 #define rt_lstat stat
 #else
 #include <unistd.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <netdb.h>
+#include <arpa/inet.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
 #define rt_getcwd getcwd
 #define rt_mkdir(p) mkdir(p, 0777)
 #define rt_rmdir(p) rmdir(p)
@@ -1598,6 +1606,338 @@ RtObj* rt_arr_copy(RtObj* src) {
     return o;
 }
 int main_flush(void) { return fflush(stdout); }
+)RT",
+R"RT(/* ---- net.*: TCP and UDP sockets, same behaviour as src/pvm/host_net.cpp ---- */
+#ifdef _WIN32
+typedef SOCKET rt_sock;
+#define RT_NETINV INVALID_SOCKET
+#define RT_NETCLOSE closesocket
+#define rt_neterrno() WSAGetLastError()
+#else
+typedef int rt_sock;
+#define RT_NETINV (-1)
+#define RT_NETCLOSE close
+#define rt_neterrno() errno
+#endif
+typedef struct { rt_sock s; int kind; char peer[160]; } RtSock;
+static RtSock* rt_socks = NULL;
+static int rt_nsocks = 1, rt_capsocks = 0;
+static int rt_net_status = 0;
+static char rt_net_err[512] = "";
+static char rt_net_from[160] = "";
+static const char* rt_errtext(int e) {
+    static char b[64];
+#ifdef _WIN32
+    snprintf(b, sizeof b, "socket error %d", e); return b;
+#else
+    (void)b; return strerror(e);
+#endif
+}
+static void rt_net_startup(void) {
+#ifdef _WIN32
+    static int done = 0;
+    if (!done) { WSADATA d; WSAStartup(MAKEWORD(2, 2), &d); done = 1; }
+#endif
+}
+static int rt_net_fail(const char* m) { rt_net_status = 3; snprintf(rt_net_err, sizeof rt_net_err, "%s", m); return 0; }
+static void rt_net_ok(void) { rt_net_status = 0; rt_net_err[0] = 0; }
+static int rt_net_wait(rt_sock s, int write, int ms) {
+#ifdef _WIN32
+    fd_set set; FD_ZERO(&set); FD_SET(s, &set);
+    struct timeval tv; tv.tv_sec = ms / 1000; tv.tv_usec = (ms % 1000) * 1000;
+    int n = select(0, write ? NULL : &set, write ? &set : NULL, NULL, &tv);
+#else
+    struct pollfd p; p.fd = s; p.events = write ? POLLOUT : POLLIN; p.revents = 0;
+    int n = poll(&p, 1, ms);
+#endif
+    return n < 0 ? -1 : (n == 0 ? 0 : 1);
+}
+static void rt_net_block(rt_sock s, int blocking) {
+#ifdef _WIN32
+    u_long m = blocking ? 0 : 1; ioctlsocket(s, FIONBIO, &m);
+#else
+    int f = fcntl(s, F_GETFL, 0); fcntl(s, F_SETFL, blocking ? (f & ~O_NONBLOCK) : (f | O_NONBLOCK));
+#endif
+}
+static void rt_net_addr(const struct sockaddr* sa, char* out, size_t cap) {
+    char host[128] = {0}; int port = 0;
+    if (sa->sa_family == AF_INET) { const struct sockaddr_in* a = (const struct sockaddr_in*)sa; inet_ntop(AF_INET, (void*)&a->sin_addr, host, sizeof host); port = ntohs(a->sin_port); }
+    else if (sa->sa_family == AF_INET6) { const struct sockaddr_in6* a = (const struct sockaddr_in6*)sa; inet_ntop(AF_INET6, (void*)&a->sin6_addr, host, sizeof host); port = ntohs(a->sin6_port); }
+    snprintf(out, cap, "%s:%d", host, port);
+}
+static int rt_net_store(rt_sock s, int kind, const char* peer) {
+    int i;
+    for (i = 1; i < rt_nsocks; ++i) if (rt_socks[i].s == RT_NETINV) break;
+    if (i == rt_nsocks) {
+        if (rt_nsocks >= rt_capsocks) { rt_capsocks = rt_capsocks ? rt_capsocks * 2 : 16; rt_socks = (RtSock*)realloc(rt_socks, (size_t)rt_capsocks * sizeof(RtSock)); }
+        ++rt_nsocks;
+    }
+    rt_socks[i].s = s; rt_socks[i].kind = kind; snprintf(rt_socks[i].peer, sizeof rt_socks[i].peer, "%s", peer);
+    return i;
+}
+static RtSock* rt_net_get(const char* fn, const char* file, int line, const char* host, int64_t h, int kind) {
+    if (h <= 0 || h >= rt_nsocks || rt_socks[h].s == RT_NETINV) rt_hfail(fn, file, line, host, "not an open socket handle");
+    RtSock* s = &rt_socks[h];
+    if (kind >= 0 && ((kind == 2) != (s->kind == 2) || (kind == 1 && s->kind != 1))) rt_hfail(fn, file, line, host, "this socket is the wrong kind for the call");
+    return s;
+}
+static void rt_net_timeout(const char* fn, const char* file, int line, const char* host, int64_t t) { if (t < 0 || t > 600000) rt_hfail(fn, file, line, host, "the timeout must be 0 to 600000 milliseconds"); }
+static void rt_net_port(const char* fn, const char* file, int line, const char* host, int64_t p, int zero) {
+    if (p < (zero ? 0 : 1) || p > 65535) rt_hfail(fn, file, line, host, zero ? "the port must be 0 to 65535" : "the port must be 1 to 65535");
+}
+static struct addrinfo* rt_net_resolve(const char* host, int port, int socktype, int passive) {
+    struct addrinfo hints, *res = NULL; char ps[16];
+    memset(&hints, 0, sizeof hints);
+    hints.ai_family = AF_UNSPEC; hints.ai_socktype = socktype; if (passive) hints.ai_flags = AI_PASSIVE;
+    snprintf(ps, sizeof ps, "%d", port);
+    if (getaddrinfo(RT_LEN(host) ? host : NULL, ps, &hints, &res) != 0 || !res) { char m[300]; snprintf(m, sizeof m, "cannot resolve '%s'", host); rt_net_fail(m); return NULL; }
+    return res;
+}
+static RtObj* rt_net_bytes(const char* d, int n) { RtObj* o = rt_arr_new('y', (int64_t)n, NULL); if (n > 0) memcpy(o->data, d, (size_t)n); return o; }
+int32_t rt_h_net_status(void) { return rt_net_status; }
+const char* rt_h_net_error(void) { return rt_copy_str(rt_net_err); }
+const char* rt_h_net_udpFrom(void) { return rt_copy_str(rt_net_from); }
+int32_t rt_h_net_tcpConnect(const char* fn, const char* file, int line, const char* host, int32_t port, int32_t timeout) {
+    char last[400]; struct addrinfo *res, *p;
+    fflush(stdout); rt_net_startup(); rt_net_port(fn, file, line, "net.tcpConnect", port, 0); rt_net_timeout(fn, file, line, "net.tcpConnect", timeout);
+    res = rt_net_resolve(host, port, SOCK_STREAM, 0);
+    if (!res) return 0;
+    snprintf(last, sizeof last, "cannot connect to %s:%d", host, port);
+    for (p = res; p; p = p->ai_next) {
+        rt_sock s = socket(p->ai_family, p->ai_socktype, p->ai_protocol); int connected;
+        if (s == RT_NETINV) continue;
+        rt_net_block(s, 0);
+        connected = connect(s, p->ai_addr, (int)p->ai_addrlen) == 0;
+        if (!connected) {
+            int w = rt_net_wait(s, 1, timeout == 0 ? 1 : timeout);
+            if (w == 1) {
+                int err = 0; socklen_t l = sizeof err;
+                getsockopt(s, SOL_SOCKET, SO_ERROR, (char*)&err, &l);
+                connected = err == 0;
+                if (!connected) snprintf(last, sizeof last, "cannot connect to %s:%d: %s", host, port, rt_errtext(err));
+            } else if (w == 0) snprintf(last, sizeof last, "connecting to %s:%d timed out", host, port);
+        }
+        if (connected) {
+            char peer[160]; int h;
+            rt_net_block(s, 1); rt_net_addr(p->ai_addr, peer, sizeof peer);
+            freeaddrinfo(res); rt_net_ok(); h = rt_net_store(s, 0, peer);
+            return h;
+        }
+        RT_NETCLOSE(s);
+    }
+    freeaddrinfo(res); rt_net_fail(last);
+    return 0;
+}
+int32_t rt_h_net_tcpListen(const char* fn, const char* file, int line, const char* host, int32_t port, int32_t backlog) {
+    char last[400]; struct addrinfo *res, *p;
+    rt_net_startup(); rt_net_port(fn, file, line, "net.tcpListen", port, 1);
+    res = rt_net_resolve(host, port, SOCK_STREAM, 1);
+    if (!res) return 0;
+    snprintf(last, sizeof last, "cannot listen on port %d", port);
+    for (p = res; p; p = p->ai_next) {
+        rt_sock s = socket(p->ai_family, p->ai_socktype, p->ai_protocol); int yes = 1;
+        if (s == RT_NETINV) continue;
+        setsockopt(s, SOL_SOCKET, SO_REUSEADDR, (const char*)&yes, sizeof yes);
+        if (bind(s, p->ai_addr, (int)p->ai_addrlen) == 0 && listen(s, backlog < 1 ? 16 : backlog) == 0) { int h; freeaddrinfo(res); rt_net_ok(); h = rt_net_store(s, 1, ""); return h; }
+        snprintf(last, sizeof last, "cannot listen on port %d: %s", port, rt_errtext(rt_neterrno()));
+        RT_NETCLOSE(s);
+    }
+    freeaddrinfo(res); rt_net_fail(last);
+    return 0;
+}
+int32_t rt_h_net_accept(const char* fn, const char* file, int line, int32_t h, int32_t timeout) {
+    RtSock* l; int w; struct sockaddr_storage ss; socklen_t len = sizeof ss; rt_sock s; char peer[160], m[300];
+    fflush(stdout); rt_net_timeout(fn, file, line, "net.accept", timeout);
+    l = rt_net_get(fn, file, line, "net.accept", h, 1);
+    w = rt_net_wait(l->s, 0, timeout);
+    if (w == 0) { rt_net_status = 1; snprintf(rt_net_err, sizeof rt_net_err, "no connection arrived in time"); return 0; }
+    if (w < 0) { snprintf(m, sizeof m, "accept failed: %s", rt_errtext(rt_neterrno())); return rt_net_fail(m); }
+    s = accept(l->s, (struct sockaddr*)&ss, &len);
+    if (s == RT_NETINV) { snprintf(m, sizeof m, "accept failed: %s", rt_errtext(rt_neterrno())); return rt_net_fail(m); }
+    rt_net_ok(); rt_net_addr((struct sockaddr*)&ss, peer, sizeof peer);
+    return rt_net_store(s, 0, peer);
+}
+int32_t rt_h_net_localPort(const char* fn, const char* file, int line, int32_t h) {
+    RtSock* s = rt_net_get(fn, file, line, "net.localPort", h, -1); struct sockaddr_storage ss; socklen_t len = sizeof ss; char t[160]; const char* c;
+    if (getsockname(s->s, (struct sockaddr*)&ss, &len) != 0) return 0;
+    rt_net_addr((struct sockaddr*)&ss, t, sizeof t);
+    c = strrchr(t, ':');
+    return c ? atoi(c + 1) : 0;
+}
+const char* rt_h_net_peer(const char* fn, const char* file, int line, int32_t h) { return rt_copy_str(rt_net_get(fn, file, line, "net.peer", h, -1)->peer); }
+int32_t rt_h_net_send(const char* fn, const char* file, int line, int32_t h, RtObj* a) {
+    RtSock* s = rt_net_get(fn, file, line, "net.send", h, 0); int64_t sent = 0;
+    if (!a) rt_fail_at(fn, file, line, "null array reference");
+    if (s->kind == 1) rt_hfail(fn, file, line, "net.send", "cannot send on a listener");
+    while (sent < a->len) {
+#ifdef MSG_NOSIGNAL
+        int n = (int)send(s->s, (const char*)a->data + sent, (size_t)(a->len - sent), MSG_NOSIGNAL);
+#else
+        int n = (int)send(s->s, (const char*)a->data + sent, (int)(a->len - sent), 0);
+#endif
+        if (n <= 0) { char m[300]; snprintf(m, sizeof m, "send failed: %s", rt_errtext(rt_neterrno())); rt_net_fail(m); return -1; }
+        sent += n;
+    }
+    rt_net_ok();
+    return (int32_t)sent;
+}
+RtObj* rt_h_net_recv(const char* fn, const char* file, int line, int32_t h, int32_t max, int32_t timeout) {
+    RtSock* s; int w, n; char* buf; RtObj* r; char m[300];
+    rt_net_timeout(fn, file, line, "net.recv", timeout);
+    if (max < 1 || max > 1048576) rt_hfail(fn, file, line, "net.recv", "the maximum size must be 1 to 1048576 bytes");
+    s = rt_net_get(fn, file, line, "net.recv", h, 0);
+    if (s->kind == 1) rt_hfail(fn, file, line, "net.recv", "cannot receive on a listener");
+    w = rt_net_wait(s->s, 0, timeout);
+    if (w == 0) { rt_net_status = 1; snprintf(rt_net_err, sizeof rt_net_err, "timed out"); return rt_net_bytes("", 0); }
+    if (w < 0) { snprintf(m, sizeof m, "receive failed: %s", rt_errtext(rt_neterrno())); rt_net_fail(m); return rt_net_bytes("", 0); }
+    buf = (char*)malloc((size_t)max);
+    n = (int)recv(s->s, buf, (size_t)max, 0);
+    if (n == 0) { free(buf); rt_net_status = 2; snprintf(rt_net_err, sizeof rt_net_err, "the connection was closed"); return rt_net_bytes("", 0); }
+    if (n < 0) { free(buf); snprintf(m, sizeof m, "receive failed: %s", rt_errtext(rt_neterrno())); rt_net_fail(m); return rt_net_bytes("", 0); }
+    rt_net_ok(); r = rt_net_bytes(buf, n); free(buf);
+    return r;
+}
+int32_t rt_h_net_udpOpen(const char* fn, const char* file, int line, const char* host, int32_t port) {
+    char last[400]; struct addrinfo *res, *p;
+    rt_net_startup(); rt_net_port(fn, file, line, "net.udpOpen", port, 1);
+    res = rt_net_resolve(host, port, SOCK_DGRAM, 1);
+    if (!res) return 0;
+    snprintf(last, sizeof last, "cannot open a UDP socket on port %d", port);
+    for (p = res; p; p = p->ai_next) {
+        rt_sock s = socket(p->ai_family, p->ai_socktype, p->ai_protocol); int yes = 1;
+        if (s == RT_NETINV) continue;
+        setsockopt(s, SOL_SOCKET, SO_REUSEADDR, (const char*)&yes, sizeof yes);
+        if (bind(s, p->ai_addr, (int)p->ai_addrlen) == 0) { int h; freeaddrinfo(res); rt_net_ok(); h = rt_net_store(s, 2, ""); return h; }
+        { size_t k = strlen(last); snprintf(last + k, sizeof last - k, ": %s", rt_errtext(rt_neterrno())); }
+        RT_NETCLOSE(s);
+    }
+    freeaddrinfo(res); rt_net_fail(last);
+    return 0;
+}
+int32_t rt_h_net_udpSend(const char* fn, const char* file, int line, int32_t h, const char* host, int32_t port, RtObj* a) {
+    RtSock* s; struct addrinfo* res; int n;
+    rt_net_port(fn, file, line, "net.udpSend", port, 0);
+    s = rt_net_get(fn, file, line, "net.udpSend", h, 2);
+    if (!a) rt_fail_at(fn, file, line, "null array reference");
+    if (a->len > 65507) rt_hfail(fn, file, line, "net.udpSend", "a UDP datagram holds at most 65507 bytes");
+    res = rt_net_resolve(host, port, SOCK_DGRAM, 0);
+    if (!res) return -1;
+    n = (int)sendto(s->s, (const char*)a->data, (size_t)a->len, 0, res->ai_addr, (int)res->ai_addrlen);
+    freeaddrinfo(res);
+    if (n < 0) { char m[300]; snprintf(m, sizeof m, "send failed: %s", rt_errtext(rt_neterrno())); rt_net_fail(m); return -1; }
+    rt_net_ok();
+    return n;
+}
+RtObj* rt_h_net_udpRecv(const char* fn, const char* file, int line, int32_t h, int32_t max, int32_t timeout) {
+    RtSock* s; int w, n; char* buf; RtObj* r; char m[300]; struct sockaddr_storage ss; socklen_t len = sizeof ss;
+    rt_net_timeout(fn, file, line, "net.udpRecv", timeout);
+    if (max < 1 || max > 65536) rt_hfail(fn, file, line, "net.udpRecv", "the maximum size must be 1 to 65536 bytes");
+    s = rt_net_get(fn, file, line, "net.udpRecv", h, 2);
+    w = rt_net_wait(s->s, 0, timeout);
+    if (w == 0) { rt_net_status = 1; snprintf(rt_net_err, sizeof rt_net_err, "timed out"); return rt_net_bytes("", 0); }
+    if (w < 0) { snprintf(m, sizeof m, "receive failed: %s", rt_errtext(rt_neterrno())); rt_net_fail(m); return rt_net_bytes("", 0); }
+    buf = (char*)malloc((size_t)max);
+    n = (int)recvfrom(s->s, buf, (size_t)max, 0, (struct sockaddr*)&ss, &len);
+    if (n < 0) { free(buf); snprintf(m, sizeof m, "receive failed: %s", rt_errtext(rt_neterrno())); rt_net_fail(m); return rt_net_bytes("", 0); }
+    rt_net_addr((struct sockaddr*)&ss, rt_net_from, sizeof rt_net_from);
+    rt_net_ok(); r = rt_net_bytes(buf, n); free(buf);
+    return r;
+}
+void rt_h_net_close(int32_t h) {
+    if (h <= 0 || h >= rt_nsocks || rt_socks[h].s == RT_NETINV) return;
+    RT_NETCLOSE(rt_socks[h].s); rt_socks[h].s = RT_NETINV;
+}
+)RT",
+R"RT(/* ---- http.*: plain http:// requests over the sockets above (https:// is not available in native programs yet) ---- */
+static int rt_http_status = 0;
+static char* rt_http_body = NULL; static size_t rt_http_body_len = 0;
+static char* rt_http_headers = NULL; static size_t rt_http_headers_len = 0;
+static char rt_http_err[512] = "";
+static int rt_http_do(const char* verb, const char* url, const char* hdrs, const char* body, int timeout) {
+    char host[256], path[2048]; int port = 80; const char* p = url; const char* q; size_t n, cap, len = 0, hl; char* req; char* buf; rt_sock s = RT_NETINV;
+    struct addrinfo *res, *a; char ps[16];
+    rt_http_status = 0; free(rt_http_body); rt_http_body = NULL; rt_http_body_len = 0; free(rt_http_headers); rt_http_headers = NULL; rt_http_headers_len = 0; rt_http_err[0] = 0;
+    if (strncmp(p, "https://", 8) == 0) { snprintf(rt_http_err, sizeof rt_http_err, "HTTPS is not available in native programs yet (use the PVM or a bundled build)"); return 0; }
+    if (strncmp(p, "http://", 7) != 0) { snprintf(rt_http_err, sizeof rt_http_err, "the address must start with http://"); return 0; }
+    p += 7;
+    q = p; while (*q && *q != '/' && *q != '?' && *q != ':') ++q;
+    n = (size_t)(q - p); if (n == 0 || n >= sizeof host) { snprintf(rt_http_err, sizeof rt_http_err, "invalid host in the address"); return 0; }
+    memcpy(host, p, n); host[n] = 0;
+    if (*q == ':') { port = atoi(q + 1); while (*q && *q != '/' && *q != '?') ++q; }
+    if (*q == '/') snprintf(path, sizeof path, "%s", q); else if (*q == '?') snprintf(path, sizeof path, "/%s", q); else snprintf(path, sizeof path, "/");
+    if (port < 1 || port > 65535) { snprintf(rt_http_err, sizeof rt_http_err, "invalid port in the address"); return 0; }
+    rt_net_startup(); fflush(stdout);
+    snprintf(ps, sizeof ps, "%d", port);
+    { struct addrinfo hints; memset(&hints, 0, sizeof hints); hints.ai_family = AF_UNSPEC; hints.ai_socktype = SOCK_STREAM; res = NULL;
+      if (getaddrinfo(host, ps, &hints, &res) != 0 || !res) { snprintf(rt_http_err, sizeof rt_http_err, "cannot resolve '%s'", host); return 0; } }
+    for (a = res; a; a = a->ai_next) {
+        int ok = 0; s = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
+        if (s == RT_NETINV) continue;
+        rt_net_block(s, 0);
+        if (connect(s, a->ai_addr, (int)a->ai_addrlen) == 0) ok = 1;
+        else if (rt_net_wait(s, 1, timeout) == 1) { int err = 0; socklen_t l = sizeof err; getsockopt(s, SOL_SOCKET, SO_ERROR, (char*)&err, &l); ok = err == 0; }
+        if (ok) { rt_net_block(s, 1); break; }
+        RT_NETCLOSE(s); s = RT_NETINV;
+    }
+    freeaddrinfo(res);
+    if (s == RT_NETINV) { snprintf(rt_http_err, sizeof rt_http_err, "cannot connect to %s:%d", host, port); return 0; }
+    hl = (size_t)RT_LEN(hdrs); n = (size_t)RT_LEN(body);
+    req = (char*)malloc(strlen(verb) + strlen(path) + strlen(host) + hl * 2 + n + 256);
+    len = (size_t)sprintf(req, "%s %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: Coyote/1.0\r\nConnection: close\r\n", verb, path, host);
+    { size_t i; for (i = 0; i < hl; ++i) { if (hdrs[i] == '\n') { if (i == 0 || hdrs[i - 1] != '\r') req[len++] = '\r'; } req[len++] = hdrs[i]; } }
+    if (hl > 0 && hdrs[hl - 1] != '\n') { req[len++] = '\r'; req[len++] = '\n'; }
+    if (n > 0) len += (size_t)sprintf(req + len, "Content-Length: %zu\r\n", n);
+    len += (size_t)sprintf(req + len, "\r\n");
+    if (n > 0) { memcpy(req + len, body, n); len += n; }
+    { size_t sent = 0; while (sent < len) { int k = (int)send(s, req + sent, (size_t)(len - sent), 0); if (k <= 0) break; sent += (size_t)k; }
+      if (sent < len) { free(req); RT_NETCLOSE(s); snprintf(rt_http_err, sizeof rt_http_err, "sending the request failed"); return 0; } }
+    free(req);
+    cap = 65536; buf = (char*)malloc(cap); len = 0;
+    for (;;) {
+        int w = rt_net_wait(s, 0, timeout), k;
+        if (w <= 0) { free(buf); RT_NETCLOSE(s); snprintf(rt_http_err, sizeof rt_http_err, w == 0 ? "the request timed out" : "receiving failed"); return 0; }
+        if (len + 65536 > cap) { cap *= 2; buf = (char*)realloc(buf, cap); }
+        k = (int)recv(s, buf + len, 65536, 0);
+        if (k <= 0) break;
+        len += (size_t)k;
+    }
+    RT_NETCLOSE(s);
+    { size_t i = 0, hend = 0; int found = 0;
+      for (i = 0; i + 3 < len; ++i) if (memcmp(buf + i, "\r\n\r\n", 4) == 0) { hend = i; found = 1; break; }
+      if (!found || len < 12 || memcmp(buf, "HTTP/", 5) != 0) { free(buf); snprintf(rt_http_err, sizeof rt_http_err, "the answer is not HTTP"); return 0; }
+      { const char* sp = (const char*)memchr(buf, ' ', hend); rt_http_status = sp ? atoi(sp + 1) : 0; }
+      { size_t ls = 0; while (ls < hend && buf[ls] != '\n') ++ls; ++ls;
+        rt_http_headers_len = hend > ls ? hend - ls : 0; rt_http_headers = (char*)malloc(rt_http_headers_len + 1);
+        { size_t o = 0, j; for (j = ls; j < hend; ++j) if (buf[j] != '\r') rt_http_headers[o++] = buf[j]; rt_http_headers[o] = 0; rt_http_headers_len = o; } }
+      rt_http_body_len = len - (hend + 4); rt_http_body = (char*)malloc(rt_http_body_len + 1); memcpy(rt_http_body, buf + hend + 4, rt_http_body_len); }
+    free(buf);
+    return 1;
+}
+int32_t rt_h_http_request(const char* fn, const char* file, int line, const char* verb, const char* url, const char* hdrs, const char* body, int32_t timeout) {
+    char v[32]; size_t i;
+    if (timeout < 100 || timeout > 600000) rt_hfail(fn, file, line, "http.request", "the timeout must be 100 to 600000 milliseconds");
+    if (RT_LEN(verb) == 0 || RT_LEN(verb) > 30 || strpbrk(verb, " \r\n")) rt_hfail(fn, file, line, "http.request", "invalid HTTP method");
+    for (i = 0; i <= (size_t)RT_LEN(verb); ++i) v[i] = (verb[i] >= 'a' && verb[i] <= 'z') ? (char)(verb[i] - 32) : verb[i];
+    if (!rt_http_do(v, url, hdrs, body, timeout)) { rt_http_status = 0; if (!rt_http_err[0]) snprintf(rt_http_err, sizeof rt_http_err, "the request failed"); }
+    return rt_http_status;
+}
+const char* rt_h_http_body(void) { return rt_http_body ? rt_newstr(rt_http_body, rt_http_body_len) : rt_copy_str(""); }
+const char* rt_h_http_headers(void) { return rt_http_headers ? rt_newstr(rt_http_headers, rt_http_headers_len) : rt_copy_str(""); }
+const char* rt_h_http_error(void) { return rt_copy_str(rt_http_err); }
+const char* rt_h_http_header(const char* name) {
+    const char* h = rt_http_headers ? rt_http_headers : ""; size_t nl = (size_t)RT_LEN(name);
+    while (*h) {
+        const char* e = strchr(h, '\n'); size_t ll = e ? (size_t)(e - h) : strlen(h);
+        if (ll > nl && h[nl] == ':') {
+            size_t k; int same = 1;
+            for (k = 0; k < nl; ++k) { char a = h[k], b = name[k]; if (a >= 'A' && a <= 'Z') a = (char)(a + 32); if (b >= 'A' && b <= 'Z') b = (char)(b + 32); if (a != b) { same = 0; break; } }
+            if (same) { const char* v = h + nl + 1; while (v < h + ll && (*v == ' ' || *v == '\t')) ++v; return rt_newstr(v, (size_t)((h + ll) - v)); }
+        }
+        if (!e) break;
+        h = e + 1;
+    }
+    return rt_copy_str("");
+}
 )RT"
 };
 
@@ -1725,6 +2065,10 @@ public:
           << "declare void @rt_frame_push(ptr, ptr, i64)\ndeclare void @rt_frame_pop(ptr)\n"
           << "declare ptr @rt_dyn_member(ptr, ptr, i32, ptr, ptr)\ndeclare ptr @rt_dyn_invoke(ptr, ptr, i32, ptr, i32, ptr, ptr)\n"
           << "declare i32 @rt_h_proc_pid()\ndeclare ptr @rt_h_proc_which(ptr)\n"
+          << "declare i32 @rt_h_http_request(ptr, ptr, i32, ptr, ptr, ptr, ptr, i32)\ndeclare ptr @rt_h_http_body()\ndeclare ptr @rt_h_http_headers()\ndeclare ptr @rt_h_http_error()\ndeclare ptr @rt_h_http_header(ptr)\n"
+          << "declare i32 @rt_h_net_status()\ndeclare ptr @rt_h_net_error()\ndeclare ptr @rt_h_net_udpFrom()\ndeclare i32 @rt_h_net_tcpConnect(ptr, ptr, i32, ptr, i32, i32)\ndeclare i32 @rt_h_net_tcpListen(ptr, ptr, i32, ptr, i32, i32)\n"
+          << "declare i32 @rt_h_net_accept(ptr, ptr, i32, i32, i32)\ndeclare i32 @rt_h_net_localPort(ptr, ptr, i32, i32)\ndeclare ptr @rt_h_net_peer(ptr, ptr, i32, i32)\ndeclare i32 @rt_h_net_send(ptr, ptr, i32, i32, ptr)\ndeclare ptr @rt_h_net_recv(ptr, ptr, i32, i32, i32, i32)\n"
+          << "declare i32 @rt_h_net_udpOpen(ptr, ptr, i32, ptr, i32)\ndeclare i32 @rt_h_net_udpSend(ptr, ptr, i32, i32, ptr, i32, ptr)\ndeclare ptr @rt_h_net_udpRecv(ptr, ptr, i32, i32, i32, i32)\ndeclare void @rt_h_net_close(i32)\n"
           << "declare ptr @rt_h_rt_arch()\ndeclare i32 @rt_h_rt_cpuCount()\ndeclare i32 @rt_h_rt_memoryBytes()\ndeclare ptr @rt_h_rt_machine()\ndeclare ptr @rt_h_rt_user()\ndeclare i32 @rt_h_rt_gcCollections()\ndeclare i32 @rt_h_rt_gcFreed()\ndeclare i32 @rt_h_rt_heapObjects()\ndeclare i32 @rt_h_rt_heapElements()\n"
           << "declare void @rt_h_random_seed(i32)\ndeclare i32 @rt_h_random_nextInt(ptr, ptr, i32, i32, i32)\ndeclare double @rt_h_random_nextDouble()\n"
           << "declare ptr @rt_h_sys_homeDir()\ndeclare void @rt_set_args(i32, ptr)\ndeclare i32 @rt_h_sys_argCount()\ndeclare ptr @rt_h_sys_arg(ptr, ptr, i32, i32)\ndeclare void @rt_h_env_set(ptr, ptr, i32, ptr, ptr)\n"
@@ -2950,7 +3294,7 @@ private:
                         {"env.get", {"rt_h_env_get", false, -1}}, {"env.has", {"rt_h_env_has", false, -1}},
                         {"file.exists", {"rt_h_file_exists", true, -1}}, {"dir.exists", {"rt_h_dir_exists", true, -1}},
                         {"sys.argCount", {"rt_h_sys_argCount", false, -1}}, {"sys.homeDir", {"rt_h_sys_homeDir", false, -1}},
-                        {"proc.pid", {"rt_h_proc_pid", false, -1}}, {"proc.which", {"rt_h_proc_which", false, -1}}, {"rt.arch", {"rt_h_rt_arch", false, -1}}, {"rt.cpuCount", {"rt_h_rt_cpuCount", false, -1}}, {"rt.memoryBytes", {"rt_h_rt_memoryBytes", false, -1}}, {"rt.machine", {"rt_h_rt_machine", false, -1}}, {"rt.user", {"rt_h_rt_user", false, -1}},
+                        {"http.request", {"rt_h_http_request", true, -1}}, {"http.body", {"rt_h_http_body", false, -1}}, {"http.headers", {"rt_h_http_headers", false, -1}}, {"http.error", {"rt_h_http_error", false, -1}}, {"http.header", {"rt_h_http_header", false, -1}}, {"net.status", {"rt_h_net_status", false, -1}}, {"net.error", {"rt_h_net_error", false, -1}}, {"net.udpFrom", {"rt_h_net_udpFrom", false, -1}}, {"net.tcpConnect", {"rt_h_net_tcpConnect", true, -1}}, {"net.tcpListen", {"rt_h_net_tcpListen", true, -1}}, {"net.accept", {"rt_h_net_accept", true, -1}}, {"net.localPort", {"rt_h_net_localPort", true, -1}}, {"net.peer", {"rt_h_net_peer", true, -1}}, {"net.send", {"rt_h_net_send", true, -1}}, {"net.recv", {"rt_h_net_recv", true, -1}}, {"net.udpOpen", {"rt_h_net_udpOpen", true, -1}}, {"net.udpSend", {"rt_h_net_udpSend", true, -1}}, {"net.udpRecv", {"rt_h_net_udpRecv", true, -1}}, {"net.close", {"rt_h_net_close", false, -1}}, {"proc.pid", {"rt_h_proc_pid", false, -1}}, {"proc.which", {"rt_h_proc_which", false, -1}}, {"rt.arch", {"rt_h_rt_arch", false, -1}}, {"rt.cpuCount", {"rt_h_rt_cpuCount", false, -1}}, {"rt.memoryBytes", {"rt_h_rt_memoryBytes", false, -1}}, {"rt.machine", {"rt_h_rt_machine", false, -1}}, {"rt.user", {"rt_h_rt_user", false, -1}},
                         {"rt.gcCollections", {"rt_h_rt_gcCollections", false, -1}}, {"rt.gcFreed", {"rt_h_rt_gcFreed", false, -1}}, {"rt.heapObjects", {"rt_h_rt_heapObjects", false, -1}}, {"rt.heapElements", {"rt_h_rt_heapElements", false, -1}},
                         {"random.seed", {"rt_h_random_seed", false, -1}}, {"random.nextInt", {"rt_h_random_nextInt", true, -1}}, {"random.nextDouble", {"rt_h_random_nextDouble", false, -1}}, {"sys.arg", {"rt_h_sys_arg", true, -1}}, {"env.set", {"rt_h_env_set", true, -1}},
                         {"file.copy", {"rt_h_file_copy", true, -1}}, {"file.move", {"rt_h_file_move", true, -1}}, {"file.modified", {"rt_h_file_modified", true, -1}},
@@ -3259,6 +3603,7 @@ int main(int argc, char** argv) {
     cmd += " -lm";
 #endif
 #ifdef _WIN32
+    cmd += " -lws2_32";
     cmd += " -Wl,--stack,16777216";  // 5000 nested calls need more than the 1 MiB default stack of a Windows program
     // cmd.exe strips the first and the last quote of a command line that starts with a quote; wrapping the whole
     // command keeps every path (including ones with spaces, like "C:\Users\First Last\...") intact.

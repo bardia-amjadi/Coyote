@@ -1,0 +1,15 @@
+port is valid: true
+connected: true
+accepted: true
+server read: hello server
+client read: hello client
+bytes: 5 0 255
+empty after timeout: true status 1
+closed: true status 2
+connect to a closed port: true
+has error text: true
+nobody: true status 1
+udp got: ping from port ok: true host 127.0.0.1
+udp reply: pong
+udp timeout: true
+done

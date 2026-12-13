@@ -1,0 +1,49 @@
+use "Standard"
+# Test client for tests/net/server.coy: argument 1 is the file with the server's port.
+string port = ""
+int tries = 0
+while (port == "" && tries < 100) {
+    if (File.Exists(Environment.Arg(0))) { port = File.ReadAllText(Environment.Arg(0)) }
+    if (port == "") { Time.Sleep(50) }
+    tries = tries + 1
+}
+string root = "http://127.0.0.1:" + port
+var http = new HttpClient()
+
+var r1 = http.Get(root + "/hello?name=Ada%20L")
+Shell.PrintLine("1 " + r1.Status + " " + r1.Body + " ok=" + r1.Ok)
+var r2 = http.Post(root + "/echo", "payload", "X-Test: yes")
+Shell.PrintLine("2 " + r2.Status + " " + r2.Body)
+var r3 = http.Get(root + "/old")
+Shell.PrintLine("3 " + r3.Status + " " + r3.Body)
+var r4 = http.Get(root + "/missing")
+Shell.PrintLine("4 " + r4.Status + " " + r4.Body + " ok=" + r4.Ok)
+
+string dir = Environment.Arg(1)
+string f1 = dir + "/big.bin"
+var d1 = http.Download(root + "/big", f1, false)
+Shell.PrintLine("5 ok=" + d1.Ok + " received=" + d1.Received + " size=" + File.Size(f1) + " total=" + d1.Total)
+array<byte> check = File.ReadAllBytes(f1)
+Shell.PrintLine("5 bytes " + check[0] + " " + check[250] + " " + check[251] + " " + check[199999])
+
+# resume: first 400 bytes already there
+string f2 = dir + "/part.bin"
+array<byte> head = new array<byte>(0)
+int k = 0
+while (k < 400) { head.push(byte(k % 256)); k = k + 1 }
+File.WriteAllBytes(f2, head)
+var d2 = http.Download(root + "/range", f2, true)
+Shell.PrintLine("6 status=" + d2.StatusCode + " ok=" + d2.Ok + " resumedFrom=" + d2.ResumedFrom + " received=" + d2.Received + " size=" + File.Size(f2))
+array<byte> all = File.ReadAllBytes(f2)
+Shell.PrintLine("6 bytes " + all[399] + " " + all[400] + " " + all[999])
+
+# a step-by-step transfer (what a progress bar uses)
+var t = http.NewDownload(root + "/range", dir + "/steps.bin", false)
+int steps = 0
+while (!t.Done) { t.Step(); steps = steps + 1 }
+Shell.PrintLine("7 ok=" + t.Ok + " received=" + t.Received + " total=" + t.Total + " steps>0=" + (steps > 0))
+
+# no server on this port
+var dead = http.Get("http://127.0.0.1:1/")
+Shell.PrintLine("8 status=" + dead.Status + " error=" + (dead.Error.length > 0))
+Shell.PrintLine("client done")

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Bug, Rocket, Check, CaseSensitive, ChevronDown, ChevronRight, Regex, WholeWord, Plus, Minus, Undo2, GitCommitHorizontal, GitBranch, Package, Play, Pause, StepForward, ArrowDownToLine, ArrowUpFromLine, Square, RefreshCw, Circle, Boxes, Hammer, Eraser, Archive, Download, FolderTree, Braces, Box, FileCode2, Layers, Star, Trash2, FolderPlus, FileArchive, Upload, ListChecks } from 'lucide-react';
+import { LayoutTemplate, Bug, Rocket, Check, CaseSensitive, ChevronDown, ChevronRight, Regex, WholeWord, Plus, Minus, Undo2, GitCommitHorizontal, GitBranch, Package, Play, Pause, StepForward, ArrowDownToLine, ArrowUpFromLine, Square, RefreshCw, Circle, Boxes, Hammer, Eraser, Archive, Download, FolderTree, Braces, Box, FileCode2, Layers, Star, Trash2, FolderPlus, FileArchive, Upload, ListChecks } from 'lucide-react';
 import { api, errText } from '../api';
 import * as S from '../store';
 import { useStore } from '../store';
-import { base, keyOf, rel } from '../lib/paths';
+import { base, isCodeBehind, keyOf, rel } from '../lib/paths';
+import { controlRows } from '../lib/outline';
 import { FileIcon } from './Explorer';
 import { indexOf, libCount, libMap, libModelUri, onIndexChange } from '../lang/workspace';
 import { monaco } from '../lib/monaco';
@@ -246,11 +247,43 @@ export function LibsView() {
 
 // ====================================================== outline
 interface Sym { name: string; kind: string; line: number; children?: Sym[]; detail?: string }
+
+function WindowControls({ xmlPath }: { xmlPath: string }) {
+  const [text, setText] = useState<string | null>(null);
+  const open = useStore((s) => s.docs[keyOf(xmlPath)]);
+  useEffect(() => {
+    let live = true;
+    const fromModel = S.docText(open?.key ?? '');
+    if (fromModel) { setText(fromModel); return; }
+    api.read(xmlPath).then((t) => { if (live) setText(t); }).catch(() => { if (live) setText(''); });
+    return () => { live = false; };
+  }, [xmlPath, open?.dirty, open?.key]);
+  if (text === null) return null;
+  const rows = controlRows(text);
+  if (!rows.length) return null;
+  return (
+    <div data-testid="outline-controls">
+      <div className="section-title" style={{ marginTop: 10 }}>Window controls · {base(xmlPath)}</div>
+      {rows.map((r) => (
+        <div key={r.id} className="tree-row" data-control={r.tag} style={{ paddingLeft: 12 + r.depth * 14 }} onClick={() => void S.openDesigner(xmlPath)} title="Open in the designer">
+          <LayoutTemplate size={13} className="ficon xml" /><span className="name">{r.tag}{r.label && <span style={{ color: 'var(--accent)' }}> {r.label}</span>}{r.handlers.length > 0 && <span style={{ color: 'var(--faint)' }}> {r.handlers.join(' ')}</span>}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function OutlineView() {
   const doc = useStore((s) => S.activeDoc(s));
   const [, force] = useState(0);
   useEffect(() => { const off = onIndexChange(() => force((n) => n + 1)); return () => { off(); }; }, []);
-  if (!doc || doc.kind !== 'file' || !doc.path.toLowerCase().endsWith('.coy')) return <div className="empty">Open a .coy file to see its structure.</div>;
+  const path = doc && doc.kind !== 'diff' ? doc.path : '';
+  const isXml = /\.xml$/i.test(path);
+  const isCoy = /\.coy$/i.test(path);
+  if (!doc || !(isCoy || isXml)) return <div className="empty">Open a .coy or window .xml file to see its structure.</div>;
+  // a window's code (Name.xml.coy) shows its controls too: the controls are what the code works with
+  const xmlPath = isXml ? path : isCodeBehind(path) ? path.slice(0, -4) : null;
+  if (isXml) return <div>{xmlPath && <WindowControls xmlPath={xmlPath} />}</div>;
   const ix = indexOf(doc.path);
   if (!ix) return <div className="empty">Indexing…</div>;
   const syms: Sym[] = [
@@ -269,6 +302,7 @@ export function OutlineView() {
           {s.children?.map((c) => <div key={`${c.name}${c.line}`} className="tree-row" style={{ paddingLeft: 32 }} onClick={() => go(c.line)}>{icon(c.kind)}<span className="name">{c.name}<span style={{ color: 'var(--faint)' }}> {c.detail ?? ''}</span></span><span style={{ color: 'var(--faint)', fontSize: 11 }}>{c.line}</span></div>)}
         </div>
       ))}
+      {xmlPath && <WindowControls xmlPath={xmlPath} />}
     </div>
   );
 }

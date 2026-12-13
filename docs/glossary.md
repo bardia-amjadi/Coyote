@@ -67,3 +67,7 @@ Words used across the Coyote documents, in alphabetical order. Each entry says w
 **Vision UI**: the GUI framework: windows in XML, code in a Coyote class, native Windows controls. See [vision](vision.md).
 
 **Workflow**: a named list of steps in a project (`build`, `start`, ...), run with `cpx`.
+
+**`Standard.Net`**: TCP, UDP, HttpClient and HttpListener, in the PVM and native. See [net](net.md).
+
+**Pop-up**: a small Vision window run by `Dialogs.Prompt/Ask/Error/Warning/Toast/Progress`. See [vision](vision.md).

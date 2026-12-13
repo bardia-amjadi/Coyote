@@ -9,7 +9,7 @@ out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(root, "site")
 version = open(os.path.join(root, "VERSION")).read().strip()
 
 LEARN = [f for f in sorted(os.listdir(os.path.join(root, "docs", "learn"))) if f.endswith(".md")]
-REF = ["index", "glossary", "language", "grammar", "libraries", "vision", "projects", "cpm", "cpx", "cdt", "solutions", "templates", "compiler", "debugging", "llvm", "ml-spec", "architecture", "installer", "studio-next", "testing", "windows-verification", "HANDOFF"]
+REF = ["index", "glossary", "language", "grammar", "libraries", "net", "vision", "projects", "cpm", "cpx", "cdt", "solutions", "templates", "compiler", "debugging", "llvm", "ml-spec", "architecture", "installer", "studio-next", "testing", "windows-verification", "HANDOFF"]
 
 def title_of(path, fallback):
     for line in open(path, encoding="utf-8"):

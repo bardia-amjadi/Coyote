@@ -1,0 +1,2 @@
+title=Download manager
+description=Downloads files over http:// with a queue, progress, pause/resume (Range requests) and a saved list. Uses Standard.Net.

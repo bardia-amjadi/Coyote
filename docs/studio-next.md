@@ -64,3 +64,9 @@ npm run package:win    # = tauri build; NSIS installer under src-tauri/target/re
 ## Not done yet
 
 Multi-project builds from the GUI beyond the solution commands, find references / rename, Android, a pack-style preview in the designer, scroll views/menus in the designer (Vision does not have them yet).
+
+## New File, file templates and the property grid (0.19.0)
+* **New File** (toolbar, command palette, or right-click a folder → "New File in This Folder…") opens a dialog showing the folder, a grouped template list (Class, Program, Interface, Enum, Window XML + code, Style pack, Web server, Web client, TCP echo, JSON, Markdown, Text, Empty), a name and a "Creates:" preview. A Window template creates the `.xml` and `.xml.coy` pair and opens the designer.
+* **Your own file templates:** "Save current file as file template" (command `file.saveAsFileTemplate`); `$name$` in the text is replaced by the new name. Stored in the setting `fileTemplates`.
+* **Property grid:** every attribute of the selected control is listed (set or not; unset rows are dimmed, the ✕ removes one). Headers show set/total. Nothing is added from a menu any more.
+* **Outline:** for `.xml` and `.xml.coy` files the Outline also lists the window's controls; a click opens the designer on it.

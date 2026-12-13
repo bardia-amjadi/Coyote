@@ -139,10 +139,52 @@ public class Application {
     public method Run(): int {
         Prepare()
         while (true) {
-            string ev = UiHost.NextEvent(-1)
+            string ev = UiHost.NextEvent(here.TimerWait())
             if (ev == "quit") { break }
-            Dispatch(ev)
+            if (ev != "") { Dispatch(ev) }
+            here.Tick(false)
         }
         return 0
+    }
+
+    # The time to wait for the next event: the shortest timer interval of the open windows, or -1 (wait forever).
+    public method TimerWait(): int {
+        int wait = -1
+        in (var w of windows) {
+            if (w.Built && !w.Closed && w.TimerInterval > 0 && (wait < 0 || w.TimerInterval < wait)) { wait = w.TimerInterval }
+        }
+        return wait
+    }
+
+    # Gives every window with a timer the chance to run its onTimer handler (Run calls this after every event).
+    public method Tick(boolean force) {
+        in (var w of windows) { w.Tick(force) }
+    }
+
+    # Handles events (and timers) until the window is closed; used by the modal popups. Headless: until no event is pending.
+    public method RunUntilClosed(Window w) {
+        while (w.Built && !w.Closed) {
+            string ev = UiHost.NextEvent(here.TimerWait())
+            if (ev == "quit") { break }
+            if (ev != "") { Dispatch(ev) }
+            here.Tick(false)
+        }
+    }
+
+    # Handles the events that are waiting, without blocking. Long-running code calls this now and then so windows stay responsive.
+    public method Pump() {
+        while (true) {
+            string ev = UiHost.NextEvent(0)
+            if (ev == "quit" || ev == "") { break }
+            Dispatch(ev)
+        }
+        here.Tick(false)
+    }
+
+    # Forgets a window that was added with MapText (popups remove themselves when they close).
+    public method Unmap(Window w) {
+        array<Window> keep = new array<Window>(0)
+        in (var o of windows) { if (o != w) { keep.push(o) } }
+        windows = keep
     }
 }

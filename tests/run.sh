@@ -176,6 +176,41 @@ sys.exit(0 if 'pack-nord' in ids and 'pack-material' not in ids and 'studioclass
   if python3 "$here/../tools/make_style_packs.py" --check >/dev/null; then ok "design packs up to date"; else bad "design packs out of date" "run python3 tools/make_style_packs.py"; fi
 fi
 
+echo "== network (tests/net: HttpListener server + HttpClient client in two programs)"
+if [ -z "$filter" ] || [[ "net" == *"$filter"* ]]; then
+  nt="$tmp/net"; mkdir -p "$nt"
+  : >"$nt/port"; rm -f "$nt/port"
+  timeout 120 "$bin/coyote" run "$here/net/server.coy" -- "$nt/port" >"$nt/server.out" 2>&1 &
+  srv=$!
+  timeout 120 "$bin/coyote" run "$here/net/client.coy" -- "$nt/port" "$nt" >"$nt/client.out" 2>&1
+  wait $srv 2>/dev/null
+  if diff -q "$nt/client.out" "$here/net/client.out" >/dev/null; then ok "http client (get, post, redirect, 404, download, resume, steps)"; else bad "http client" "$(diff "$nt/client.out" "$here/net/client.out" | head -5)"; fi
+  if diff -q "$nt/server.out" "$here/net/server.out" >/dev/null; then ok "http listener (requests seen by the server)"; else bad "http listener" "$(diff "$nt/server.out" "$here/net/server.out" | head -5)"; fi
+  if [ $native = 1 ]; then
+    for n in server client; do "$bin/coyote" build "$here/net/$n.coy" -o "$nt/$n.ml" && "$bin/coyote-llvm" --native-only "$nt/$n.ml" -o "$nt/$n.bin" >"$nt/$n.llvm" 2>&1; done
+    if [ -x "$nt/server.bin" ] && [ -x "$nt/client.bin" ]; then
+      rm -f "$nt/port"; mkdir -p "$nt/nat"
+      timeout 120 "$nt/server.bin" "$nt/port" >"$nt/server.nat" 2>&1 &
+      srv=$!
+      timeout 120 "$nt/client.bin" "$nt/port" "$nt/nat" >"$nt/client.nat" 2>&1
+      wait $srv 2>/dev/null
+      if diff -q "$nt/client.nat" "$here/net/client.out" >/dev/null && diff -q "$nt/server.nat" "$here/net/server.out" >/dev/null; then ok "http client + listener, native executables"; else bad "native http" "$(diff "$nt/client.nat" "$here/net/client.out" | head -5)"; fi
+    else bad "native http build" "$(head -3 "$nt/server.llvm" "$nt/client.llvm" 2>/dev/null)"; fi
+  fi
+fi
+
+echo "== download manager template (tests/net/dm_*.coy: the template's queue against a local web server)"
+if [ -z "$filter" ] || [[ "download" == *"$filter"* ]] || [[ "net" == *"$filter"* ]]; then
+  abin="$(cd "$bin" && pwd)"; dm="$tmp/dm"; rm -rf "$dm"; mkdir -p "$dm"
+  if "$abin/cpm" -C "$dm/p" init Dl --template vui/downloadmanager >/dev/null 2>&1 && cp "$here/net/dm_main.coy" "$dm/p/src/dm_main.coy"; then
+    timeout 120 "$abin/coyote" run "$here/net/dm_server.coy" -- "$dm/port" >"$dm/server.out" 2>&1 &
+    srv=$!
+    (cd "$dm/p" && timeout 120 "$abin/coyote" run src/dm_main.coy -- "$dm/port" >"$dm/client.out" 2>&1)
+    wait $srv 2>/dev/null
+    if diff -q "$dm/client.out" "$here/net/dm.out" >/dev/null; then ok "download manager: queue, resume, 404, names, saved list"; else bad "download manager" "$(diff "$dm/client.out" "$here/net/dm.out" | head -5)"; fi
+  else bad "download manager" "cannot create the project from the template"; fi
+fi
+
 echo "== website (tools/make_site.py)"
 if [ -z "$filter" ] || [[ "site" == *"$filter"* ]]; then
   if python3 -c "import markdown" 2>/dev/null; then

@@ -1,0 +1,198 @@
+# Standard.Net: sockets and web servers/clients. Needs the "net" permission (granted by `coyote run` and Coyote Studio).
+#
+#   TcpClient / TcpListener   a TCP connection / a server socket
+#   UdpClient                 UDP datagrams
+#   HttpClient                GET/POST/any verb, redirects, chunked answers, resumable downloads (http://)
+#   HttpListener              a small web server: GetRequest() then request.Respond(...)
+#
+# Everything blocks with an explicit timeout in milliseconds, so a program never hangs by accident. A call that fails
+# returns null (or false / an empty result); Net.LastError tells why and Net.LastStatus how (see Net).
+# https:// : HttpClient.Send/Get/Post use the Windows WinHTTP stack for https (text answers); streaming downloads need http://.
+use "Standard.Http"
+
+hand:net status(): int
+hand:net error(): string
+hand:net tcpConnect(string host, int port, int timeoutMs): int
+hand:net tcpListen(string host, int port, int backlog): int
+hand:net accept(int listener, int timeoutMs): int
+hand:net localPort(int h): int
+hand:net peer(int h): string
+hand:net send(int h, array<byte> data): int
+hand:net recv(int h, int max, int timeoutMs): array<byte>
+hand:net udpOpen(string host, int port): int
+hand:net udpSend(int h, string host, int port, array<byte> data): int
+hand:net udpRecv(int h, int max, int timeoutMs): array<byte>
+hand:net udpFrom(): string
+hand:net close(int h)
+hand:text lower(string s): string
+hand:text trim(string s): string
+hand:text length(string s): int
+hand:text substring(string s, int start, int count): string
+hand:text indexOf(string s, string part): int
+hand:text replace(string s, string from, string to): string
+hand:encoding toBytes(string s): array<byte>
+hand:encoding fromBytes(array<byte> data): string
+hand:file appendBytes(string path, array<byte> data)
+hand:file writeBytes(string path, array<byte> data)
+hand:file exists(string path): boolean
+hand:file size(string path): long
+hand:file readBytes(string path): array<byte>
+hand:time uptimeMs(): long
+
+# Results of the last network call.
+public class Net {
+    # 0 ok, 1 timeout, 2 the other side closed the connection, 3 error
+    public shared method LastStatus(): int { return status() }
+    public shared method LastError(): string { return error() }
+    public shared method Ok(): int { return 0 }
+    public shared method Timeout(): int { return 1 }
+    public shared method Closed(): int { return 2 }
+    public shared method Failed(): int { return 3 }
+    # The UTF-8 bytes of a text.
+    public shared method Bytes(string s): array<byte> { return toBytes(s) }
+    # A text from UTF-8 bytes.
+    public shared method Text(array<byte> data): string { return fromBytes(data) }
+}
+
+# One TCP connection (made by TcpClient.Connect or TcpListener.Accept).
+public class TcpClient {
+    hidden field int handle = 0
+    hidden field string remote = ""
+    # 0 ok, 1 timeout, 2 closed by the other side, 3 error: the result of the last call on this connection.
+    public field int Status = 0
+    public field string Error = ""
+
+    constructor(int h, string remoteAddress) {
+        here.handle = h
+        here.remote = remoteAddress
+    }
+    # Opens a connection; null when it fails (Net.LastError says why). timeoutMs is 1 to 600000.
+    public shared method Connect(string host, int port, int timeoutMs): TcpClient? {
+        int h = tcpConnect(host, port, timeoutMs)
+        if (h == 0) { return null }
+        return new TcpClient(h, peer(h))
+    }
+    # "address:port" of the other side.
+    property string RemoteAddress { get { return here.remote } }
+    property boolean IsOpen { get { return here.handle != 0 } }
+    hidden method note() {
+        here.Status = status()
+        here.Error = error()
+    }
+    # Sends all the bytes; false on failure.
+    public method SendBytes(array<byte> data): boolean {
+        if (here.handle == 0) { here.Status = 3; here.Error = "the connection is closed"; return false }
+        int n = send(here.handle, data)
+        here.note()
+        return n >= 0
+    }
+    # Sends a text as UTF-8.
+    public method Send(string text): boolean { return here.SendBytes(toBytes(text)) }
+    # Receives at most max bytes (1 to 1048576), waiting up to timeoutMs. An empty array means: look at Status
+    # (1 timeout, 2 the other side closed, 3 error).
+    public method ReceiveBytes(int max, int timeoutMs): array<byte> {
+        if (here.handle == 0) { here.Status = 3; here.Error = "the connection is closed"; return new array<byte>(0) }
+        array<byte> d = recv(here.handle, max, timeoutMs)
+        here.note()
+        return d
+    }
+    # Receives some text ("" on timeout or close: look at Status).
+    public method Receive(int max, int timeoutMs): string { return fromBytes(here.ReceiveBytes(max, timeoutMs)) }
+    # Reads up to the next line break; the line break is removed. Status 0 means a line was read; otherwise the
+    # partial line read so far is returned.
+    public method ReadLine(int timeoutMs): string {
+        string line = ""
+        int count = 0
+        while (count < 65536) {
+            array<byte> b = here.ReceiveBytes(1, timeoutMs)
+            if (b.length == 0) { return line }
+            int c = int(b[0])
+            if (c == 10) {
+                int n = length(line)
+                if (n > 0 && substring(line, n - 1, 1) == "\r") { line = substring(line, 0, n - 1) }
+                here.Status = 0
+                return line
+            }
+            line = line + string(char(c))
+            count = count + 1
+        }
+        here.Status = 3
+        here.Error = "the line is longer than 65536 bytes"
+        return line
+    }
+    public method Close() {
+        if (here.handle != 0) { close(here.handle); here.handle = 0 }
+    }
+}
+
+# A server socket.
+public class TcpListener {
+    hidden field int handle = 0
+    # Starts listening on host ("" = every address, "127.0.0.1" = this computer only) and port (0 = any free port).
+    public shared method Start(string host, int port): TcpListener? {
+        int h = tcpListen(host, port, 16)
+        if (h == 0) { return null }
+        var l = new TcpListener()
+        l.handle = h
+        return l
+    }
+    # The port in use (useful after Start with port 0).
+    property int Port { get { return localPort(here.handle) } }
+    # Waits up to timeoutMs for a client; null on timeout (Net.LastStatus is then 1).
+    public method Accept(int timeoutMs): TcpClient? {
+        int c = accept(here.handle, timeoutMs)
+        if (c == 0) { return null }
+        return new TcpClient(c, peer(c))
+    }
+    public method Stop() {
+        if (here.handle != 0) { close(here.handle); here.handle = 0 }
+    }
+}
+
+# One UDP datagram that arrived.
+public class UdpMessage {
+    public field array<byte> Data = new array<byte>(0)
+    public field string From = ""
+    # The datagram as text.
+    property string Text { get { return fromBytes(here.Data) } }
+    # The sender's address without the port.
+    property string FromHost { get {
+        int at = length(here.From) - 1
+        while (at > 0 && substring(here.From, at, 1) != ":") { at = at - 1 }
+        return substring(here.From, 0, at)
+    } }
+    # The sender's port.
+    property int FromPort { get {
+        int at = length(here.From) - 1
+        while (at > 0 && substring(here.From, at, 1) != ":") { at = at - 1 }
+        return int(substring(here.From, at + 1, length(here.From) - at - 1))
+    } }
+}
+
+# A UDP socket.
+public class UdpClient {
+    hidden field int handle = 0
+    # Opens a socket bound to host ("" = every address) and port (0 = any free port). null on failure.
+    public shared method Open(string host, int port): UdpClient? {
+        int h = udpOpen(host, port)
+        if (h == 0) { return null }
+        var u = new UdpClient()
+        u.handle = h
+        return u
+    }
+    property int Port { get { return localPort(here.handle) } }
+    public method SendBytes(string host, int port, array<byte> data): boolean { return udpSend(here.handle, host, port, data) >= 0 }
+    public method Send(string host, int port, string text): boolean { return udpSend(here.handle, host, port, toBytes(text)) >= 0 }
+    # Waits up to timeoutMs for a datagram; null on timeout.
+    public method Receive(int timeoutMs): UdpMessage? {
+        array<byte> d = udpRecv(here.handle, 65536, timeoutMs)
+        if (status() != 0) { return null }
+        var m = new UdpMessage()
+        m.Data = d
+        m.From = udpFrom()
+        return m
+    }
+    public method Close() {
+        if (here.handle != 0) { close(here.handle); here.handle = 0 }
+    }
+}

@@ -3,7 +3,8 @@ import * as S from './store';
 import { api } from './api';
 import { monaco } from './lib/monaco';
 import { showMenu } from './components/ui';
-import { base } from './lib/paths';
+import { base, join } from './lib/paths';
+import { classNameOf } from './lib/fileTemplates';
 import { copyReport, saveReport } from './lib/report';
 
 export interface Command { id: string; title: string; category: string; keys?: string; run: () => void | Promise<void>; when?: () => boolean }
@@ -25,14 +26,31 @@ export async function chooseFile() {
   if (f) await S.openPath(f);
 }
 
+/** "New File…": pick a template and a name; the file is made in `dir` (the folder that was right-clicked), or the folder that is open. */
 export async function newFileIn(dir?: string) {
-  const root = dir ?? st().root;
+  // no folder given (toolbar, Ctrl+N): the folder selected in the explorer, else the open folder
+  const sel = st().selected;
+  const selDir = sel && st().root && /[\\/]/.test(sel) ? (/\.[A-Za-z0-9]+$/.test(base(sel)) ? sel.replace(/[\\/][^\\/]*$/, '') : sel) : null;
+  const root = dir ?? selDir ?? st().root;
   if (!root) return S.toast('Open a folder first', 'info');
-  const name = await S.askText('New file', 'untitled.coy', 'Name (a folder path like src/util.coy is fine)', 'Create');
+  const r = await S.askNewFile(root);
+  if (!r) return;
+  const nsName = classNameOf(String(st().manifest?.manifest?.name ?? 'App'));
+  const files = r.template.build(r.name.trim(), { namespace: nsName });
+  const made: string[] = [];
+  for (const f of files) { await S.createFile(root, f.path, f.text); made.push(f.path); }
+  const xml = made.find((f) => /\.xml$/i.test(f) && !/\.xml\.coy$/i.test(f));
+  if (r.template.id === 'vui-window' && xml) await S.openDesigner(join(root, xml));
+}
+export async function saveCurrentAsFileTemplate() {
+  const d = S.activeDoc(st());
+  if (!d || d.kind !== 'file') return S.toast('Open a file first', 'info');
+  const name = await S.askText('Save as file template', base(d.path).replace(/\.[^.]*$/, ''), 'Template name', 'Save');
   if (!name) return;
-  const isCoy = /\.coy$/i.test(name);
-  const text = isCoy ? '' : '';
-  await S.createFile(root, name, text);
+  const text = S.docText(d.key);
+  const m = base(d.path).match(/(\.xml\.coy|\.[^.]+)$/);
+  const cls = classNameOf(base(d.path));
+  await S.saveFileTemplate({ name, ext: m ? m[1] : '', text: text.split(cls).join('$name$') });
 }
 
 export const COMMANDS: Command[] = [
@@ -48,6 +66,7 @@ export const COMMANDS: Command[] = [
   { id: 'template.save', title: 'Template: Save Project as Template…', category: 'File', run: () => S.saveAsTemplate() },
   { id: 'template.export', title: 'Template: Export Project as Template File…', category: 'File', run: () => S.exportProjectAsTemplate() },
   { id: 'template.import', title: 'Template: Import Template File…', category: 'File', run: () => S.importTemplate() },
+  { id: 'file.saveAsFileTemplate', title: 'Save Current File as File Template…', category: 'File', run: saveCurrentAsFileTemplate },
   { id: 'file.newFile', title: 'New File…', category: 'File', keys: 'Ctrl+N', run: () => newFileIn() },
   { id: 'project.switch', title: 'Switch Active Project…', category: 'File', run: () => { const ps = st().projects; if (ps.length < 2) return S.toast('This folder has only one project', 'info'); showMenu(window.innerWidth / 2 - 100, 120, ps.map((d) => ({ label: base(d), run: () => void S.setActiveProject(d) }))); }, when: () => st().projects.length > 1 },
   { id: 'file.save', title: 'Save', category: 'File', keys: 'Ctrl+S', run: async () => { const d = S.activeDoc(st()); if (d) await S.saveDoc(d.key); } },

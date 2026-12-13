@@ -1,0 +1,59 @@
+use "Standard"
+
+# TCP: a listener on any free port, a client, and an echo over loopback (one program, no threads needed).
+var server = TcpListener.Start("127.0.0.1", 0)
+if (server == null) { Shell.PrintLine("listen failed: " + Net.LastError()) }
+int port = server!.Port
+Shell.PrintLine("port is valid: " + (port > 0))
+
+var client = TcpClient.Connect("127.0.0.1", port, 2000)
+Shell.PrintLine("connected: " + (client != null))
+var peer = server!.Accept(2000)
+Shell.PrintLine("accepted: " + (peer != null))
+
+client!.Send("hello server\n")
+Shell.PrintLine("server read: " + peer!.ReadLine(2000))
+peer!.Send("hello client\r\n")
+Shell.PrintLine("client read: " + client!.ReadLine(2000))
+
+# bytes (including 0 and 255) survive the trip
+array<byte> data = [0, 1, 127, 128, 255]
+client!.SendBytes(data)
+array<byte> got = peer!.ReceiveBytes(100, 2000)
+Shell.PrintLine("bytes: " + got.length + " " + got[0] + " " + got[4])
+
+# a timeout is not an error that stops the program
+array<byte> none = peer!.ReceiveBytes(10, 100)
+Shell.PrintLine("empty after timeout: " + (none.length == 0) + " status " + peer!.Status)
+
+# the other side closes
+client!.Close()
+array<byte> end = peer!.ReceiveBytes(10, 2000)
+Shell.PrintLine("closed: " + (end.length == 0) + " status " + peer!.Status)
+peer!.Close()
+
+# no server: connect fails with a message, null result
+server!.Stop()
+var bad = TcpClient.Connect("127.0.0.1", port, 500)
+Shell.PrintLine("connect to a closed port: " + (bad == null))
+Shell.PrintLine("has error text: " + (Net.LastError().length > 0))
+
+# accept timeout
+var s2 = TcpListener.Start("127.0.0.1", 0)
+var nobody = s2!.Accept(100)
+Shell.PrintLine("nobody: " + (nobody == null) + " status " + Net.LastStatus())
+s2!.Stop()
+
+# UDP
+var a = UdpClient.Open("127.0.0.1", 0)
+var b = UdpClient.Open("127.0.0.1", 0)
+a!.Send("127.0.0.1", b!.Port, "ping")
+var m = b!.Receive(2000)
+Shell.PrintLine("udp got: " + m!.Text + " from port ok: " + (m!.FromPort == a!.Port) + " host " + m!.FromHost)
+b!.Send("127.0.0.1", a!.Port, "pong")
+Shell.PrintLine("udp reply: " + a!.Receive(2000)!.Text)
+var silent = a!.Receive(100)
+Shell.PrintLine("udp timeout: " + (silent == null))
+a!.Close()
+b!.Close()
+Shell.PrintLine("done")

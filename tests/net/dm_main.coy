@@ -1,0 +1,58 @@
+use "Standard"
+use "Standard.Net"
+use "Dl.Downloads"
+# Test driver for the download manager template: argument 1 is the file with the server's port.
+string port = ""
+int tries = 0
+while (port == "" && tries < 100) {
+    if (File.Exists(Environment.Arg(0))) { port = File.ReadAllText(Environment.Arg(0)) }
+    if (port == "") { Time.Sleep(50) }
+    tries = tries + 1
+}
+string root = "http://127.0.0.1:" + port
+var q = new DownloadQueue()
+q.Folder = "dl-test"
+q.MaxParallel = 2
+
+var bad = q.Add("ftp://example.com/x")
+Shell.PrintLine("ftp refused: " + (bad == null) + " (" + q.Error + ")")
+var secure = q.Add("https://example.com/x")
+Shell.PrintLine("https refused: " + (secure == null))
+
+var a = q.Add(root + "/big")
+var b = q.Add(root + "/range")
+var c = q.Add(root + "/missing")
+# a half-downloaded file from an earlier run: the download continues it with a Range request
+Directory.Create("dl-test")
+array<byte> head = new array<byte>(0)
+int k = 0
+while (k < 400) { head.push(byte(k % 256)); k = k + 1 }
+File.WriteAllBytes(b!.Target, head)
+
+Shell.PrintLine("names: " + a!.Name + ", " + b!.Name + ", " + c!.Name)
+b!.Received = File.Size(b!.Target)
+q.Start(a!)
+q.Start(b!)
+q.Start(c!)
+int guard = 0
+while (guard < 2000 && (q.Running() > 0 || a!.State == "queued" || b!.State == "queued" || c!.State == "queued")) { q.Tick(); guard = guard + 1 }
+Shell.PrintLine("big: " + a!.State + " " + a!.Received + " bytes, " + a!.Percent + "%")
+Shell.PrintLine("range: " + b!.State + " " + b!.Received + " bytes, size on disk " + File.Size(b!.Target))
+array<byte> all = File.ReadAllBytes(b!.Target)
+Shell.PrintLine("range bytes: " + all[0] + " " + all[399] + " " + all[400] + " " + all[999])
+Shell.PrintLine("missing: " + c!.State + " - " + c!.Message)
+Shell.PrintLine("sizes: " + DownloadQueue.FormatSize(512) + " | " + DownloadQueue.FormatSize(2048) + " | " + DownloadQueue.FormatSize(3 * 1048576 + 600000))
+
+# same address again gets a new file name; the list is saved and loaded
+var a2 = q.Add(root + "/big")
+Shell.PrintLine("second name: " + a2!.Name)
+q.Save("dl-test/list.txt")
+var q2 = new DownloadQueue()
+q2.Load("dl-test/list.txt")
+Shell.PrintLine("loaded " + q2.Items.length + " items: " + q2.Items[0].State + ", " + q2.Items[1].State + ", " + q2.Items[2].State + ", " + q2.Items[3].State)
+q.Pause(a2!)
+q.Cancel(c!)
+q.ClearFinished()
+Shell.PrintLine("c is " + c!.State + "; after clear " + q.Items.length + " item left: " + q.Items[0].State)
+Directory.Delete("dl-test", true)
+Shell.PrintLine("done")

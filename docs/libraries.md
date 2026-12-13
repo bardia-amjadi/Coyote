@@ -159,6 +159,9 @@ The `Community` family (`use "Community"` for all of it, or `use "Community.Text
 ## Standard.Text.Json and Standard.Text.Xml (0.17.0)
 `use "Standard.Text.Json"` (parse, query, build and write JSON) and `use "Standard.Text.Xml"` (parse, query, write XML). They were moved out of VisionUI, are part of the `Standard` umbrella, and are covered by `tests/cases/text_json_xml.coy`. Libraries inside `Standard` must `use "Standard.Text"`, not `use "Standard"` (cycle).
 
+## Standard.Net (0.19.0)
+`use "Standard.Net"`: `TcpClient`/`TcpListener`, `UdpClient`, `HttpClient` (Get/Post/Download with resume) and `HttpListener`, in the PVM and native. See [net.md](net.md).
+
 ## Not implemented
 
 

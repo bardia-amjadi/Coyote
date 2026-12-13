@@ -1,0 +1,374 @@
+# HttpClient over plain sockets (see net.coy). Handles Content-Length, chunked and read-until-close answers, redirects
+# and Range requests (resumable downloads).
+use "Standard.Http"
+
+# host functions (hand declarations are per file)
+hand:net status(): int
+hand:net error(): string
+hand:net tcpConnect(string host, int port, int timeoutMs): int
+hand:net tcpListen(string host, int port, int backlog): int
+hand:net accept(int listener, int timeoutMs): int
+hand:net localPort(int h): int
+hand:net peer(int h): string
+hand:net send(int h, array<byte> data): int
+hand:net recv(int h, int max, int timeoutMs): array<byte>
+hand:net udpOpen(string host, int port): int
+hand:net udpSend(int h, string host, int port, array<byte> data): int
+hand:net udpRecv(int h, int max, int timeoutMs): array<byte>
+hand:net udpFrom(): string
+hand:net close(int h)
+hand:text lower(string s): string
+hand:text trim(string s): string
+hand:text length(string s): int
+hand:text substring(string s, int start, int count): string
+hand:text indexOf(string s, string part): int
+hand:text replace(string s, string from, string to): string
+hand:encoding toBytes(string s): array<byte>
+hand:encoding fromBytes(array<byte> data): string
+hand:file appendBytes(string path, array<byte> data)
+hand:file writeBytes(string path, array<byte> data)
+hand:file exists(string path): boolean
+hand:file size(string path): long
+hand:file readBytes(string path): array<byte>
+hand:time uptimeMs(): long
+
+# A parsed address such as http://example.com:8080/path?x=1
+public class HttpUrl {
+    public field string Scheme = "http"
+    public field string Host = ""
+    public field int Port = 80
+    public field string Path = "/"
+    public field boolean Valid = false
+    # The text after the last "/" of the path (without "?..."), "" when there is none.
+    property string FileName { get {
+        string p = here.Path
+        int q = indexOf(p, "?")
+        if (q >= 0) { p = substring(p, 0, q) }
+        int at = length(p) - 1
+        while (at >= 0 && substring(p, at, 1) != "/") { at = at - 1 }
+        return substring(p, at + 1, length(p) - at - 1)
+    } }
+    public shared method Parse(string text): HttpUrl {
+        var u = new HttpUrl()
+        string rest = text
+        int s = indexOf(rest, "://")
+        if (s < 0) { return u }
+        u.Scheme = lower(substring(rest, 0, s))
+        rest = substring(rest, s + 3, length(rest) - s - 3)
+        int slash = indexOf(rest, "/")
+        string hostPort = rest
+        u.Path = "/"
+        if (slash >= 0) {
+            hostPort = substring(rest, 0, slash)
+            u.Path = substring(rest, slash, length(rest) - slash)
+        } else {
+            int q = indexOf(rest, "?")
+            if (q >= 0) { hostPort = substring(rest, 0, q); u.Path = "/" + substring(rest, q, length(rest) - q) }
+        }
+        u.Port = 80
+        if (u.Scheme == "https") { u.Port = 443 }
+        int colon = indexOf(hostPort, ":")
+        if (colon >= 0) {
+            u.Host = substring(hostPort, 0, colon)
+            string pt = substring(hostPort, colon + 1, length(hostPort) - colon - 1)
+            if (length(pt) == 0) { return u }
+            u.Port = int(pt)
+        } else {
+            u.Host = hostPort
+        }
+        u.Valid = length(u.Host) > 0 && (u.Scheme == "http" || u.Scheme == "https")
+        return u
+    }
+    # The address as text again.
+    public method ToText(): string {
+        string p = ""
+        if (!(here.Scheme == "http" && here.Port == 80) && !(here.Scheme == "https" && here.Port == 443)) { p = ":" + here.Port }
+        return here.Scheme + "://" + here.Host + p + here.Path
+    }
+}
+
+
+# Reads a hexadecimal number ("1f", "A0"); -1 when it is not one.
+method parseHex(string text): int {
+    string t = lower(trim(text))
+    int semi = indexOf(t, ";")
+    if (semi >= 0) { t = trim(substring(t, 0, semi)) }
+    if (length(t) == 0 || length(t) > 7) { return -1 }
+    int v = 0
+    int i = 0
+    while (i < length(t)) {
+        string c = substring(t, i, 1)
+        int d = indexOf("0123456789abcdef", c)
+        if (d < 0) { return -1 }
+        v = v * 16 + d
+        i = i + 1
+    }
+    return v
+}
+
+method headerValue(string raw, string name): string {
+    string want = lower(name)
+    string rest = raw
+    while (length(rest) > 0) {
+        int nl = indexOf(rest, "\n")
+        string line = rest
+        if (nl >= 0) {
+            line = substring(rest, 0, nl)
+            rest = substring(rest, nl + 1, length(rest) - nl - 1)
+        } else {
+            rest = ""
+        }
+        int colon = indexOf(line, ":")
+        if (colon > 0 && lower(substring(line, 0, colon)) == want) { return trim(substring(line, colon + 1, length(line) - colon - 1)) }
+    }
+    return ""
+}
+
+# One download or request in progress. Call Start(), then Step() until Done; a UI can do one Step per timer tick.
+# With SavePath set the body is appended to that file (resuming when Resume is true and the file exists);
+# without it the body is kept in memory (up to 16 MiB) and read with BodyText / BodyBytes.
+public class HttpTransfer {
+    public field string Verb = "GET"
+    public field string Url = ""
+    public field string Headers = ""
+    public field string Payload = ""
+    public field string SavePath = ""
+    public field boolean Resume = false
+    public field int TimeoutMs = 15000
+    public field int MaxRedirects = 5
+    public field string UserAgent = "Coyote-HttpClient/1.0"
+
+    public field int StatusCode = 0
+    public field string ResponseHeaders = ""
+    public field string Error = ""
+    public field boolean Done = false
+    public field boolean Failed = false
+    # Bytes of the body received so far in this run (not counting a resumed part) and the total expected (-1 unknown).
+    public field long Received = 0
+    public field long Total = -1
+    # Where the transfer started when it resumed a partial file.
+    public field long ResumedFrom = 0
+
+    hidden field TcpClient? conn = null
+    hidden field int mode = 0
+    hidden field long left = 0
+    hidden field boolean started = false
+    hidden field array<byte> memory = new array<byte>(0)
+
+    hidden method fail(string why) {
+        here.Failed = true
+        here.Done = true
+        here.Error = why
+        if (here.conn != null) { here.conn!.Close(); here.conn = null }
+    }
+
+    # Connects, sends the request and reads the answer headers (following redirects). false when it failed (Error says why).
+    public method Start(): boolean {
+        here.Done = false
+        here.Failed = false
+        here.Error = ""
+        string current = here.Url
+        int redirects = 0
+        while (true) {
+            var u = HttpUrl.Parse(current)
+            if (!u.Valid) { here.fail("not a valid http:// address: " + current); return false }
+            if (u.Scheme == "https") { here.fail("https:// is not supported by the socket client (use http://, or HttpClient.Get/Post on Windows)"); return false }
+            var c = TcpClient.Connect(u.Host, u.Port, here.TimeoutMs)
+            if (c == null) { here.fail(Net.LastError()); return false }
+            here.conn = c
+            string req = here.Verb + " " + u.Path + " HTTP/1.1\r\nHost: " + u.Host
+            if (!(u.Port == 80)) { req = req + ":" + u.Port }
+            req = req + "\r\nUser-Agent: " + here.UserAgent + "\r\nAccept: */*\r\nConnection: close\r\n"
+            here.ResumedFrom = 0
+            if (here.SavePath != "" && here.Resume && exists(here.SavePath)) {
+                here.ResumedFrom = size(here.SavePath)
+                if (here.ResumedFrom > 0) { req = req + "Range: bytes=" + here.ResumedFrom + "-\r\n" }
+            }
+            if (here.Headers != "") { req = req + replace(here.Headers, "\n", "\r\n") + "\r\n" }
+            if (here.Payload != "") { req = req + "Content-Length: " + length2(toBytes(here.Payload)) + "\r\n" }
+            req = req + "\r\n" + here.Payload
+            if (!c!.Send(req)) { here.fail("sending the request failed: " + c!.Error); return false }
+            string status = c!.ReadLine(here.TimeoutMs)
+            if (c!.Status != 0) { here.fail("no answer: " + c!.Error); return false }
+            int sp = indexOf(status, " ")
+            if (sp < 0) { here.fail("the answer is not HTTP: " + status); return false }
+            string code = substring(status, sp + 1, 3)
+            here.StatusCode = int(code)
+            string raw = ""
+            int lines = 0
+            while (lines < 200) {
+                string h = c!.ReadLine(here.TimeoutMs)
+                if (c!.Status != 0) { here.fail("the answer headers were cut off: " + c!.Error); return false }
+                if (length(h) == 0) { break }
+                raw = raw + h + "\n"
+                lines = lines + 1
+            }
+            here.ResponseHeaders = raw
+            int sc = here.StatusCode
+            if ((sc == 301 || sc == 302 || sc == 303 || sc == 307 || sc == 308) && headerValue(raw, "location") != "") {
+                redirects = redirects + 1
+                if (redirects > here.MaxRedirects) { here.fail("too many redirects"); return false }
+                string loc = headerValue(raw, "location")
+                if (indexOf(loc, "://") < 0) {
+                    if (substring(loc, 0, 1) == "/") { loc = u.Scheme + "://" + u.Host + ":" + u.Port + loc } else { loc = u.Scheme + "://" + u.Host + ":" + u.Port + "/" + loc }
+                }
+                c!.Close()
+                here.conn = null
+                current = loc
+                if (sc == 303) { here.Verb = "GET"; here.Payload = "" }
+                continue
+            }
+            break
+        }
+        string te = lower(headerValue(here.ResponseHeaders, "transfer-encoding"))
+        string cl = headerValue(here.ResponseHeaders, "content-length")
+        here.mode = 2
+        here.Total = -1
+        if (indexOf(te, "chunked") >= 0) { here.mode = 1; here.left = 0 }
+        else if (cl != "") { here.mode = 0; here.left = long(cl); here.Total = here.left + here.ResumedFrom }
+        if (here.Verb == "HEAD" || here.StatusCode == 204 || here.StatusCode == 304) { here.mode = 0; here.left = 0 }
+        if (here.SavePath != "" && here.StatusCode == 200 && here.ResumedFrom > 0) {
+            # the server ignored Range: start the file again
+            here.ResumedFrom = 0
+            writeBytes(here.SavePath, new array<byte>(0))
+        } else if (here.SavePath != "" && here.ResumedFrom == 0 && here.StatusCode >= 200 && here.StatusCode < 300) {
+            writeBytes(here.SavePath, new array<byte>(0))
+        }
+        here.started = true
+        return true
+    }
+
+    hidden method store(array<byte> d) {
+        here.Received = here.Received + d.length
+        if (here.SavePath != "") {
+            appendBytes(here.SavePath, d)
+        } else {
+            if (here.memory.length + d.length > 16777216) { here.fail("the answer is larger than 16 MiB: save it to a file instead"); return }
+            in (var b of d) { here.memory.push(b) }
+        }
+    }
+
+    # Reads the next piece of the body (up to 64 KiB). Returns the number of bytes received, 0 when finished or failed.
+    public method Step(): int {
+        if (here.Done) { return 0 }
+        if (!here.started) { if (!here.Start()) { return 0 } }
+        if (here.StatusCode < 200 || here.StatusCode >= 300) {
+            # an error answer: keep the (small) body in memory for BodyText, never in the file
+            here.mode = here.mode
+        }
+        var c = here.conn
+        if (c == null) { here.Done = true; return 0 }
+        if (here.mode == 1 && here.left == 0) {
+            string sizeLine = c!.ReadLine(here.TimeoutMs)
+            if (c!.Status != 0) { here.fail("the chunked answer was cut off: " + c!.Error); return 0 }
+            int size = parseHex(sizeLine)
+            if (size < 0) { here.fail("bad chunk size: " + sizeLine); return 0 }
+            if (size == 0) {
+                here.Done = true
+                c!.Close()
+                here.conn = null
+                return 0
+            }
+            here.left = size
+        }
+        if (here.mode != 2 && here.left == 0) {
+            here.Done = true
+            c!.Close()
+            here.conn = null
+            return 0
+        }
+        int want = 65536
+        if (here.mode != 2 && here.left < want) { want = int(here.left) }
+        array<byte> d = c!.ReceiveBytes(want, here.TimeoutMs)
+        if (d.length == 0) {
+            if (c!.Status == 2 && here.mode == 2) { here.Done = true; c!.Close(); here.conn = null; return 0 }
+            if (c!.Status == 2) { here.fail("the connection closed before the answer was complete"); return 0 }
+            here.fail("receiving failed: " + c!.Error)
+            return 0
+        }
+        if (here.StatusCode >= 200 && here.StatusCode < 300) {
+            here.store(d)
+        } else {
+            if (here.memory.length < 65536) { in (var b of d) { here.memory.push(b) } }
+        }
+        if (here.mode != 2) {
+            here.left = here.left - d.length
+            if (here.mode == 1 && here.left == 0) { c!.ReadLine(here.TimeoutMs) }
+        }
+        return d.length
+    }
+
+    # Stops the transfer (the file keeps what was saved, so it can be resumed).
+    public method Cancel() {
+        here.Done = true
+        if (here.conn != null) { here.conn!.Close(); here.conn = null }
+    }
+    # The in-memory body as text (also the body of an error answer).
+    property string BodyText { get { return fromBytes(here.memory) } }
+    property array<byte> BodyBytes { get { return here.memory } }
+    property boolean Ok { get { return !here.Failed && here.StatusCode >= 200 && here.StatusCode < 300 } }
+}
+
+# Number of bytes of a byte array (a tiny helper so Content-Length counts bytes, not characters).
+method length2(array<byte> b): int { return b.length }
+
+public class HttpClient {
+    public field int TimeoutMs = 15000
+    public field int MaxRedirects = 5
+    public field string UserAgent = "Coyote-HttpClient/1.0"
+    # Header lines ("Name: value", separated by "\n") sent with every request.
+    public field string DefaultHeaders = ""
+
+    hidden method join(string extra): string {
+        if (here.DefaultHeaders == "") { return extra }
+        if (extra == "") { return here.DefaultHeaders }
+        return here.DefaultHeaders + "\n" + extra
+    }
+    # Any verb. http:// uses the socket client; https:// uses the Windows web stack (Standard.Http) and works on Windows only.
+    public method Send(string verb, string url, string extraHeaders, string payload): HttpResponse {
+        var u = HttpUrl.Parse(url)
+        if (u.Valid && u.Scheme == "https") { return Http.Send(verb, url, here.join(extraHeaders), payload, here.TimeoutMs) }
+        var t = new HttpTransfer()
+        t.Verb = verb
+        t.Url = url
+        t.Headers = here.join(extraHeaders)
+        t.Payload = payload
+        t.TimeoutMs = here.TimeoutMs
+        t.MaxRedirects = here.MaxRedirects
+        t.UserAgent = here.UserAgent
+        if (!t.Start()) { return new HttpResponse(0, "", "", t.Error) }
+        while (!t.Done) { t.Step() }
+        if (t.Failed) { return new HttpResponse(0, "", "", t.Error) }
+        return new HttpResponse(t.StatusCode, t.BodyText, t.ResponseHeaders, "")
+    }
+    public method Get(string url): HttpResponse { return here.Send("GET", url, "", "") }
+    public method Post(string url, string payload, string extraHeaders): HttpResponse { return here.Send("POST", url, extraHeaders, payload) }
+    public method PostJson(string url, string json): HttpResponse { return here.Send("POST", url, "Content-Type: application/json", json) }
+    # Downloads an http:// address to a file (replacing it, or resuming a partial one when resume is true).
+    # Returns the finished transfer: check Ok / Error / Received.
+    public method Download(string url, string path, boolean resume): HttpTransfer {
+        var t = new HttpTransfer()
+        t.Url = url
+        t.SavePath = path
+        t.Resume = resume
+        t.TimeoutMs = here.TimeoutMs
+        t.MaxRedirects = here.MaxRedirects
+        t.UserAgent = here.UserAgent
+        t.Headers = here.DefaultHeaders
+        if (!t.Start()) { return t }
+        while (!t.Done) { t.Step() }
+        return t
+    }
+    # Prepares a transfer without starting it, for programs that call Step() themselves (progress bars, pause, cancel).
+    public method NewDownload(string url, string path, boolean resume): HttpTransfer {
+        var t = new HttpTransfer()
+        t.Url = url
+        t.SavePath = path
+        t.Resume = resume
+        t.TimeoutMs = here.TimeoutMs
+        t.MaxRedirects = here.MaxRedirects
+        t.UserAgent = here.UserAgent
+        t.Headers = here.DefaultHeaders
+        return t
+    }
+}

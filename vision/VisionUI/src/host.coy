@@ -20,6 +20,8 @@ hand:ui controlBounds(int ctl): string
 hand:ui controlSetStyle(int ctl, int fontSize, boolean bold, int foreground, int background, int align, int valign)
 hand:ui controlStyle(int ctl): string
 hand:ui nextEvent(int waitMs): string
+hand:ui simPending(): int
+hand:ui simTake(): string
 hand:ui simClick(int ctl)
 hand:ui simSetText(int ctl, string text)
 hand:ui simClose(int win)
@@ -64,6 +66,9 @@ public class UiHost {
     public shared method ControlSetStyle(int c, int fontSize, boolean bold, int fg, int bg, int align, int valign) { controlSetStyle(c, fontSize, bold, fg, bg, align, valign) }
     public shared method ControlStyle(int c): string { return controlStyle(c) }
     public shared method NextEvent(int waitMs): string { return nextEvent(waitMs) }
+    # Headless backend: the number of queued dialog answers, and the next one ("" when none).
+    public shared method SimPending(): int { return simPending() }
+    public shared method SimTake(): string { return simTake() }
     public shared method SimClick(int c) { simClick(c) }
     public shared method SimSetText(int c, string text) { simSetText(c, text) }
     public shared method SimClose(int win) { simClose(win) }

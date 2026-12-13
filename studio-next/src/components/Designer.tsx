@@ -33,7 +33,7 @@ const sides = (v?: string) => {
   return undefined;
 };
 const trackOf = (spec: string) => spec.split(',').map((x) => { const t = x.trim().toLowerCase(); return t === 'auto' || t === '' ? 'auto' : t.endsWith('*') ? `${t === '*' ? 1 : parseFloat(t)}fr` : `${parseFloat(t)}px`; }).join(' ');
-const WINDOW_EVENTS = ['onLoad', 'onResize', 'onClosing'];
+const WINDOW_EVENTS = ['onLoad', 'onShown', 'onResize', 'onClosing', 'onTimer'];
 const itemsOf = (n: VNode): string[] => {
   const fromAttr = (getAttr(n, 'items') ?? '').split(',').map((s) => decodeEntities(s.trim())).filter(Boolean);
   const kids = n.children.filter((c) => c.tag === 'Item').map((c) => decodeEntities(getAttr(c, 'text') ?? c.text ?? ''));
@@ -377,23 +377,24 @@ export function Designer({ doc }: { doc: Doc }) {
   const packStyles = STYLE_PACKS.includes(dzName) && selected ? (PACK_STYLES[selected.tag] ?? []).map((s) => `${dzName}.${s}`) : [];
   const styleSpec: AttrSpec = { name: 'style', kind: 'enum', options: ['', ...(selected?.tag === 'Button' ? ['primary', 'secondary'] : []), ...packStyles], hint: 'a style of the imported design pack' };
   const hasStyle = !!selected && selected !== tree.root && (selected.tag === 'Button' || packStyles.length > 0);
-  const addable = [...specs.filter((s) => s.name !== 'style'), ...(hasStyle ? [styleSpec] : [])].filter((s) => !attrsShown.includes(s.name));
+  // every attribute the control understands is a row of the grid (set or not); attributes the file has that are not known stay visible too
+  const gridSpecs: AttrSpec[] = [...specs.filter((s) => s.name !== 'style'), ...(hasStyle ? [styleSpec] : []), ...attrsShown.filter((k) => !specs.some((s) => s.name === k) && k !== 'style').map((k): AttrSpec => ({ name: k, kind: 'text' }))];
   const specOf = (k: string): AttrSpec | undefined => {
     const s = specs.find((x) => x.name === k);
     if (k === 'style') return styleSpec;
     return s;
   };
-  const defaultFor = (s: AttrSpec) => (s.kind === 'bool' ? 'true' : s.kind === 'enum' ? s.options![0] : s.kind === 'color' ? 'accent' : s.kind === 'handler' ? 'On' + s.name.replace(/^on/, '') : s.kind === 'int' ? '0' : '');
   const setAttrNow = (k: string, v: string | null) => commit((t) => { setAttr(findNode(t.root, selected!.id)!, k, v === null ? null : encodeAttr(v)); });
   const valueInput = (k: string, v: string) => {
     const sp = specOf(k);
     const cur = decodeEntities(v);
-    if (sp?.kind === 'bool') return <select className="input" value={cur} onChange={(e) => setAttrNow(k, e.target.value)}><option>true</option><option>false</option></select>;
-    if (sp?.kind === 'enum') return <select className="input" value={cur} onChange={(e) => setAttrNow(k, e.target.value)}>{sp.options!.map((o) => <option key={o}>{o}</option>)}{!sp.options!.includes(cur) && <option>{cur}</option>}</select>;
+    const pick = (val: string) => setAttrNow(k, val === '' ? null : val);
+    if (sp?.kind === 'bool') return <select className="input" value={cur} onChange={(e) => pick(e.target.value)}><option value="">(default)</option><option>true</option><option>false</option></select>;
+    if (sp?.kind === 'enum') return <select className="input" value={cur} onChange={(e) => pick(e.target.value)}><option value="">(default)</option>{sp.options!.filter((o) => o !== '').map((o) => <option key={o}>{o}</option>)}{cur !== '' && !sp.options!.includes(cur) && <option>{cur}</option>}</select>;
     return (
       <>
         {sp?.kind === 'color' && /^#[0-9a-f]{6}$/i.test(cur) && <input type="color" value={cur} onChange={(e) => setAttrNow(k, e.target.value)} style={{ width: 28, height: 26, border: 0, background: 'none', padding: 0 }} />}
-        <input className="input" title={sp?.hint} placeholder={sp?.hint} defaultValue={cur} onBlur={(e) => { if (e.target.value !== cur) setAttrNow(k, e.target.value); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+        <input className="input" title={sp?.hint} placeholder={sp?.hint} defaultValue={cur} onBlur={(e) => { if (e.target.value !== cur) setAttrNow(k, e.target.value === '' ? null : e.target.value); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
       </>
     );
   };
@@ -467,6 +468,9 @@ export function Designer({ doc }: { doc: Doc }) {
                 <input className="input" key={`${k}${getAttr(tree.root, k)}`} placeholder="handler name" defaultValue={getAttr(tree.root, k) ?? ''} onBlur={(e) => { const v = e.target.value.trim(); if (v !== (getAttr(tree.root, k) ?? '')) commit((t) => { setAttr(t.root, k, v ? encodeAttr(v) : null); }); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
               </div>
             ))}
+            <div className="prop"><label title="onTimer runs about every this many milliseconds (0 or empty = no timer)">timer</label>
+              <input className="input" key={`timer${getAttr(tree.root, 'timer')}`} placeholder="milliseconds" defaultValue={getAttr(tree.root, 'timer') ?? ''} onBlur={(e) => { const v = e.target.value.trim(); if (v !== (getAttr(tree.root, 'timer') ?? '')) commit((t) => { setAttr(t.root, 'timer', v ? encodeAttr(v) : null); }); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+            </div>
             {(['title', 'width', 'height'] as const).map((k) => (
               <div className="prop" key={k}><label>{k}</label>
                 <input className="input" key={`${meta.id}${k}${getAttr(meta, k)}`} defaultValue={decodeEntities(getAttr(meta, k) ?? '')} onBlur={(e) => { if (e.target.value !== decodeEntities(getAttr(meta, k) ?? '')) commit((t) => { const m = findNode(t.root, meta.id)!; setAttr(m, k, encodeAttr(e.target.value)); }); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
@@ -478,25 +482,22 @@ export function Designer({ doc }: { doc: Doc }) {
           <div className="prop-group">
             <div className="prop-search"><Search size={13} /><input className="input" placeholder="Search properties" value={filter} onChange={(e) => setFilter(e.target.value)} /></div>
             {(['Properties', 'Events'] as const).map((sec) => {
-              const rows = selected.attrs.filter(([k]) => (specOf(k)?.kind === 'handler' ? 'Events' : 'Properties') === sec && k.toLowerCase().includes(filter.toLowerCase()));
+              const rows = gridSpecs.filter((sp) => (sp.kind === 'handler' ? 'Events' : 'Properties') === sec && sp.name.toLowerCase().includes(filter.toLowerCase()));
               if (!rows.length) return null;
-              return <div key={sec}><div className="prop-sec">{sec}<span>{rows.length}</span></div>{rows.map(([k, v]) => (
-              <div className="prop" key={`${selected.id}:${k}:${v}`}>
-                <label title={k}>{k}</label>
-                <div style={{ display: 'flex', gap: 4 }}>
-                  {valueInput(k, v)}
-                  <button className="iconbtn" title="Remove" onClick={() => setAttrNow(k, null)}><X size={13} /></button>
-                </div>
-              </div>
-              ))}</div>;
+              const setCount = rows.filter((sp) => getAttr(selected, sp.name) !== undefined).length;
+              return <div key={sec}><div className="prop-sec">{sec}<span>{setCount}/{rows.length}</span></div>{rows.map((sp) => {
+                const v = getAttr(selected, sp.name);
+                return (
+                  <div className={`prop${v === undefined ? ' unset' : ''}`} key={`${selected.id}:${sp.name}:${v ?? ''}`} data-prop={sp.name}>
+                    <label title={sp.hint ?? sp.name} style={{ fontWeight: v === undefined ? 400 : 700 }}>{sp.name}</label>
+                    <div style={{ display: 'flex', gap: 4 }}>
+                      {valueInput(sp.name, v ?? '')}
+                      {v !== undefined && <button className="iconbtn" title="Reset to the default (removes the attribute)" onClick={() => setAttrNow(sp.name, null)}><X size={13} /></button>}
+                    </div>
+                  </div>
+                );
+              })}</div>;
             })}
-            {addable.length > 0 && (
-              <div className="prop"><label>add…</label>
-                <select className="input" value="" onChange={(e) => { const sp = specOf(e.target.value); if (sp) setAttrNow(sp.name, defaultFor(sp)); }}>
-                  <option value="">property or event</option>{addable.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
-                </select>
-              </div>
-            )}
           </div>
         )}
       </div>

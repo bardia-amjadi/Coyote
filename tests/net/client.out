@@ -1,0 +1,11 @@
+1 200 Hello Ada L ok=true
+2 200 POST:payload:yes
+3 200 Hello redirected
+4 404 nope ok=false
+5 ok=true received=200000 size=200000 total=200000
+5 bytes 0 250 0 203
+6 status=206 ok=true resumedFrom=400 received=600 size=1000
+6 bytes 143 144 231
+7 ok=true received=1000 total=1000 steps>0=true
+8 status=0 error=true
+client done

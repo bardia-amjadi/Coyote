@@ -34,6 +34,10 @@ public class Window {
     hidden field string closingHandler = ""
     hidden field string loadHandler = ""
     hidden field string resizeHandler = ""
+    hidden field string timerHandler = ""
+    hidden field string shownHandler = ""
+    public field int TimerInterval = 0              # timer="250" on <Window>: onTimer is called about every 250 ms (0 = no timer)
+    hidden field long timerLast = 0
 
     # Registers the code for an event name used in the window file (onClick="Name").
     public method Handle(string name, fn(EventArgs) : EventResults handler) {
@@ -64,6 +68,11 @@ public class Window {
         closingHandler = root.Attr("onClosing", "")
         loadHandler = root.Attr("onLoad", "")
         resizeHandler = root.Attr("onResize", "")
+        timerHandler = root.Attr("onTimer", "")
+        shownHandler = root.Attr("onShown", "")
+        string tv = root.Attr("timer", "0")
+        try { TimerInterval = int(tv) } catch (e) { throw src + ": line " + root.Line + ": timer must be a whole number of milliseconds, not '" + tv + "'" }
+        if (TimerInterval < 0 || (TimerInterval > 0 && TimerInterval < 10)) { throw src + ": line " + root.Line + ": timer must be 0 (off) or at least 10 milliseconds" }
     }
 
     hidden method Int(XmlNode x, string attr, int fallback): int {
@@ -337,6 +346,10 @@ public class Window {
         c.BlurHandler = x.Attr("onBlur", "")
         c.DoubleClickHandler = x.Attr("onDoubleClick", "")
         c.KeyHandler = x.Attr("onKeyDown", "")
+        c.EnterHandler = x.Attr("onEnter", "")
+        c.EscapeHandler = x.Attr("onEscape", "")
+        c.CheckHandler = x.Attr("onCheck", "")
+        c.UncheckHandler = x.Attr("onUncheck", "")
         c.ValueTemplate = x.Attr("value", x.Attr("selected", "0"))
         if (c.Kind == "combobox" || c.Kind == "listbox") { c.ValueTemplate = x.Attr("value", x.Attr("selected", "-1")) }
         c.Min = Int(x, "min", 0)
@@ -584,6 +597,14 @@ public class Window {
             le.Sender = here
             le.Name = "load"
             Invoke(loadHandler, le)
+            Refresh()
+        }
+        timerLast = Time.UptimeMs()
+        if (length(shownHandler) > 0) {
+            var se = new EventArgs()
+            se.Sender = here
+            se.Name = "shown"
+            Invoke(shownHandler, se)
             Refresh()
         }
     }
@@ -1217,6 +1238,19 @@ public class Window {
                 if (c.Kind != "slider") { e.Value = c.SelectedText }
             }
             handlerName = c.ChangeHandler
+            if (c.Kind == "checkbox" || c.Kind == "toggle" || c.Kind == "radio") {
+                string extra = c.UncheckHandler
+                if (e.Value == "true") { extra = c.CheckHandler }
+                if (length(extra) > 0) {
+                    var ce = new EventArgs()
+                    ce.Source = c
+                    ce.Sender = here
+                    ce.Name = "uncheck"
+                    if (e.Value == "true") { ce.Name = "check" }
+                    ce.Value = e.Value
+                    Invoke(extra, ce)
+                }
+            }
         } else if (kind == "focus") {
             handlerName = c.FocusHandler
         } else if (kind == "blur") {
@@ -1237,7 +1271,7 @@ public class Window {
 
     # A key press in a control (code: the virtual-key code).
     public method RaiseKey(Control c, int code) {
-        if (length(c.KeyHandler) == 0) { return }
+        if (length(c.KeyHandler) == 0 && !(code == 13 && length(c.EnterHandler) > 0) && !(code == 27 && length(c.EscapeHandler) > 0)) { return }
         var e = new EventArgs()
         e.Source = c
         e.Sender = here
@@ -1259,7 +1293,22 @@ public class Window {
             Control? a = Find(id)
             if (a != null) { e.Attached.push(a!) }
         }
-        Invoke(c.KeyHandler, e)
+        if (length(c.KeyHandler) > 0) { Invoke(c.KeyHandler, e) }
+        if (code == 13 && length(c.EnterHandler) > 0) { e.Name = "enter"; Invoke(c.EnterHandler, e) }
+        if (code == 27 && length(c.EscapeHandler) > 0) { e.Name = "escape"; Invoke(c.EscapeHandler, e) }
+        Refresh()
+    }
+
+    # Runs the onTimer handler when TimerInterval has passed (the application loop calls this; tests call Tick(true)).
+    public method Tick(boolean force) {
+        if (!Built || Closed || length(timerHandler) == 0 || TimerInterval == 0) { return }
+        long now = Time.UptimeMs()
+        if (!force && now - timerLast < TimerInterval) { return }
+        timerLast = now
+        var te = new EventArgs()
+        te.Sender = here
+        te.Name = "timer"
+        Invoke(timerHandler, te)
         Refresh()
     }
 

@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, File, FileCode2, FileJson, FileText, Folder,
 import { api } from '../api';
 import * as S from '../store';
 import { useStore } from '../store';
-import { base, ext, isCodeBehind, keyOf, norm, rel } from '../lib/paths';
+import { base, dirOf, ext, isCodeBehind, keyOf, norm, rel } from '../lib/paths';
 import { chooseFolder, newFileIn } from '../commands';
 import { showMenu } from './ui';
 import type { Entry } from '../types';
@@ -49,7 +49,7 @@ function Row({ entry, depth, child }: { entry: Entry; depth: number; child?: Ent
     const parent = isDir ? entry.path : entry.path.replace(/[\\/][^\\/]+$/, '');
     const xml = /\.xml$/i.test(entry.name);
     showMenu(e.clientX, e.clientY, [
-      ...(isDir ? [{ label: 'New File…', icon: <FilePlus size={14} />, run: () => void newFileIn(entry.path) }, { label: 'New Folder…', icon: <FolderPlus size={14} />, run: async () => { const n = await S.askText('New folder', '', 'Name', 'Create'); if (n) await S.createFolder(entry.path, n); } }, { sep: true } as const] : [{ label: 'Open', icon: <File size={14} />, run: () => void S.openFile(entry.path) }]),
+      ...(isDir ? [{ label: 'New File…', icon: <FilePlus size={14} />, run: () => void newFileIn(entry.path) }, { label: 'New Folder…', icon: <FolderPlus size={14} />, run: async () => { const n = await S.askText('New folder', '', 'Name', 'Create'); if (n) await S.createFolder(entry.path, n); } }, { sep: true } as const] : [{ label: 'Open', icon: <File size={14} />, run: () => void S.openFile(entry.path) }, { label: 'New File in This Folder…', icon: <FilePlus size={14} />, run: () => void newFileIn(dirOf(entry.path)) }, { sep: true } as const]),
       ...(xml || isCodeBehind(entry.name) ? [{ label: 'Open in Vision Designer', icon: <LayoutTemplate size={14} />, run: () => void S.openDesigner(entry.path) }] : []),
       ...(!isDir && /\.coy$/i.test(entry.name) ? [{ label: 'Run This File', icon: <ExternalLink size={14} />, run: () => void S.runFile(entry.path) }] : []),
       { label: 'Rename…', icon: <Pencil size={14} />, keys: 'F2', run: async () => { const n = await S.askText('Rename', entry.name, 'New name', 'Rename'); if (n && n !== entry.name) await S.renamePath(entry.path, n); } },

@@ -1,0 +1,12 @@
+ftp refused: true (Type an address that starts with http://)
+https refused: true
+names: big, range, missing
+big: done 200000 bytes, 100%
+range: done 1000 bytes, size on disk 1000
+range bytes: 0 143 144 231
+missing: failed - the server answered 404
+sizes: 512 B | 2 KB | 3.5 MB
+second name: big (2)
+loaded 4 items: done, done, failed, paused
+c is cancelled; after clear 1 item left: paused
+done

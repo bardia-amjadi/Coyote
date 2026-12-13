@@ -4,6 +4,7 @@ import { api, errText, listen } from './api';
 import { applyTheme } from './theme';
 import { setMonacoTheme, initMonaco } from './lib/monaco';
 import { base, dirOf, isCodeBehind, join, keyOf, norm, rel } from './lib/paths';
+import { allTemplates, type FileTemplate, type UserTemplate } from './lib/fileTemplates';
 import { disposeModel, ensureModel, markSaved, modelOf, reloadModel, savedText, setMarkers } from './lib/models';
 import { indexFile, forgetFile, loadLibs, loadWorkspace, setLangProject, setLangSettings, registerModelFile } from './lang/workspace';
 import { monaco } from './lib/monaco';
@@ -49,6 +50,7 @@ interface State {
   palette: { open: boolean; mode: PaletteMode; query: string };
   toasts: Toast[];
   prompt: Prompt | null;
+  newFile: { dir: string; resolve: (v: { template: FileTemplate; name: string } | null) => void } | null;
   confirm: Confirm | null;
   newProjectOpen: boolean;
   cursor: { line: number; col: number };
@@ -69,7 +71,7 @@ export const useStore = create<State>(() => ({
   docs: {}, groups: [{ id: 1, tabs: [], active: null }], activeGroup: 1,
   sideView: 'explorer', sideOpen: true, sideWidth: 280, panelOpen: false, panelTab: 'run', panelHeight: 260,
   treeVersion: 0, expanded: {}, selected: '', output: [], running: false, debug: emptyDebug, breakpoints: {}, problems: {}, git: null,
-  palette: { open: false, mode: 'commands', query: '' }, toasts: [], prompt: null, confirm: null, newProjectOpen: false, cursor: { line: 1, col: 1 }, focusLine: null, terminalCount: 0, projects: [], view: 'start', solution: null, templates: [],
+  palette: { open: false, mode: 'commands', query: '' }, toasts: [], prompt: null, newFile: null, confirm: null, newProjectOpen: false, cursor: { line: 1, col: 1 }, focusLine: null, terminalCount: 0, projects: [], view: 'start', solution: null, templates: [],
 }));
 
 const get = useStore.getState;
@@ -85,6 +87,21 @@ export const dismissToast = (id: number) => set((s) => ({ toasts: s.toasts.filte
 
 export function askText(title: string, value = '', label?: string, confirmText = 'OK'): Promise<string | null> {
   return new Promise((resolve) => set({ prompt: { title, value, label, confirmText, resolve: (v) => { set({ prompt: null }); resolve(v); } } }));
+}
+export const docText = (key: string): string => modelOf(key)?.getValue() ?? '';
+/** The "New File" pop-up: pick a template and a name for a file in `dir`. null when cancelled. */
+export function askNewFile(dir: string): Promise<{ template: FileTemplate; name: string } | null> {
+  return new Promise((resolve) => set({ newFile: { dir, resolve: (v) => { set({ newFile: null }); resolve(v); } } }));
+}
+export const userTemplates = (): UserTemplate[] => ((get().settings.fileTemplates as UserTemplate[] | undefined) ?? []);
+export const fileTemplates = (): FileTemplate[] => allTemplates(userTemplates());
+export async function saveFileTemplate(t: Omit<UserTemplate, 'id'>) {
+  const id = 'user-' + Date.now().toString(36);
+  await updateSetting('fileTemplates', [...userTemplates(), { ...t, id }]);
+  toast(`File template “${t.name}” saved. Find it under New File.`, 'ok');
+}
+export async function deleteFileTemplate(id: string) {
+  await updateSetting('fileTemplates', userTemplates().filter((u) => u.id !== id));
 }
 export function askConfirm(title: string, text: string, confirmText: string, opts: { danger?: boolean; extra?: string } = {}): Promise<'yes' | 'no' | 'extra'> {
   return new Promise((resolve) => set({ confirm: { title, text, confirmText, ...opts, resolve: (v) => { set({ confirm: null }); resolve(v); } } }));

@@ -1,0 +1,16 @@
+  event: shown shown
+timer interval 500, wait 500
+  event: enter name name=enter value=Enter
+  event: escape escape
+  event: check agree check
+  event: uncheck agree uncheck
+  event: check both check
+  event: change both true
+  event: timer 1
+  event: timer 2
+-- pop-ups
+prompt, nothing queued: ''
+prompt: Grace
+ask answered Cancel: 2 (Cancel is 2)
+progress current 10 of 10, cancelled false
+done

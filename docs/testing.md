@@ -25,6 +25,8 @@ Edits to `stdlib/` or `vision/` need `cmake --build b` first (the libraries are 
 | cases (PVM) | `tests/cases/NAME.coy`, `NAME.out`, optional `NAME.in` (stdin), `NAME.rc` (expected exit code) | `coyote run` prints exactly `NAME.out` (and, with `--gc-stress`, the same under forced collection) |
 | projects | `tests/projects/NAME/` (several files + `expected.out`) | the multi-file program (namespaces) prints `expected.out` |
 | solutions | `tests/solutions/NAME/` (`.cysln` + projects) | `cpx start` prints `expected.out`, or `cpx check` fails with the lines of `expected.err` |
+| network | `tests/cases/net_tcp_udp.coy`, `tests/net/` | TCP/UDP, HTTP server+client (PVM and `--native` executables) give the expected output; the download-manager template's driver passes |
+| vision popups | `tests/cases/vision_popups.coy` | Prompt/Ask/Toast/Progress, timer and new events in headless mode |
 | project templates | (generated) | `cpm template` export/import/show/remove round-trips |
 | built-in templates | (generated) | every built-in template is created, then run or packed |
 | XML project files | (generated) | XML `.cyproj`/`.cysln` read and write, `cpm convert`, bad XML gives line numbers, JSON is still read, application section, `cpm stamp --dry-run` |

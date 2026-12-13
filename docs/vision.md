@@ -182,7 +182,8 @@ Resizing lays everything out again. Sizes are device-independent pixels (96 dpi)
   or a check box with `checked="$Model.Flag"`, is **two-way**: the user's input is written back to the model.
 * **Handlers.** `onClick="Name"` calls the function registered with `here.Handle("Name", fn)`; alternatively override `OnEvent(string handlerName, EventArgs e)` and `switch` on the name.
   A handler returns `EventResults.Handled`, `Unhandled` or (closing) `Cancel`. A handler that throws is logged (`[error] window X: handler 'Y' failed: ...`) and the program continues; an unknown handler name logs a warning.
-* **Window events:** `onLoad`, `onResize`, `onClosing` (return `Cancel` to keep the window open).
+* **Window events:** `onLoad`, `onShown` (after the first paint), `onResize`, `onClosing` (return `Cancel` to keep the window open) and `onTimer`. `timer="ms"` on the `Window` (at least 10) calls `onTimer` repeatedly; `Window.Tick(force)` is what the run loop calls.
+* **More control events:** `onEnter` / `onEscape` (key 13 / 27 in a text box or window), `onCheck` / `onUncheck` (check box, toggle, radio).
 * **`EventArgs`:** `Source` (the control), `Sender`, `Name` (`click`, `change`, `focus`, `blur`, `dblclick`, `key`, `load`, `resize`, `closing`; a selection in a list, combo box, table, tree or tab is a `change`), `Value` (new text, `"true"`/`"false"`, or the selected entry), `Index` (selected index), `Key` (key code for `key`), `Attached`.
 
 ## Styles, designs and components
@@ -225,6 +226,16 @@ Dialogs.Info(here, "Saved.", "Notes")
 int answer = Dialogs.Message(here, "Keep changes?", "Notes", 3, 32)    # buttons 0 OK, 1 OK/Cancel, 3 Yes/No/Cancel, 4 Yes/No; icon 16 error, 32 question, 48 warning, 64 info
 ```
 Results: `Dialogs.Ok`, `Cancel`, `Yes`, `No`. In tests (headless) the answers come from `Dialogs.Answer("...")`, in order.
+
+**Pop-ups (0.19.0)** are small Vision windows that run their own loop until closed (the owner is not disabled):
+```
+string name = Dialogs.Prompt(here, "Your name?", "Welcome", "")      # text input, "" when cancelled
+int r = Dialogs.Ask(here, "Save?", "Notes")                           # Yes / No / Cancel
+Dialogs.Error(here, "Disk full.", "Notes"); Dialogs.Warning(here, "Careful.", "Notes")
+Dialogs.Toast(here, "Saved", 1500)                                     # closes itself after the milliseconds
+var pd = Dialogs.Progress(here, "Copying", "Starting", 100); pd.Update(40, "Half"); pd.Close()
+```
+Headless: Prompt/Ask take answers from `Dialogs.Answer`; Toast and Progress do not open. `Application` got `Pump()`, `RunUntilClosed(window)` and `Unmap(window)` for this. Win32 behaviour is unverified.
 
 ## Several windows
 

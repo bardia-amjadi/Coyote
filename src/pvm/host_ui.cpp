@@ -1078,6 +1078,9 @@ Value u_dialogMessage(const Args& a, HostContext&) {
     g_dialogAnswers.pop_front();
     return Value::ofInt(v);
 }
+// simPending(): how many headless dialog answers are queued; simTake(): the next one ("" when none). Used by the popups in VisionUI.
+Value u_simPending(const Args&, HostContext&) { return Value::ofInt(static_cast<long long>(g_dialogAnswers.size())); }
+Value u_simTake(const Args&, HostContext&) { return dialogAnswer(); }
 // simDialog(answer): the headless answer of the next dialog (a path, or a result code for a message box)
 Value u_simDialog(const Args& a, HostContext&) {
     g_dialogAnswers.push_back(a[0].s);
@@ -1158,6 +1161,8 @@ void registerUiHosts(HostRegistry& r) {
     add(r, "dialogFolder", {I, S}, S, u_dialogFolder);
     add(r, "dialogMessage", {I, S, S, I, I}, I, u_dialogMessage);
     add(r, "simDialog", {S}, V, u_simDialog);
+    add(r, "simPending", {}, I, u_simPending);
+    add(r, "simTake", {}, S, u_simTake);
 }
 
 }  // namespace pvm

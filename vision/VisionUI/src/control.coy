@@ -21,6 +21,10 @@ public class Control {
     public field string BlurHandler = ""
     public field string DoubleClickHandler = ""
     public field string KeyHandler = ""
+    public field string EnterHandler = ""        # onEnter: the Enter key pressed in the control
+    public field string EscapeHandler = ""       # onEscape
+    public field string CheckHandler = ""        # onCheck: a check box, toggle or radio button became checked
+    public field string UncheckHandler = ""      # onUncheck: it became unchecked
     public field string ValueTemplate = "0"      # progress, slider: the position; combobox, listbox: the selected index (-1 none); may be $Model.Name
     public field int Min = 0
     public field int Max = 100

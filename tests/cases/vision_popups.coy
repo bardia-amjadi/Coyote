@@ -1,0 +1,66 @@
+# VisionUI 0.19: more events (onEnter, onEscape, onCheck, onUncheck, onShown, window timer) and the pop-ups (Prompt, Progress, Toast), headless.
+use "Standard"
+use "VisionUI"
+
+class Demo : Window {
+    public field int ticks = 0
+    constructor() {
+        here.Handle("Entered", (EventArgs e) : EventResults => here.Say("enter " + e.Source!.Id + " name=" + e.Name + " value=" + e.Value))
+        here.Handle("Escaped", (EventArgs e) : EventResults => here.Say("escape " + e.Name))
+        here.Handle("Checked", (EventArgs e) : EventResults => here.Say("check " + e.Source!.Id + " " + e.Name))
+        here.Handle("Unchecked", (EventArgs e) : EventResults => here.Say("uncheck " + e.Source!.Id + " " + e.Name))
+        here.Handle("Changed", (EventArgs e) : EventResults => here.Say("change " + e.Source!.Id + " " + e.Value))
+        here.Handle("Shown", (EventArgs e) : EventResults => here.Say("shown " + e.Name))
+        here.Handle("Timer", (EventArgs e) : EventResults => here.Count())
+    }
+    method Say(string s): EventResults {
+        Shell.PrintLine("  event: " + s)
+        return EventResults.Handled
+    }
+    method Count(): EventResults {
+        here.ticks = here.ticks + 1
+        return here.Say("timer " + here.ticks)
+    }
+}
+
+string xml = "<Window ns=\"T\" name=\"Demo\" onShown=\"Shown\" timer=\"500\" onTimer=\"Timer\"><Meta><Basic title=\"Events\" width=\"420\" height=\"300\" /></Meta>" +
+    "<TextBox id=\"name\" text=\"\" onEnter=\"Entered\" onEscape=\"Escaped\" />" +
+    "<CheckBox id=\"agree\" text=\"Agree\" onCheck=\"Checked\" onUncheck=\"Unchecked\" />" +
+    "<CheckBox id=\"both\" text=\"Both\" onChange=\"Changed\" onCheck=\"Checked\" />" +
+    "</Window>"
+
+var builder = ApplicationBuilder.Create()
+builder.Configuration.SetupText("{ \"Targeting\": { \"Platform\": \"Windows\" }, \"Logging\": { \"Level\": \"Error\" } }")
+var app = builder.Build()
+var w = new Demo()
+app.MapText(xml, "events.xml", w)
+app.Prepare()
+Shell.PrintLine("timer interval " + w.TimerInterval + ", wait " + app.TimerWait())
+
+w.Find("name")!.Type("Ada")
+w.Find("name")!.PressKey(13)
+w.Find("name")!.PressKey(27)
+w.Find("name")!.PressKey(65)
+app.Run()
+w.Find("agree")!.Click()
+app.Run()
+w.Find("agree")!.Click()
+app.Run()
+w.Find("both")!.Click()
+app.Run()
+w.Tick(true)
+app.Tick(true)
+
+Shell.PrintLine("-- pop-ups")
+Shell.PrintLine("prompt, nothing queued: '" + Dialogs.Prompt(w, "Your name?", "Name", "x") + "'")
+Dialogs.Answer("Grace")
+Shell.PrintLine("prompt: " + Dialogs.Prompt(w, "Your name?", "Name", "x"))
+Dialogs.Answer("2")
+Shell.PrintLine("ask answered Cancel: " + Dialogs.Ask(w, "Save?", "Close") + " (Cancel is " + Dialogs.Cancel + ")")
+var pd = Dialogs.Progress(w, "Copying", "Starting", 10)
+int i = 0
+while (i <= 10) { pd.Update(i, "step " + i); i = i + 1 }
+Shell.PrintLine("progress current " + pd.Current + " of " + pd.Max + ", cancelled " + pd.Cancelled)
+pd.Close()
+Dialogs.Toast(w, "Saved", 1000)
+Shell.PrintLine("done")
