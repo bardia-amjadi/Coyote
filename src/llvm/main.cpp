@@ -30,6 +30,7 @@
 #include "loader.hpp"
 #include "ml.hpp"
 #include "verifier.hpp"
+#include "native_hosts_src.hpp"
 
 #ifndef COYOTE_VERSION
 #define COYOTE_VERSION "0.0.0"
@@ -1947,6 +1948,38 @@ std::string runtimeSource() {
     return s;
 }
 
+std::string nhName(const std::string& host) {
+    std::string n = "rt_g_";
+    for (char c : host) n += c == '.' ? '_' : c;
+    return n;
+}
+
+// C wrappers for the shared host functions: they pack the arguments for rt_nh_call (native_glue.cpp) and unpack the result.
+std::string genericWrappers(const std::map<std::string, pvm::Sig>& hosts) {
+    if (hosts.empty()) return "";
+    std::string s = "\n/* shared host modules (ui.*, win.*) */\ntypedef struct { int kind; long long i; const char* s; long long n; } NhArg;\ntypedef struct { long long i; char* s; long long n; } NhRes;\n"
+                    "int rt_nh_call(const char* name, int argc, const NhArg* a, NhRes* r, char* err, int errn);\n";
+    for (const auto& h : hosts) {
+        const pvm::Sig& sig = h.second;
+        const std::string ret = sig.ret.kind == Type::Void ? "void" : sig.ret.kind == Type::Bool ? "bool" : sig.ret.kind == Type::String ? "const char*" : "int32_t";
+        s += ret + " " + nhName(h.first) + "(const char* fn, const char* file, int line";
+        for (size_t i = 0; i < sig.params.size(); ++i)
+            s += std::string(", ") + (sig.params[i].kind == Type::Bool ? "bool" : sig.params[i].kind == Type::String ? "const char*" : "int32_t") + " a" + std::to_string(i);
+        s += ") {\n    NhArg a[" + std::to_string(std::max<size_t>(1, sig.params.size())) + "]; NhRes r; char err[600];\n";
+        for (size_t i = 0; i < sig.params.size(); ++i) {
+            const std::string k = std::to_string(i);
+            if (sig.params[i].kind == Type::String) s += "    a[" + k + "].kind = 's'; a[" + k + "].s = a" + k + "; a[" + k + "].n = RT_LEN(a" + k + ");\n";
+            else s += "    a[" + k + "].kind = '" + (sig.params[i].kind == Type::Bool ? "b" : "i") + "'; a[" + k + "].i = a" + k + ";\n";
+        }
+        s += "    if (rt_nh_call(\"" + h.first + "\", " + std::to_string(sig.params.size()) + ", a, &r, err, (int)sizeof err)) rt_hfail(fn, file, line, \"" + h.first + "\", err);\n";
+        if (sig.ret.kind == Type::String) s += "    { char* t = rt_alloc((size_t)r.n + 1); memcpy(t, r.s, (size_t)r.n + 1); free(r.s); return t; }\n";
+        else if (sig.ret.kind == Type::Bool) s += "    return r.i != 0;\n";
+        else if (sig.ret.kind != Type::Void) s += "    return (int32_t)r.i;\n";
+        s += "}\n";
+    }
+    return s;
+}
+
 struct Unsupported {
     std::string message;
 };
@@ -2023,6 +2056,10 @@ int refBoxTag(const Type& t) {
 class Gen {
 public:
     explicit Gen(const pvm::Module& m) : m_(m) {}
+
+    // Host functions that run the PVM's shared host code (ui.*, win.*): the C wrappers and the IR declarations are made per program.
+    const std::map<std::string, pvm::Sig>& genericHosts() const { return generic_; }
+    static std::string genericName(const std::string& host) { return nhName(host); }
 
     std::string run(std::vector<std::string>& problems) {
         for (const pvm::Function& f : m_.funcs) {
@@ -2132,6 +2169,11 @@ public:
             for (size_t i = 0; i < roots.size(); ++i) o << (i ? ", " : "") << roots[i];
             o << "]\n";
         }
+        for (const auto& g : generic_) {
+            std::string decl = std::string("declare ") + (g.second.ret.kind == Type::Void ? "void" : g.second.ret.kind == Type::Bool ? "zeroext i1" : g.second.ret.kind == Type::String ? "ptr" : "i32") + " @" + genericName(g.first) + "(ptr, ptr, i32";
+            for (const Type& pt : g.second.params) decl += pt.kind == Type::Bool ? ", i1 zeroext" : pt.kind == Type::String ? ", ptr" : ", i32";
+            o << decl << ")\n";
+        }
         o << "\n" << body_.str() << thunks_;
         o << "define i32 @main(i32 %argc, ptr %argv) {\n  call void @rt_set_args(i32 %argc, ptr %argv)\n  call void @\"f." << m_.entry << "\"()\n  call i32 @main_flush()\n  %ec = call i32 @rt_exit_status()\n  ret i32 %ec\n}\n";
         return o.str();
@@ -2139,6 +2181,7 @@ public:
 
 private:
     const pvm::Module& m_;
+    std::map<std::string, pvm::Sig> generic_;
     std::ostringstream body_;
     std::vector<std::string> pool_;
     std::map<std::string, size_t> poolIndex_;
@@ -3313,7 +3356,10 @@ private:
                     const bool isWrite = h.name == "file.writeAll" || h.name == "file.append";
                     const bool isWriteB = h.name == "file.writeBytes" || h.name == "file.appendBytes";
                     auto it = nat.find(h.name);
-                    if (it == nat.end() && !isWrite && !isWriteB)
+                    // ui.* and win.*: the PVM's own host code, compiled into the program (see docs/llvm.md "Shared host modules")
+                    const bool isGeneric = it == nat.end() && (h.name.rfind("ui.", 0) == 0 || h.name.rfind("win.", 0) == 0 || h.name.rfind("proc.", 0) == 0);
+                    if (isGeneric) generic_[h.name] = h.sig;
+                    if (it == nat.end() && !isWrite && !isWriteB && !isGeneric)
                         throw Unsupported{"host function '" + h.name + "' is not available in native code yet (use the PVM)"};
                     const size_t argc = static_cast<size_t>(in.ival);
                     std::vector<char> ak(argc);
@@ -3331,6 +3377,11 @@ private:
                     auto add = [&](const std::string& x) { args += (args.empty() ? "" : ", ") + x; };
                     if (isWriteB) { call << "@rt_h_file_writeBytes("; add(where_); add("ptr " + av[0]); add("ptr " + av[1]); add(std::string("i32 ") + (h.name == "file.appendBytes" ? "1" : "0")); }
                     else if (isWrite) { call << "@rt_h_file_write("; add(where_); add("ptr " + av[0]); add("ptr " + av[1]); add(std::string("i32 ") + (h.name == "file.append" ? "1" : "0")); }
+                    else if (isGeneric) {
+                        call << "@" << genericName(h.name) << "(";
+                        add(where_);
+                        for (size_t i = 0; i < argc; ++i) add(std::string(ak[i] == 'b' ? "i1 zeroext" : llType(ak[i])) + " " + av[i]);
+                    }
                     else if (it->second.math >= 0) {
                         call << "@rt_h_math("; add(where_); add("i32 " + std::to_string(it->second.math));
                         add("double " + av[0]); add("double " + (argc > 1 ? av[1] : std::string("0.0")));
@@ -3556,10 +3607,13 @@ int main(int argc, char** argv) {
     pvm::Module module;
     std::vector<std::string> problems;
     std::string ir;
+    std::map<std::string, pvm::Sig> generic;  // shared host functions (ui.*, win.*) the program calls
     try {
         module = pvm::loadMl(mlText, input);
         pvm::verify(module, registry, input);
-        ir = Gen(module).run(problems);
+        Gen gen(module);
+        ir = gen.run(problems);
+        generic = gen.genericHosts();
     } catch (const pvm::MlError& e) {  // valid ML, but it uses a host function the native subset does not have
         std::string msg = pvm::formatMlError(e);
         if (msg.find("is not registered with this PVM") != std::string::npos)
@@ -3593,17 +3647,64 @@ int main(int argc, char** argv) {
     if (ec || !made) { std::cerr << "coyote-llvm: error: cannot create a temporary directory\n"; return 2; }
     {
         std::ofstream(dir / "program.ll", std::ios::binary) << ir;
-        std::ofstream(dir / "runtime.c", std::ios::binary) << runtimeSource();
+        std::ofstream(dir / "runtime.c", std::ios::binary) << runtimeSource() << genericWrappers(generic);
+    }
+    bool useUi = false, useWin = false, useProc = false;
+    for (const auto& g : generic) (g.first.rfind("ui.", 0) == 0 ? useUi : g.first.rfind("win.", 0) == 0 ? useWin : useProc) = true;
+    if (useUi || useWin || useProc) {
+        auto dump = [&](const char* name, const char* const* parts, size_t n) {
+            std::ofstream o(dir / name, std::ios::binary);
+            for (size_t i = 0; i < n; ++i) o << parts[i];
+        };
+        dump("nh_glue.cpp", kNhGlue, sizeof kNhGlue / sizeof *kNhGlue);
+        if (useUi) dump("nh_ui.cpp", kNhUi, sizeof kNhUi / sizeof *kNhUi);
+        if (useWin) dump("nh_win.cpp", kNhWin, sizeof kNhWin / sizeof *kNhWin);
+        if (useProc) dump("nh_proc.cpp", kNhProc, sizeof kNhProc / sizeof *kNhProc);
     }
     auto quote = [](const std::string& s) { return "\"" + s + "\""; };
     if (clang == "clang") clang = findClang();
-    std::string cmd = quote(clang) + " -O2 -Wno-override-module -o " + quote(output) + " " + quote((dir / "program.ll").string()) + " " +
+    std::string cxx;  // programs that use the shared C++ host code are built with clang++ (next to clang)
+    if (useUi || useWin || useProc) {
+        const size_t at = clang.rfind("clang");
+        cxx = at == std::string::npos ? "clang++" : clang.substr(0, at) + "clang++" + clang.substr(at + 5);
+    }
+    std::string cmd = quote(cxx.empty() ? clang : cxx) + " -O2 -Wno-override-module -o " + quote(output) + " " + quote((dir / "program.ll").string()) + " " +
                       quote((dir / "runtime.c").string());
+    if (useUi || useWin || useProc) {
+        // The shared C++ host code is compiled to objects first (-std=c++17 must not reach the C runtime), then linked.
+        {
+            std::string c = quote(clang) + " -O2 -c -o " + quote((dir / "runtime.o").string()) + " " + quote((dir / "runtime.c").string());
+#ifdef _WIN32
+            c = "\"" + c + "\"";
+#endif
+            if (std::system(c.c_str()) != 0) { std::cerr << "coyote-llvm: error: clang failed on the runtime (command: " << c << ")\n"; fs::remove_all(dir, ec); return 2; }
+            const std::string from = quote((dir / "runtime.c").string());
+            cmd.replace(cmd.rfind(from), from.size(), quote((dir / "runtime.o").string()));
+        }
+        std::vector<std::string> units = {"nh_glue"};
+        if (useUi) units.push_back("nh_ui");
+        if (useWin) units.push_back("nh_win");
+        if (useProc) units.push_back("nh_proc");
+        for (const std::string& u : units) {
+            std::string c = quote(cxx) + " -O1 -std=c++17 -c" + std::string(useUi ? " -DNH_UI" : "") + (useWin ? " -DNH_WIN" : "") + (useProc ? " -DNH_PROC" : "") + " -o " +
+                            quote((dir / (u + ".o")).string()) + " " + quote((dir / (u + ".cpp")).string());
+#ifdef _WIN32
+            c = "\"" + c + "\"";
+#endif
+            if (std::system(c.c_str()) != 0) {
+                std::cerr << "coyote-llvm: error: clang++ failed on the shared host code (command: " << c << ")\n";
+                fs::remove_all(dir, ec);
+                return 2;
+            }
+            cmd += " " + quote((dir / (u + ".o")).string());
+        }
+    }
 #ifndef _WIN32
     cmd += " -lm";
 #endif
 #ifdef _WIN32
     cmd += " -lws2_32";
+    if (useUi || useWin || useProc) cmd += " -static -lcomctl32 -lcomdlg32 -lshell32 -lole32 -luuid -luser32 -lgdi32 -ladvapi32";  // static: no libc++.dll next to the program
     cmd += " -Wl,--stack,16777216";  // 5000 nested calls need more than the 1 MiB default stack of a Windows program
     // cmd.exe strips the first and the last quote of a command line that starts with a quote; wrapping the whole
     // command keeps every path (including ones with spaces, like "C:\Users\First Last\...") intact.

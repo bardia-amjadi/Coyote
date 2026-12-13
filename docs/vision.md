@@ -259,7 +259,7 @@ It previews the window with the chosen design; it does not preview the styles of
 * `Control`: `Id`, `Kind`, `Text`, `Visible`, `Enabled`, `Checked`, `Value`, `SelectedText`, `Count`, `SetItems`, `AddRow`, `Clear`, `Cell`, `Focus()`, `Select(i)`, and for tests `Click()`, `Type(text)`, `DoubleClick()`, `PressKey(code)`.
 * The `ui` host module is the thin layer under the library (`UiHost`); use `VisionUI`, not the host directly. Permission `ui` is granted by `coyote run` and Studio.
   The Win32 backend runs real windows; the headless backend (every other system, or `COYOTE_UI=headless`) ends `app.Run()` by itself when no event is pending.
-  `coyote-llvm` builds Vision programs as a bundled-PVM executable (the UI hosts are not native yet).
+  Since 0.20.0 `coyote-llvm` builds Vision programs as real native code: the same `host_ui.cpp` is compiled into the program (needs clang++, see [llvm](llvm.md)).
 
 ## Limits
 

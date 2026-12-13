@@ -1,0 +1,15 @@
+# Standard.Process native (0.19.1): running programs works in native executables like in the PVM (host code shared).
+use "Standard"
+use "Standard.Process"
+
+var r = Process.RunFull("sh", ["-c", "echo out; echo err 1>&2; exit 3"], "", "", 5000)
+Shell.PrintLine("exit=" + r.ExitCode + " out=[" + r.Output.Trim() + "] err=[" + r.Error.Trim() + "] timedOut=" + r.TimedOut)
+var s = Process.RunFull("sh", ["-c", "cat"], "", "from stdin", 5000)
+Shell.PrintLine("cat=[" + s.Output + "] ok=" + s.Succeeded())
+var t = Process.RunFull("sh", ["-c", "sleep 5"], "", "", 200)
+Shell.PrintLine("timedOut=" + t.TimedOut)
+var p = Process.Start("sh", ["-c", "sleep 0.2"])
+Shell.PrintLine("running=" + p.IsRunning())
+Shell.PrintLine("waited=" + p.Wait() + " running=" + p.IsRunning())
+var k = Process.Start("sh", ["-c", "sleep 30"])
+Shell.PrintLine("killed=" + k.Kill())

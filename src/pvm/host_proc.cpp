@@ -10,11 +10,13 @@
 #include <sstream>
 #include <thread>
 
+#ifndef COYOTE_NATIVE_HOSTS  // native programs get only proc.* (see tools/embed_native_hosts.py)
 #include "heap.hpp"
 #include "host.hpp"
 #include "interpreter.hpp"
 #include "loader.hpp"
 #include "verifier.hpp"
+#endif
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -391,6 +393,7 @@ bool isRunning(long long pid) {
 
 #endif
 
+#ifndef COYOTE_NATIVE_HOSTS
 // -------------------------------------------------------------------------------------------- rt
 
 long long processMemory() {
@@ -473,6 +476,7 @@ Value convertArg(const Type& t, const std::string& text) {
     }
 }
 
+#endif
 }  // namespace
 
 void registerProcessHosts(HostRegistry& r) {
@@ -548,6 +552,7 @@ void registerProcessHosts(HostRegistry& r) {
         return Value::ofString("");
     });
 
+#ifndef COYOTE_NATIVE_HOSTS
     // ---- rt.*
     add(r, "rt.version", {}, Type::String, "system", [](const Args&, HostContext&) { return Value::ofString(COYOTE_VERSION); });
     add(r, "rt.arch", {}, Type::String, "system", [](const Args&, HostContext&) {
@@ -704,6 +709,7 @@ void registerProcessHosts(HostRegistry& r) {
         return Value::ofInt(static_cast<long long>(getpid()));
 #endif
     }, nullptr});
+#endif  // COYOTE_NATIVE_HOSTS
 }
 
 }  // namespace pvm

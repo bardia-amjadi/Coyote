@@ -111,7 +111,7 @@ Registry.Write("HKCU\\Software\\Demo", "Name", "Coyote")
 shows the first line as the large headline and the rest as the content; a single line is plain content. The buttons, icons and return values are the same as before.
 `AbortRetryIgnore` and `CancelTryContinue` have no localized common buttons in a TaskDialog, so those two use the classic box (still themed). If comctl32 v6 is not
 active the classic box is used for everything. `FileDialogs` still use the classic Windows file dialogs (themed, but the old layout); the modern `IFileDialog` is not done yet.
-Natively compiled (clang) executables carry no manifest yet, but they cannot call `win.*` functions anyway (they are outside the native subset and become bundled executables).
+Natively compiled (clang) executables carry no manifest yet (since 0.20.0 they can call `win.*` and `ui.*` natively, so common controls may look in the older style there).
 
 * Declared with `hand:win name(...)` (primitive parameter types only; the library wraps them). The functions need the **`windows`** permission
   (`coyote run` and Studio grant everything; `pvm --allow windows`). Without it a call is a runtime error before anything happens.

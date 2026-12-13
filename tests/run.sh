@@ -90,6 +90,7 @@ fi
 echo "== built-in project templates (every one is created, then run or packed)"
 if [ -z "$filter" ] || [[ "builtin" == *"$filter"* ]]; then
   if command -v python3 >/dev/null; then
+    if python3 "$here/../tools/embed_native_hosts.py" --check >/dev/null 2>&1; then ok "native hosts: generated file is up to date"; else bad "native hosts: generated file" "run python3 tools/embed_native_hosts.py"; fi
     if python3 "$here/../tools/make_builtin_templates.py" --check >/dev/null 2>&1; then ok "builtin templates: generated file is up to date"; else bad "builtin templates: generated file" "run python3 tools/make_builtin_templates.py"; fi
   fi
   abin="$(cd "$bin" && pwd)"
@@ -217,6 +218,9 @@ for d in "$here"/apps/*/; do
   if [ -n "$filter" ] && [[ "apps" != *"$filter"* ]] && [[ "$n" != *"$filter"* ]]; then continue; fi
   abin="$(cd "$bin" && pwd)"; ap="$tmp/app-$n"; rm -rf "$ap"; mkdir -p "$ap"; cp -r "$d"/. "$ap"/
   if (cd "$ap" && timeout 60 "$abin/coyote" run src/drive.coy >"$ap/out.txt" 2>&1) && diff -q "$ap/out.txt" "$d/expected.out" >/dev/null; then ok "app $n"; else bad "app $n" "$(diff "$d/expected.out" "$ap/out.txt" | head -6)"; fi
+  if [ $native = 1 ]; then
+    if (cd "$ap" && "$abin/coyote" build src/drive.coy -o "$ap/n.ml" && "$abin/coyote-llvm" --native-only "$ap/n.ml" -o "$ap/n.bin" >"$ap/n.log" 2>&1 && timeout 60 "$ap/n.bin" >"$ap/n.out" 2>&1) && diff -q "$ap/n.out" "$d/expected.out" >/dev/null; then ok "app $n, native executable"; else bad "app $n, native executable" "$(head -3 "$ap/n.log" 2>/dev/null; diff "$d/expected.out" "$ap/n.out" 2>/dev/null | head -4)"; fi
+  fi
 done
 
 echo "== website (tools/make_site.py)"

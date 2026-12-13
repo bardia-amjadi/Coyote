@@ -604,7 +604,7 @@ obj.callback(5)                                        # a field of function typ
   field or element that was never set holds a null reference; calling it is the runtime error `null reference: cannot call a null function value`.
 * Generic inference does not look into lambdas: for `Map<T, R>(xs, f)` write `Map<int, string>(xs, f)`. Overloaded methods cannot be used as values.
 * A lambda cannot be `async` or recursive through itself (use a method).
-* Native backend: programs using function values or `try` are outside the native subset (see [llvm](llvm.md)) and run as bundled executables.
+* Native backend: function values and `try` are native since 0.9.4/0.9.5 (see [llvm](llvm.md)).
 
 ## Errors: exceptions, `try`, `catch`, `finally`, `throw` (0.8)
 
@@ -748,7 +748,7 @@ exitCode = 3                          # the program ends with exit code 3
 * Like `hand`, a mouth is declared at the top level and is visible in its own file (in methods and classes too; a local variable of the same name hides it). Declaring grants nothing: reading or writing
   needs the mouth's permission at the access, and a program that declares mouths it never uses does not carry them.
 * Built-in mouths (all in the `sys` module): `exception` (get), `exitCode` (get, set; applies when the program ends normally; `sys.exit` still wins), `os` (`windows`/`linux`/`macos`), `version` (the Coyote version), `pid` (needs `system`).
-* ML 10: `mouth <module>.<name> [get] [set]` declarations and `getmouth` / `setmouth` instructions ([spec](ml-spec.md)). Native backend: programs that use mouths are outside the native subset for now (bundled).
+* ML 10: `mouth <module>.<name> [get] [set]` declarations and `getmouth` / `setmouth` instructions ([spec](ml-spec.md)). Native backend: mouths are native since 0.9.5.
 
 ## Changes in 0.7 that can break old programs
 

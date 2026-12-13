@@ -55,9 +55,27 @@ line is passed to the program (`Environment.Arg`). It is not faster than the PVM
 
 ## What the native (clang) path does not support (such programs are bundled instead)
 
-`Guid`, arrays of other element types (maps, classes, nullable, function values), maps, nullable types, parsing (`int("12")`), `obj`/`dyn`, classes and globals, function values (lambdas), `try`/`throw`, any other
-host function (including every `win.*`, `proc.*`, `rt.*` and `coy.*` function, so the Standard.Windows, Process, Runtime and interop libraries, and any program that uses the regular-expression engine or timers because those use classes and function values), and a backward jump to a label not reached by fall-through (the compiler never
-generates one).
+As of 0.20.0 the native path covers the whole language and every library **except one thing: `coy.*`** (loading and running
+ML modules at run time, Standard.Coyote.InteropServices), because that needs the PVM itself. A program that uses it is bundled (the PVM
+with the program embedded), as before. Other notes:
+
+* `http.*` (Standard.Http) in native programs is plain `http://` only; https gives the runtime error "HTTPS is not available in native programs yet" (the PVM on Windows has https).
+* `rt.gcCollections/gcFreed/heapObjects/heapElements/memoryBytes` describe the native heap, so they differ from the PVM by nature.
+* A program that uses `ui.*`, `win.*` or `proc.*` host functions (Vision UI, Standard.Windows, Standard.Process) needs **clang++** next to clang, see below.
+
+## Shared host modules (0.20.0)
+
+`ui.*` (Vision UI: Win32 windows and the headless backend), `win.*` (message boxes, dialogs, clipboard, registry, windows)
+and `proc.*` (run and start programs) are not written twice. `src/pvm/host_ui.cpp`, `host_win.cpp` and `host_proc.cpp` are
+embedded into `coyote-llvm` (`src/llvm/native_hosts_src.hpp`, made by `tools/embed_native_hosts.py`, with the registry shim
+`native_shim.hpp` and the bridge `native_glue.cpp`). When a program calls one of those functions, `coyote-llvm` writes
+small C wrappers (`rt_g_ui_windowCreate` ...: arguments are packed, `rt_nh_call` finds the registered function, errors become
+the usual host runtime error with the program's source position), compiles the shared sources with `clang++ -std=c++17`
+and links them statically (`-static` on Windows, so no libc++ DLL is needed next to the program). Programs that do not use them are
+built exactly as before, with clang alone. So the PVM and the native program run the same UI code, and
+the Vision tests and the sample apps in `tests/apps` give identical output in both (`tests/run.sh <build> --native`).
+Not verified: the Windows build of this path (clang++ from llvm-mingw, `-static`, the Win32 backend inside a native program; no manifest
+is embedded, so common controls may look in the older style).
 
 ## Known differences from the PVM
 
@@ -105,7 +123,8 @@ subset keep building as bundled executables, so nothing that worked stops workin
 | 0.9.7 | `obj` boxes (int, long, byte, boolean, char, double, string, class instances) with `is`, unboxing, `==`/`!=` and `string(x)`; the mouths `sys.os/version/pid/exitCode` (exit code returned by the program); host functions `file.readBytes/writeBytes/appendBytes/size/delete`, `encoding.toBytes/fromBytes`, `time.format` | **done** |
 | 0.9.8 | `dyn` operators (`+ - * / %`, comparisons, `==`/`!=`, unary `-`/`!`, same rules and error texts as the PVM), boxes of arrays and maps with scalar/string elements (`is array<T>`, unboxing by assignment, `d[i]` read and write through `dyn`) | **done** |
 | 0.9.9 | `dyn` members/calls (`length`, `push`, `copy`, `containsKey`, `get`, `remove`, `keys`, `values`), host functions `random.*` (new portable generator, shared by PVM and native), `sys.arg*`/`sys.homeDir`, `file.copy/move/modified/fullPath`, `dir.create/delete/list`, `env.set`, `proc.pid/which`, `rt.*`; path checks (`the path is empty`) on all file hosts | **done** |
-| 0.10 | still PVM-only: `proc.run/start/wait/kill/...`, `http`, `win`/clipboard/dialogs/registry, `coy.*`, boxes of nullables/nested arrays; hands-on Windows verification | planned |
+| 0.10 | still PVM-only: `coy.*`; hands-on Windows verification | planned |
+| 0.20.0 | `ui.*`, `win.*`, `proc.*` native through the shared host code (see above); `net.*` and plain-http `http.*` native since 0.19.0 | **done** (Linux) |
 
 Design of the heap slice (as built in 0.9.1): every heap object starts with a header (kind, element kind, mark bit, length, next); the generated code keeps every
 reference-typed local and operand-stack slot in one per-function frame array that is linked into a global chain on entry and unlinked on return, so
@@ -149,4 +168,4 @@ New native host functions: `sys.arg`/`sys.argCount` (the program's command-line 
 
 **Random numbers changed (PVM and native).** The generator is now xoshiro256** seeded through splitmix64 with Lemire's unbiased range reduction, written once in `src/pvm/host.cpp` (`Rng`) and once in the native runtime (`rt_rand_*`). A seeded program prints the same numbers on the PVM, in native code and on every platform (the old `std::mt19937_64` + `std::uniform_*` results were library specific). Programs that print seeded numbers get different numbers than in 0.9.8. Unseeded programs are random as before.
 
-Still PVM-only (a bundled executable is built): `proc.run/start/stdout/...`, `http.*`, `win` hosts, `coy.*`.
+Still PVM-only (a bundled executable is built): `coy.*`.

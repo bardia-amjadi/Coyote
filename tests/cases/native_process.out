@@ -1,0 +1,6 @@
+exit=3 out=[out] err=[err] timedOut=false
+cat=[from stdin] ok=true
+timedOut=true
+running=true
+waited=0 running=false
+killed=true
