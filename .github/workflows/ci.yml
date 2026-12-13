@@ -173,6 +173,7 @@ jobs:
           rm -f clang-dir/bin/*armv7* clang-dir/bin/*aarch64* clang-dir/bin/*i686*
           ls clang-dir/bin | head -30
           test -f clang-dir/bin/x86_64-w64-mingw32-clang.exe
+          test -f clang-dir/bin/x86_64-w64-mingw32-clang++.exe
 
       - name: Stage installer contents
         env:
