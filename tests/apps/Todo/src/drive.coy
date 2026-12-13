@@ -1,0 +1,28 @@
+use "Standard"
+use "VisionUI"
+use "Todo.Windows"
+
+var builder = ApplicationBuilder.Create()
+builder.Configuration.Setup("appsettings.json")
+var app = builder.Build()
+var w = new MainWindow()
+app.Map("~/windows/MainWindow.xml", w)
+app.Prepare()
+app.Run()
+w.Find("entry")!.Type("Buy milk")
+w.Find("entry")!.PressKey(13)
+app.Run()
+w.Find("entry")!.Type("Write docs")
+w.Find("add")!.Click()
+app.Run()
+w.Find("entry")!.Type("Call Ada")
+w.Find("entry")!.PressKey(13)
+app.Run()
+w.Find("list")!.Select(1)
+app.Run()
+w.Find("list")!.DoubleClick()
+app.Run()
+Shell.PrintLine(w.Dump())
+w.Find("hide")!.Click()
+app.Run()
+Shell.PrintLine(w.Dump())

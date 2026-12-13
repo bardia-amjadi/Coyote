@@ -125,6 +125,8 @@ Every control also accepts the [common attributes](#common-attributes). Events a
 | `Separator` | thin line | | |
 | `Spacer` | empty space (weight 1 by default) | `weight`, `width`, `height` | |
 
+Setting `Checked = true` on a radio button in code clears the others of its `group` (0.19.1). A combo box's chosen entry is `SelectedText` (`Text` stays empty); in tests a control on a tab that is not shown cannot be clicked, `Select` the tab first.
+
 Tables and trees have the selected index in `Value`; in code `table.AddRow(array)`, `Clear()`, `Cell(row, col)`, `Count`. A tree's index counts its nodes top to bottom.
 
 ### Common attributes
@@ -183,7 +185,7 @@ Resizing lays everything out again. Sizes are device-independent pixels (96 dpi)
 * **Handlers.** `onClick="Name"` calls the function registered with `here.Handle("Name", fn)`; alternatively override `OnEvent(string handlerName, EventArgs e)` and `switch` on the name.
   A handler returns `EventResults.Handled`, `Unhandled` or (closing) `Cancel`. A handler that throws is logged (`[error] window X: handler 'Y' failed: ...`) and the program continues; an unknown handler name logs a warning.
 * **Window events:** `onLoad`, `onShown` (after the first paint), `onResize`, `onClosing` (return `Cancel` to keep the window open) and `onTimer`. `timer="ms"` on the `Window` (at least 10) calls `onTimer` repeatedly; `Window.Tick(force)` is what the run loop calls.
-* **More control events:** `onEnter` / `onEscape` (key 13 / 27 in a text box or window), `onCheck` / `onUncheck` (check box, toggle, radio).
+* **More control events:** `onEnter` / `onEscape` (key 13 / 27 in a control; on the `<Window>` they run when the focused control has no handler of its own, Win32 unverified), `onCheck` / `onUncheck` (check box, toggle, radio).
 * **`EventArgs`:** `Source` (the control), `Sender`, `Name` (`click`, `change`, `focus`, `blur`, `dblclick`, `key`, `load`, `resize`, `closing`; a selection in a list, combo box, table, tree or tab is a `change`), `Value` (new text, `"true"`/`"false"`, or the selected entry), `Index` (selected index), `Key` (key code for `key`), `Attached`.
 
 ## Styles, designs and components

@@ -26,6 +26,7 @@ Edits to `stdlib/` or `vision/` need `cmake --build b` first (the libraries are 
 | projects | `tests/projects/NAME/` (several files + `expected.out`) | the multi-file program (namespaces) prints `expected.out` |
 | solutions | `tests/solutions/NAME/` (`.cysln` + projects) | `cpx start` prints `expected.out`, or `cpx check` fails with the lines of `expected.err` |
 | network | `tests/cases/net_tcp_udp.coy`, `tests/net/` | TCP/UDP, HTTP server+client (PVM and `--native` executables) give the expected output; the download-manager template's driver passes |
+| sample apps | `tests/apps/NAME/` (Todo, Contacts, Settings, Chat, Stopwatch: the app's window + `src/drive.coy` + `expected.out`) | the driver clicks and types through the real window code headless and prints `expected.out` |
 | vision popups | `tests/cases/vision_popups.coy` | Prompt/Ask/Toast/Progress, timer and new events in headless mode |
 | project templates | (generated) | `cpm template` export/import/show/remove round-trips |
 | built-in templates | (generated) | every built-in template is created, then run or packed |

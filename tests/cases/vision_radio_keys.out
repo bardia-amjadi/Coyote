@@ -1,0 +1,5 @@
+a=false b=true c=true
+a=true b=false c=true
+  window escape from plain
+  window enter from plain
+  own enter

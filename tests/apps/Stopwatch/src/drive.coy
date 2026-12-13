@@ -1,0 +1,28 @@
+use "Standard"
+use "VisionUI"
+use "Stopwatch.Windows"
+
+var builder = ApplicationBuilder.Create()
+builder.Configuration.Setup("appsettings.json")
+var app = builder.Build()
+var w = new MainWindow()
+app.Map("~/windows/MainWindow.xml", w)
+app.Prepare()
+app.Run()
+w.Find("start")!.Click()
+app.Run()
+Time.Sleep(350)
+w.Tick(true)
+app.Tick(true)
+app.Run()
+w.Find("lapbtn")!.Click()
+app.Run()
+Time.Sleep(250)
+w.Tick(true)
+w.Find("lapbtn")!.Click()
+app.Run()
+Shell.PrintLine("laps=" + w.Find("laps")!.Count + " clock set=" + (w.Model.GetString("Clock") != "00:00.0") + " button=" + w.Find("start")!.Text)
+w.Find("start")!.PressKey(27)
+app.Run()
+Shell.PrintLine("after Escape button=" + w.Find("start")!.Text)
+Shell.PrintLine("lap rows: " + w.Find("laps")!.Cell(0, 0) + "," + w.Find("laps")!.Cell(1, 0))

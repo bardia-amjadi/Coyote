@@ -1,0 +1,75 @@
+namespace Stopwatch.Windows
+use "Standard"
+use "VisionUI"
+
+public class MainWindow : Window {
+    field boolean running = false
+    field long startedAt = 0
+    field long before = 0
+    field long lastLap = 0
+    field int laps = 0
+
+    constructor() {
+        here.Model.Set("Clock", "00:00.0")
+        here.Handle("Tick", (EventArgs e) : EventResults => here.Update())
+        here.Handle("StartStop", (EventArgs e) : EventResults => here.StartStop())
+        here.Handle("Lap", (EventArgs e) : EventResults => here.Lap())
+        here.Handle("Clear", (EventArgs e) : EventResults => here.Clear())
+        here.Handle("Stop", (EventArgs e) : EventResults => here.Halt())
+    }
+    method Elapsed(): long {
+        if (here.running) { return here.before + (Time.UptimeMs() - here.startedAt) }
+        return here.before
+    }
+    method Format(long ms): string {
+        long t = ms / 100
+        long tenth = t % 10
+        long secs = (t / 10) % 60
+        long mins = t / 600
+        string s = "" + secs
+        if (secs < 10) { s = "0" + s }
+        string m = "" + mins
+        if (mins < 10) { m = "0" + m }
+        return m + ":" + s + "." + tenth
+    }
+    method Update(): EventResults {
+        if (here.running) { here.Model.Set("Clock", here.Format(here.Elapsed())) }
+        return EventResults.Handled
+    }
+    method Halt(): EventResults {
+        if (here.running) { here.StartStop() }
+        return EventResults.Handled
+    }
+    method StartStop(): EventResults {
+        if (here.running) {
+            here.before = here.Elapsed()
+            here.running = false
+            here.Find("start")!.Text = "Start"
+        } else {
+            here.startedAt = Time.UptimeMs()
+            here.running = true
+            here.Find("start")!.Text = "Stop"
+        }
+        return here.Update()
+    }
+    method Lap(): EventResults {
+        if (!here.running) { return EventResults.Handled }
+        long now = here.Elapsed()
+        here.laps = here.laps + 1
+        here.Find("laps")!.AddRow(["" + here.laps, here.Format(now - here.lastLap), here.Format(now)])
+        here.lastLap = now
+        here.Find("lap")!.Value = here.laps % 11
+        return EventResults.Handled
+    }
+    method Clear(): EventResults {
+        here.running = false
+        here.before = 0
+        here.lastLap = 0
+        here.laps = 0
+        here.Find("laps")!.Clear()
+        here.Find("start")!.Text = "Start"
+        here.Find("lap")!.Value = 0
+        here.Model.Set("Clock", "00:00.0")
+        return EventResults.Handled
+    }
+}

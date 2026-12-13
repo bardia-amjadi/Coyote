@@ -121,6 +121,7 @@ public class Control {
         get { return Truth(CheckedTemplate) }
         set {
             if (value) { CheckedTemplate = "true" } else { CheckedTemplate = "false" }
+            if (value && Owner != null) { Owner!.ExcludeGroup(here) }
             Touch()
         }
     }

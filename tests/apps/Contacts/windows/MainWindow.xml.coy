@@ -1,0 +1,96 @@
+namespace Contacts.Windows
+use "Standard"
+use "VisionUI"
+
+public class MainWindow : Window {
+    field array<string> names = new array<string>(0)
+    field array<string> cities = new array<string>(0)
+    field array<string> born = new array<string>(0)
+    field array<string> rows = new array<string>(0)
+
+    constructor() {
+        here.Add("Ada Lovelace", "Tehran", "1815-12-10")
+        here.Add("Grace Hopper", "Rasht", "1906-12-09")
+        here.Add("Alan Turing", "Shiraz", "1912-06-23")
+        here.Model.Set("Status", "")
+        here.Handle("Picked", (EventArgs e) : EventResults => here.Show())
+        here.Handle("Save", (EventArgs e) : EventResults => here.SaveContact())
+        here.Handle("NewContact", (EventArgs e) : EventResults => here.NewContact())
+        here.Handle("DeleteContact", (EventArgs e) : EventResults => here.DeleteContact())
+        here.Handle("Search", (EventArgs e) : EventResults => here.Fill())
+    }
+    method Add(string n, string c, string b) {
+        here.names.push(n)
+        here.cities.push(c)
+        here.born.push(b)
+    }
+    method Fill(): EventResults {
+        var t = here.Find("people")!
+        t.Clear()
+        here.rows = new array<string>(0)
+        string q = here.Find("search")!.TextNow().Lower()
+        int i = 0
+        while (i < here.names.length) {
+            if (q == "" || here.names[i].Lower().Contains(q)) {
+                t.AddRow([here.names[i], here.cities[i], here.born[i]])
+                here.rows.push("" + i)
+            }
+            i = i + 1
+        }
+        here.Model.Set("Status", t.Count + " of " + here.names.length + " contacts")
+        return EventResults.Handled
+    }
+    method Current(): int {
+        int r = here.Find("people")!.Value
+        if (r < 0 || r >= here.rows.length) { return -1 }
+        return here.rows[r].ToInt()
+    }
+    method Show(): EventResults {
+        int i = here.Current()
+        if (i < 0) { return EventResults.Handled }
+        here.Find("name")!.UserText(here.names[i])
+        here.Find("born")!.UserText(here.born[i])
+        here.Find("city")!.Value = here.cityIndex(here.cities[i])
+        return EventResults.Handled
+    }
+    method cityIndex(string c): int {
+        if (c == "Rasht") { return 0 }
+        if (c == "Tehran") { return 1 }
+        if (c == "Shiraz") { return 2 }
+        return 3
+    }
+    method SaveContact(): EventResults {
+        string n = here.Find("name")!.TextNow().Trim()
+        if (n == "") { Dialogs.Error(here, "A contact needs a name.", "Contacts"); return EventResults.Handled }
+        string c = here.Find("city")!.SelectedText
+        string b = here.Find("born")!.TextNow()
+        int i = here.Current()
+        if (i < 0) { here.Add(n, c, b) } else { here.names[i] = n; here.cities[i] = c; here.born[i] = b }
+        here.Fill()
+        Dialogs.Toast(here, "Saved " + n, 1200)
+        return EventResults.Handled
+    }
+    method NewContact(): EventResults {
+        string n = Dialogs.Prompt(here, "Name of the new contact?", "New contact", "")
+        if (n == "") { return EventResults.Handled }
+        here.Add(n, "Rasht", "2000-01-01")
+        return here.Fill()
+    }
+    method DeleteContact(): EventResults {
+        int i = here.Current()
+        if (i < 0) { return EventResults.Handled }
+        if (Dialogs.Ask(here, "Delete " + here.names[i] + "?", "Contacts") != Dialogs.Yes) { return EventResults.Handled }
+        var n = new array<string>(0)
+        var c = new array<string>(0)
+        var b = new array<string>(0)
+        int k = 0
+        while (k < here.names.length) {
+            if (k != i) { n.push(here.names[k]); c.push(here.cities[k]); b.push(here.born[k]) }
+            k = k + 1
+        }
+        here.names = n
+        here.cities = c
+        here.born = b
+        return here.Fill()
+    }
+}

@@ -1,0 +1,41 @@
+<Window ns="Settings.Windows" name="MainWindow">
+    <Meta>
+        <Basic title="Settings" width="520" height="440" />
+        <Import src="VisionUI.Designs.Material" type="Style" />
+    </Meta>
+    <DockPanel gap="10" padding="12">
+        <Toolbar dock="bottom">
+            <Label text="$Model.Summary" color="muted" valign="center" />
+            <Spacer />
+            <Button id="reset" text="Reset" style="secondary" width="90" onClick="Reset" />
+            <Button id="apply" text="Apply" width="90" onClick="Apply" />
+        </Toolbar>
+        <Tabs id="tabs" dock="fill">
+            <Tab title="General">
+                <Label text="User name" color="muted" />
+                <TextBox id="user" text="bardia" />
+                <Label text="Language" color="muted" />
+                <ComboBox id="lang" items="English,Persian,German" selected="0" />
+                <ToggleButton id="auto" text="Start with the computer" onCheck="OnToggle" onUncheck="OnToggle" />
+                <CheckBox id="updates" text="Check for updates" checked="true" onChange="OnToggle" />
+            </Tab>
+            <Tab title="Appearance">
+                <Label text="Theme" color="muted" />
+                <RadioButton id="light" text="Light" group="theme" checked="true" onCheck="Theme" />
+                <RadioButton id="dark" text="Dark" group="theme" onCheck="Theme" />
+                <Label text="Font size" color="muted" />
+                <Slider id="font" min="8" max="24" value="12" onChange="Font" />
+                <Label text="$Model.FontText" />
+                <Label text="Zoom" color="muted" />
+                <NumberBox id="zoom" text="100" />
+            </Tab>
+            <Tab title="Network">
+                <Label text="Server" color="muted" />
+                <TextBox id="server" text="http://127.0.0.1:8080/ping" />
+                <Button id="test" text="Test connection" onClick="TestNet" />
+                <ProgressBar id="bar" min="0" max="100" value="0" />
+                <TextArea id="log" rows="5" readonly="true" />
+            </Tab>
+        </Tabs>
+    </DockPanel>
+</Window>

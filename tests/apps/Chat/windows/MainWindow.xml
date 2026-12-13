@@ -1,0 +1,21 @@
+<Window ns="Chat.Windows" name="MainWindow" timer="50" onTimer="Poll" onClosing="Closing">
+    <Meta>
+        <Basic title="Chat" width="520" height="460" />
+        <Import src="VisionUI.Designs.Material" type="Style" />
+    </Meta>
+    <DockPanel gap="8" padding="12">
+        <Grid dock="top" columns="60,*,70,90,90" gap="6">
+            <Label text="Address" row="0" col="0" valign="center" color="muted" />
+            <TextBox id="addr" text="127.0.0.1" row="0" col="1" />
+            <TextBox id="port" text="0" row="0" col="2" />
+            <Button id="host" text="Host" row="0" col="3" onClick="Host" />
+            <Button id="join" text="Join" style="secondary" row="0" col="4" onClick="Join" />
+        </Grid>
+        <StatusBar dock="bottom"><Label text="$Model.Status" color="muted" /></StatusBar>
+        <Grid dock="bottom" columns="*,90" gap="6">
+            <TextBox id="msg" row="0" col="0" onEnter="Send" enabled="$Model.Online" />
+            <Button id="send" text="Send" row="0" col="1" onClick="Send" enabled="$Model.Online" />
+        </Grid>
+        <TextArea id="log" dock="fill" readonly="true" rows="12" />
+    </DockPanel>
+</Window>

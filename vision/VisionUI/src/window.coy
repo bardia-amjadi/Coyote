@@ -29,6 +29,13 @@ public class Window {
     hidden field array<ComponentDef> usedComponents = new array<ComponentDef>(0)
     hidden field Control? root = null
     hidden field array<Control> all = new array<Control>(0)
+    # Code ticked a radio button: the others of its group are cleared (the user clicking does the same in Raise).
+    public method ExcludeGroup(Control c) {
+        if (c.Kind != "radio" || c.Group == "") { return }
+        in (var o of all) {
+            if (o != c && o.Kind == "radio" && o.Group == c.Group) { o.Checked = false }
+        }
+    }
     hidden field array<string> handlerNames = new array<string>(0)
     hidden field array<fn(EventArgs) : EventResults> handlerFns = new array<fn(EventArgs) : EventResults>(0)
     hidden field string closingHandler = ""
@@ -36,6 +43,8 @@ public class Window {
     hidden field string resizeHandler = ""
     hidden field string timerHandler = ""
     hidden field string shownHandler = ""
+    hidden field string winEnterHandler = ""     # onEnter / onEscape on the <Window>: used when the control that has the key has no handler of its own
+    hidden field string winEscapeHandler = ""
     public field int TimerInterval = 0              # timer="250" on <Window>: onTimer is called about every 250 ms (0 = no timer)
     hidden field long timerLast = 0
 
@@ -70,6 +79,8 @@ public class Window {
         resizeHandler = root.Attr("onResize", "")
         timerHandler = root.Attr("onTimer", "")
         shownHandler = root.Attr("onShown", "")
+        winEnterHandler = root.Attr("onEnter", "")
+        winEscapeHandler = root.Attr("onEscape", "")
         string tv = root.Attr("timer", "0")
         try { TimerInterval = int(tv) } catch (e) { throw src + ": line " + root.Line + ": timer must be a whole number of milliseconds, not '" + tv + "'" }
         if (TimerInterval < 0 || (TimerInterval > 0 && TimerInterval < 10)) { throw src + ": line " + root.Line + ": timer must be 0 (off) or at least 10 milliseconds" }
@@ -1271,7 +1282,9 @@ public class Window {
 
     # A key press in a control (code: the virtual-key code).
     public method RaiseKey(Control c, int code) {
-        if (length(c.KeyHandler) == 0 && !(code == 13 && length(c.EnterHandler) > 0) && !(code == 27 && length(c.EscapeHandler) > 0)) { return }
+        boolean winEnter = code == 13 && length(c.EnterHandler) == 0 && length(winEnterHandler) > 0
+        boolean winEscape = code == 27 && length(c.EscapeHandler) == 0 && length(winEscapeHandler) > 0
+        if (length(c.KeyHandler) == 0 && !(code == 13 && length(c.EnterHandler) > 0) && !(code == 27 && length(c.EscapeHandler) > 0) && !winEnter && !winEscape) { return }
         var e = new EventArgs()
         e.Source = c
         e.Sender = here
@@ -1296,6 +1309,8 @@ public class Window {
         if (length(c.KeyHandler) > 0) { Invoke(c.KeyHandler, e) }
         if (code == 13 && length(c.EnterHandler) > 0) { e.Name = "enter"; Invoke(c.EnterHandler, e) }
         if (code == 27 && length(c.EscapeHandler) > 0) { e.Name = "escape"; Invoke(c.EscapeHandler, e) }
+        if (winEnter) { e.Name = "enter"; Invoke(winEnterHandler, e) }
+        if (winEscape) { e.Name = "escape"; Invoke(winEscapeHandler, e) }
         Refresh()
     }
 

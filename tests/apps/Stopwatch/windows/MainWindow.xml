@@ -1,0 +1,18 @@
+<Window ns="Stopwatch.Windows" name="MainWindow" timer="100" onTimer="Tick" onEscape="Stop">
+    <Meta>
+        <Basic title="Stopwatch" width="380" height="420" />
+        <Import src="VisionUI.Designs.Material" type="Style" />
+    </Meta>
+    <DockPanel gap="10" padding="14">
+        <Label dock="top" text="$Model.Clock" fontSize="40" bold="true" align="center" color="accent" height="80" valign="middle" />
+        <ProgressBar dock="top" id="lap" min="0" max="10" value="0" />
+        <StackPanel dock="top" orientation="horizontal" align="center" spacing="10" margin="6">
+            <Button id="start" text="Start" width="90" onClick="StartStop" />
+            <Button id="lapbtn" text="Lap" style="secondary" width="90" onClick="Lap" />
+            <Button id="clear" text="Clear" style="secondary" width="90" onClick="Clear" />
+        </StackPanel>
+        <Table id="laps" dock="fill">
+            <Column title="#" width="50" /><Column title="Lap" width="120" /><Column title="Total" width="120" />
+        </Table>
+    </DockPanel>
+</Window>

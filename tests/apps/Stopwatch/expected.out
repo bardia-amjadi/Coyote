@@ -1,0 +1,3 @@
+laps=2 clock set=true button=Stop
+after Escape button=Start
+lap rows: 1,2

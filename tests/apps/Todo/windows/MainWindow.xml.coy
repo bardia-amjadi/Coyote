@@ -1,0 +1,81 @@
+namespace Todo.Windows
+use "Standard"
+use "VisionUI"
+
+public class MainWindow : Window {
+    field array<string> texts = new array<string>(0)
+    field array<boolean> done = new array<boolean>(0)
+    field array<int> shown = new array<int>(0)
+
+    constructor() {
+        here.Model.Set("Status", "Type a task and press Enter.")
+        here.Handle("Shown", (EventArgs e) : EventResults => here.Focus())
+        here.Handle("Add", (EventArgs e) : EventResults => here.AddTask())
+        here.Handle("ClearEntry", (EventArgs e) : EventResults => here.ClearEntry())
+        here.Handle("Toggle", (EventArgs e) : EventResults => here.ToggleSelected())
+        here.Handle("Delete", (EventArgs e) : EventResults => here.DeleteSelected())
+        here.Handle("Filter", (EventArgs e) : EventResults => here.Rebuild())
+        here.Handle("Picked", (EventArgs e) : EventResults => EventResults.Handled)
+    }
+
+    method Focus(): EventResults {
+        here.Find("entry")!.Focus()
+        return EventResults.Handled
+    }
+    method ClearEntry(): EventResults {
+        here.Find("entry")!.UserText("")
+        return EventResults.Handled
+    }
+    method AddTask(): EventResults {
+        string t = here.Find("entry")!.TextNow().Trim()
+        if (t == "") { here.Model.Set("Status", "Nothing to add."); return EventResults.Handled }
+        here.texts.push(t)
+        here.done.push(false)
+        here.Find("entry")!.UserText("")
+        return here.Rebuild()
+    }
+    method Selected(): int {
+        int row = here.Find("list")!.Value
+        if (row < 0 || row >= here.shown.length) { return -1 }
+        return here.shown[row]
+    }
+    method ToggleSelected(): EventResults {
+        int i = here.Selected()
+        if (i >= 0) { here.done[i] = !here.done[i] }
+        return here.Rebuild()
+    }
+    method DeleteSelected(): EventResults {
+        int i = here.Selected()
+        if (i < 0) { return EventResults.Handled }
+        var t = new array<string>(0)
+        var d = new array<boolean>(0)
+        int k = 0
+        while (k < here.texts.length) {
+            if (k != i) { t.push(here.texts[k]); d.push(here.done[k]) }
+            k = k + 1
+        }
+        here.texts = t
+        here.done = d
+        return here.Rebuild()
+    }
+    method Rebuild(): EventResults {
+        boolean hide = here.Find("hide")!.Checked
+        var items = new array<string>(0)
+        here.shown = new array<int>(0)
+        int open = 0
+        int k = 0
+        while (k < here.texts.length) {
+            if (!here.done[k]) { open = open + 1 }
+            if (!(hide && here.done[k])) {
+                string mark = "[ ] "
+                if (here.done[k]) { mark = "[x] " }
+                items.push(mark + here.texts[k])
+                here.shown.push(k)
+            }
+            k = k + 1
+        }
+        here.Find("list")!.SetItems(items)
+        here.Model.Set("Status", open + " open, " + (here.texts.length - open) + " finished")
+        return EventResults.Handled
+    }
+}

@@ -211,6 +211,14 @@ if [ -z "$filter" ] || [[ "download" == *"$filter"* ]] || [[ "net" == *"$filter"
   else bad "download manager" "cannot create the project from the template"; fi
 fi
 
+echo "== sample apps (tests/apps: Todo, Contacts, Settings, Chat, Stopwatch driven headless)"
+for d in "$here"/apps/*/; do
+  n="$(basename "$d")"
+  if [ -n "$filter" ] && [[ "apps" != *"$filter"* ]] && [[ "$n" != *"$filter"* ]]; then continue; fi
+  abin="$(cd "$bin" && pwd)"; ap="$tmp/app-$n"; rm -rf "$ap"; mkdir -p "$ap"; cp -r "$d"/. "$ap"/
+  if (cd "$ap" && timeout 60 "$abin/coyote" run src/drive.coy >"$ap/out.txt" 2>&1) && diff -q "$ap/out.txt" "$d/expected.out" >/dev/null; then ok "app $n"; else bad "app $n" "$(diff "$d/expected.out" "$ap/out.txt" | head -6)"; fi
+done
+
 echo "== website (tools/make_site.py)"
 if [ -z "$filter" ] || [[ "site" == *"$filter"* ]]; then
   if python3 -c "import markdown" 2>/dev/null; then

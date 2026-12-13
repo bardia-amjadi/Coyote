@@ -1,0 +1,52 @@
+namespace Settings.Windows
+use "Standard"
+use "Standard.Net"
+use "VisionUI"
+
+public class MainWindow : Window {
+    field int changes = 0
+    constructor() {
+        here.Model.Set("Summary", "No changes")
+        here.Model.Set("FontText", "Font size: 12")
+        here.Handle("OnToggle", (EventArgs e) : EventResults => here.Changed("toggle " + e.Name))
+        here.Handle("Theme", (EventArgs e) : EventResults => here.Changed("theme " + e.Source!.Id))
+        here.Handle("Font", (EventArgs e) : EventResults => here.FontChanged(e.Source!.Value))
+        here.Handle("Apply", (EventArgs e) : EventResults => here.Apply())
+        here.Handle("Reset", (EventArgs e) : EventResults => here.Reset())
+        here.Handle("TestNet", (EventArgs e) : EventResults => here.TestNet())
+    }
+    method Changed(string what): EventResults {
+        here.changes = here.changes + 1
+        here.Model.Set("Summary", here.changes + " change(s), last: " + what)
+        return EventResults.Handled
+    }
+    method FontChanged(int v): EventResults {
+        here.Model.Set("FontText", "Font size: " + v)
+        return here.Changed("font " + v)
+    }
+    method Apply(): EventResults {
+        if (here.changes == 0) { Dialogs.Toast(here, "Nothing to apply", 1000); return EventResults.Handled }
+        Dialogs.Toast(here, "Applied " + here.changes + " change(s)", 1500)
+        here.changes = 0
+        here.Model.Set("Summary", "Saved")
+        return EventResults.Handled
+    }
+    method Reset(): EventResults {
+        if (Dialogs.Ask(here, "Reset all settings?", "Settings") != Dialogs.Yes) { return EventResults.Handled }
+        here.Find("user")!.UserText("")
+        here.Find("light")!.Checked = true
+        here.Find("font")!.Value = 12
+        here.changes = 0
+        here.Model.Set("Summary", "Reset")
+        return EventResults.Handled
+    }
+    method TestNet(): EventResults {
+        var http = new HttpClient()
+        http.TimeoutMs = 1500
+        here.Find("bar")!.Value = 30
+        var r = http.Get(here.Find("server")!.TextNow())
+        here.Find("bar")!.Value = 100
+        here.Find("log")!.Text = "status " + r.Status + "\n" + r.Body
+        return EventResults.Handled
+    }
+}

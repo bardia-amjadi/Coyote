@@ -1,0 +1,33 @@
+<Window ns="Contacts.Windows" name="MainWindow">
+    <Meta>
+        <Basic title="Contacts" width="720" height="460" />
+        <Import src="VisionUI.Designs.Material" type="Style" />
+    </Meta>
+    <DockPanel gap="8" padding="12">
+        <Toolbar dock="top">
+            <Button id="new" text="New" style="secondary" onClick="NewContact" />
+            <Button id="del" text="Delete" style="secondary" onClick="DeleteContact" />
+            <Spacer />
+            <Label text="Search" color="muted" valign="center" />
+            <TextBox id="search" width="160" onChange="Search" />
+        </Toolbar>
+        <StatusBar dock="bottom"><Label text="$Model.Status" color="muted" /></StatusBar>
+        <Grid dock="fill" columns="*,280" gap="12">
+            <Table id="people" row="0" col="0" onSelect="Picked">
+                <Column title="Name" width="150" /><Column title="City" width="100" /><Column title="Born" width="100" />
+            </Table>
+            <GroupBox row="0" col="1" text="Details">
+                <StackPanel spacing="6">
+                    <Label text="Name" color="muted" />
+                    <TextBox id="name" />
+                    <Label text="City" color="muted" />
+                    <ComboBox id="city" items="Rasht,Tehran,Shiraz,Tabriz" />
+                    <Label text="Born" color="muted" />
+                    <DatePicker id="born" />
+                    <CheckBox id="vip" text="Favourite" />
+                    <Button id="save" text="Save" onClick="Save" />
+                </StackPanel>
+            </GroupBox>
+        </Grid>
+    </DockPanel>
+</Window>

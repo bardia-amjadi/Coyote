@@ -1,0 +1,8 @@
+listening on a free port: true
+outside got: hi back
+* A client joined
+peer: hello from outside
+me: hi back
+* disconnected
+
+status: The other side left

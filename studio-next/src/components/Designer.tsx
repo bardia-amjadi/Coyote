@@ -93,7 +93,7 @@ function Ctl({ n, parent, cx }: { n: VNode; parent: VNode | null; cx: Ctx }) {
       return <div className={`${cls} vbox`} style={{ ...field, minHeight: multi ? 80 : 28, alignItems: multi ? 'flex-start' : 'center', paddingTop: multi ? 6 : 0, ...base }} {...dnd}>{pass ? '••••••••' : shown || ' '}</div>;
     }
     case 'CheckBox':
-      return <div className={`${cls} vtext`} style={{ color: dz.fg, ...base, gap: 8 }} {...dnd}><span style={{ width: 16, height: 16, border: `1.5px solid ${dz.muted}`, borderRadius: 4, display: 'inline-block', background: a('checked') === 'true' ? dz.accent : dz.surface }} />{shown}</div>;
+      return <div className={`${cls} vtext`} style={{ color: dz.fg, ...base, gap: 8 }} {...dnd}><span style={{ width: 16, height: 16, border: `1.5px solid ${dz.muted}`, borderRadius: 4, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 11, lineHeight: 1, background: a('checked') === 'true' ? dz.accent : dz.surface }}>{a('checked') === 'true' ? '✓' : ''}</span>{shown}</div>;
     case 'RadioButton':
       return <div className={`${cls} vtext`} style={{ color: dz.fg, ...base, gap: 8 }} {...dnd}><span style={{ width: 16, height: 16, border: `1.5px solid ${dz.muted}`, borderRadius: '50%', display: 'inline-block', background: a('checked') === 'true' ? `radial-gradient(${dz.accent} 45%, ${dz.surface} 50%)` : dz.surface }} />{shown}</div>;
     case 'ProgressBar': {
@@ -126,7 +126,7 @@ function Ctl({ n, parent, cx }: { n: VNode; parent: VNode | null; cx: Ctx }) {
     case 'Link':
       return <div className={`${cls} vtext`} style={{ color: color(a('color')) ?? dz.accent, textDecoration: 'underline', ...base }} {...dnd}>{shown}</div>;
     case 'GroupBox':
-      return <div className={`${cls}`} style={{ position: 'relative', minHeight: 60, border: `1px solid ${border}`, borderRadius: 6, padding: '14px 8px 8px', color: dz.fg, ...base }} {...dnd}><span style={{ position: 'absolute', top: -9, left: 10, padding: '0 6px', background: dz.bg, fontSize: 12 }}>{shown}</span>{n.children.map((c) => <Ctl key={c.id} n={c} parent={n} cx={cx} />)}</div>;
+      return <div className={`${cls}`} style={{ position: 'relative', minHeight: 60, border: `1px solid ${border}`, borderRadius: 6, padding: '14px 8px 8px', color: dz.fg, flexDirection: 'column', gap: 6, ...base }} {...dnd}><span style={{ position: 'absolute', top: -9, left: 10, padding: '0 6px', background: dz.bg, fontSize: 12 }}>{shown}</span>{n.children.map((c) => <Ctl key={c.id} n={c} parent={n} cx={cx} />)}</div>;
     case 'Heading': {
       const lv = a('level') ?? '1';
       return <div className={`${cls} vtext`} style={{ color: dz.fg, fontWeight: 700, fontSize: lv === '1' ? 22 : lv === '2' ? 16 : 13, ...base }} {...dnd}>{shown || ' '}</div>;
@@ -136,7 +136,7 @@ function Ctl({ n, parent, cx }: { n: VNode; parent: VNode | null; cx: Ctx }) {
     case 'TextArea':
       return <div className={`${cls} vbox`} style={{ ...field, minHeight: numAttr(a('rows'), 5) * 18 + 12, alignItems: 'flex-start', paddingTop: 6, ...base }} {...dnd}>{shown || ' '}</div>;
     case 'Spacer':
-      return <div className={`${cls}`} style={{ flexGrow: numAttr(a('weight'), 1), minHeight: 12, minWidth: 12, outline: `1px dashed ${border}`, ...base }} title="Spacer" {...dnd} />;
+      return <div className={`${cls}`} style={{ flexGrow: numAttr(a('weight'), 1), minHeight: 12, minWidth: 12, ...base }} title="Spacer" {...dnd} />;
     case 'Table': {
       const cols = n.children.filter((c) => c.tag === 'Column');
       const rows = n.children.filter((c) => c.tag === 'Row').map((r) => (getAttr(r, 'cells') ?? '').split(',').map((x) => decodeEntities(x)));
@@ -177,7 +177,7 @@ function Ctl({ n, parent, cx }: { n: VNode; parent: VNode | null; cx: Ctx }) {
         <div className={`${cls}`} style={{ display: 'grid', gridTemplateColumns: trackOf(a('columns') ?? '*'), gridTemplateRows: a('rows') ? trackOf(a('rows')!) : undefined, gap, padding: sides(a('padding')), minHeight: 40, outline: `1px dashed ${border}`, ...base }} {...dnd}>
           {n.children.map((c) => {
             const r = numAttr(getAttr(c, 'row'), 0) + 1, col = numAttr(getAttr(c, 'col') ?? getAttr(c, 'column'), 0) + 1;
-            return <div key={c.id} style={{ gridRow: `${r} / span ${numAttr(getAttr(c, 'rowSpan'), 1)}`, gridColumn: `${col} / span ${numAttr(getAttr(c, 'colSpan') ?? getAttr(c, 'columnSpan'), 1)}`, display: 'flex', flexDirection: 'column', minWidth: 0 }}><Ctl n={c} parent={n} cx={cx} /></div>;
+            return <div key={c.id} style={{ gridRow: `${r} / span ${numAttr(getAttr(c, 'rowSpan'), 1)}`, gridColumn: `${col} / span ${numAttr(getAttr(c, 'colSpan') ?? getAttr(c, 'columnSpan'), 1)}`, display: 'flex', flexDirection: 'column', minWidth: 0 }} className={['Table', 'ListBox', 'Tree', 'TextArea', 'Tabs', 'GroupBox', 'Grid', 'DockPanel', 'Panel', 'Card', 'StackPanel'].includes(c.tag) ? 'gridfill' : undefined}><Ctl n={c} parent={n} cx={cx} /></div>;
           })}
         </div>
       );
@@ -192,7 +192,7 @@ function Ctl({ n, parent, cx }: { n: VNode; parent: VNode | null; cx: Ctx }) {
           {sel('top').map((c) => <Ctl key={c.id} n={c} parent={n} cx={cx} />)}
           <div style={{ display: 'flex', gap, flex: 1, minHeight: 0 }}>
             {sel('left').map((c) => <Ctl key={c.id} n={c} parent={n} cx={cx} />)}
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>{sel('fill').map((c) => <Ctl key={c.id} n={c} parent={n} cx={cx} />)}</div>
+            <div className="dockfill" style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>{sel('fill').map((c) => <Ctl key={c.id} n={c} parent={n} cx={cx} />)}</div>
             {sel('right').map((c) => <Ctl key={c.id} n={c} parent={n} cx={cx} />)}
           </div>
           {sel('bottom').map((c) => <Ctl key={c.id} n={c} parent={n} cx={cx} />)}
@@ -442,7 +442,7 @@ export function Designer({ doc }: { doc: Doc }) {
       </div>
 
       <div className="d-canvas" onClick={() => setSel(null)} onDragOver={(e) => e.preventDefault()}>
-        <div style={{ transform: `scale(${zoom})`, transformOrigin: 'top center', width: w, height: h + 32 }}>
+        <div style={{ transform: `scale(${zoom})`, transformOrigin: 'top left', width: w, height: h + 32, margin: '0 auto', flex: 'none' }}>
           <div className="win" style={{ width: w, height: h + 32, background: look.bg }}>
             <div className="win-title">{title || 'Window'}<i>– □ ×</i></div>
             <div className={`win-body${sel === tree.root.id ? ' vc sel' : ''}`} style={{ height: h, fontFamily: look.font, background: look.bg, color: look.fg, padding: 12, gap: 8, boxSizing: 'border-box' }}

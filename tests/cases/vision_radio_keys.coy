@@ -1,0 +1,38 @@
+# VisionUI 0.19: ticking a radio button in code clears its group; onEnter / onEscape on the <Window> run when the control has none.
+use "Standard"
+use "VisionUI"
+
+class Demo : Window {
+    constructor() {
+        here.Handle("Esc", (EventArgs e) : EventResults => here.Say("window escape from " + e.Source!.Id))
+        here.Handle("Ent", (EventArgs e) : EventResults => here.Say("window enter from " + e.Source!.Id))
+        here.Handle("Own", (EventArgs e) : EventResults => here.Say("own enter"))
+    }
+    method Say(string s): EventResults {
+        Shell.PrintLine("  " + s)
+        return EventResults.Handled
+    }
+}
+
+string xml = "<Window ns=\"T\" name=\"Demo\" onEscape=\"Esc\" onEnter=\"Ent\"><Meta><Basic title=\"R\" width=\"300\" height=\"240\" /></Meta>" +
+    "<RadioButton id=\"a\" text=\"A\" group=\"g\" checked=\"true\" />" +
+    "<RadioButton id=\"b\" text=\"B\" group=\"g\" />" +
+    "<RadioButton id=\"c\" text=\"C\" group=\"h\" checked=\"true\" />" +
+    "<TextBox id=\"plain\" text=\"\" /><TextBox id=\"mine\" text=\"\" onEnter=\"Own\" />" +
+    "</Window>"
+
+var builder = ApplicationBuilder.Create()
+builder.Configuration.SetupText("{ \"Targeting\": { \"Platform\": \"Windows\" }, \"Logging\": { \"Level\": \"Error\" } }")
+var app = builder.Build()
+var w = new Demo()
+app.MapText(xml, "radio.xml", w)
+app.Prepare()
+app.Run()
+w.Find("b")!.Checked = true
+Shell.PrintLine("a=" + w.Find("a")!.Checked + " b=" + w.Find("b")!.Checked + " c=" + w.Find("c")!.Checked)
+w.Find("a")!.Checked = true
+Shell.PrintLine("a=" + w.Find("a")!.Checked + " b=" + w.Find("b")!.Checked + " c=" + w.Find("c")!.Checked)
+w.Find("plain")!.PressKey(27)
+w.Find("plain")!.PressKey(13)
+w.Find("mine")!.PressKey(13)
+app.Run()

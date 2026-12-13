@@ -226,7 +226,7 @@ select.input { padding-right: 6px; }
 .designer { flex: 1; display: grid; grid-template-columns: 220px 1fr 280px; min-height: 0; background: var(--editor); }
 .d-side { border-right: 1px solid var(--border); overflow: auto; background: var(--panel); } .d-props { border-left: 1px solid var(--border); border-right: 0; }
 .d-title { padding: 10px 14px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; justify-content: space-between; }
-.d-canvas { overflow: auto; display: flex; flex-direction: column; align-items: center; padding: 28px; background: radial-gradient(color-mix(in srgb, var(--fg) 8%, transparent) 1px, transparent 1px) 0 0/18px 18px, var(--editor); }
+.d-canvas { overflow: auto; display: flex; flex-direction: column; align-items: stretch; padding: 28px; background: radial-gradient(color-mix(in srgb, var(--fg) 8%, transparent) 1px, transparent 1px) 0 0/18px 18px, var(--editor); }
 .d-bar { display: flex; gap: 6px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); background: var(--panel); grid-column: 1 / -1; }
 .win { border-radius: 10px; overflow: hidden; box-shadow: 0 14px 44px rgba(0,0,0,.4); border: 1px solid var(--border); flex: none; background: #fff; color: #222; }
 .win-title { height: 32px; display: flex; align-items: center; padding: 0 12px; font-size: 12px; background: #f3f3f3; color: #333; border-bottom: 1px solid #ddd; }
@@ -344,3 +344,7 @@ label.check { display: flex; align-items: center; gap: 8px; margin: 2px 0 10px; 
 .prop-search .input { flex: 1; }
 .prop-sec { display: flex; justify-content: space-between; padding: 8px 14px 3px; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); border-top: 1px solid var(--border); margin-top: 4px; }
 .prop-sec:first-of-type { border-top: 0; margin-top: 0; }
+
+/* a docked fill control takes the whole free area, as in the real window */
+.dockfill > .vc { flex: 1 1 auto; }
+.gridfill > .vc { flex: 1 1 auto; }

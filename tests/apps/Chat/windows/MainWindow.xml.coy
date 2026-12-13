@@ -1,0 +1,74 @@
+namespace Chat.Windows
+use "Standard"
+use "Standard.Net"
+use "VisionUI"
+
+public class MainWindow : Window {
+    field TcpListener? server = null
+    field TcpClient? peer = null
+    field string history = ""
+
+    constructor() {
+        here.Model.Set("Status", "Not connected")
+        here.Model.Set("Online", false)
+        here.Handle("Host", (EventArgs e) : EventResults => here.Host())
+        here.Handle("Join", (EventArgs e) : EventResults => here.Join())
+        here.Handle("Send", (EventArgs e) : EventResults => here.Send())
+        here.Handle("Poll", (EventArgs e) : EventResults => here.Poll())
+        here.Handle("Closing", (EventArgs e) : EventResults => here.Shutdown())
+    }
+    method Say(string line) {
+        here.history = here.history + line + "\n"
+        here.Find("log")!.Text = here.history
+    }
+    method Host(): EventResults {
+        int port = int(here.Find("port")!.TextNow())
+        here.server = TcpListener.Start(here.Find("addr")!.TextNow(), port)
+        if (here.server == null) { Dialogs.Error(here, "Cannot listen: " + Net.LastError(), "Chat"); return EventResults.Handled }
+        here.Find("port")!.Text = "" + here.server!.Port
+        here.Model.Set("Status", "Listening on port " + here.server!.Port)
+        return EventResults.Handled
+    }
+    method Join(): EventResults {
+        int port = int(here.Find("port")!.TextNow())
+        here.peer = TcpClient.Connect(here.Find("addr")!.TextNow(), port, 2000)
+        if (here.peer == null) { Dialogs.Error(here, "Cannot connect: " + Net.LastError(), "Chat"); return EventResults.Handled }
+        return here.Online("Connected to " + here.Find("addr")!.TextNow() + ":" + port)
+    }
+    method Online(string status): EventResults {
+        here.Model.Set("Online", true)
+        here.Model.Set("Status", status)
+        here.Say("* " + status)
+        return EventResults.Handled
+    }
+    method Send(): EventResults {
+        string t = here.Find("msg")!.TextNow()
+        if (here.peer == null || t == "") { return EventResults.Handled }
+        here.peer!.Send(t + "\n")
+        here.Say("me: " + t)
+        here.Find("msg")!.Text = ""
+        return EventResults.Handled
+    }
+    method Poll(): EventResults {
+        if (here.server != null && here.peer == null) {
+            var c = here.server!.Accept(0)
+            if (c != null) { here.peer = c; return here.Online("A client joined") }
+        }
+        if (here.peer != null) {
+            string line = here.peer!.ReadLine(0)
+            if (line != "") { here.Say("peer: " + line) }
+            else if (Net.LastStatus() == Net.Closed()) {
+                here.peer = null
+                here.Model.Set("Online", false)
+                here.Model.Set("Status", "The other side left")
+                here.Say("* disconnected")
+            }
+        }
+        return EventResults.Handled
+    }
+    method Shutdown(): EventResults {
+        if (here.peer != null) { here.peer!.Close() }
+        if (here.server != null) { here.server!.Stop() }
+        return EventResults.Handled
+    }
+}

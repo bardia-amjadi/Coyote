@@ -1,0 +1,33 @@
+use "Standard"
+use "Standard.Net"
+use "VisionUI"
+use "Chat.Windows"
+
+var builder = ApplicationBuilder.Create()
+builder.Configuration.Setup("appsettings.json")
+var app = builder.Build()
+var w = new MainWindow()
+app.Map("~/windows/MainWindow.xml", w)
+app.Prepare()
+app.Run()
+w.Find("host")!.Click()
+app.Run()
+int port = int(w.Find("port")!.TextNow())
+Shell.PrintLine("listening on a free port: " + (port > 0))
+var c = TcpClient.Connect("127.0.0.1", port, 2000)
+int i = 0
+while (i < 5) { w.Tick(true); i = i + 1 }
+c!.Send("hello from outside\n")
+Time.Sleep(50)
+w.Tick(true)
+w.Find("msg")!.Type("hi back")
+w.Find("send")!.Click()
+app.Run()
+Shell.PrintLine("outside got: " + c!.ReadLine(1000))
+c!.Close()
+Time.Sleep(50)
+w.Tick(true)
+w.Tick(true)
+app.Run()
+Shell.PrintLine(w.Find("log")!.Text)
+Shell.PrintLine("status: " + w.Model.GetString("Status"))

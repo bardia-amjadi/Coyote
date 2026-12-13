@@ -1,0 +1,32 @@
+window "Todo" 460x520 design=Material
+  stack vertical
+    dock size=428x488
+      label "My tasks" visible bounds=28,28,152,43 style=22,1,-1,-1,0,0
+      grid cols=*|90 rows=auto size=404x40
+        textbox "" visible bounds=28,79,306,28 id=entry
+        button "Add" visible bounds=342,79,90,40 id=add
+      stack horizontal padding=6 panel
+        label "2 open, 1 finished" visible bounds=34,464,152,22 id=status style=0,0,7697781,-1,0,0
+      stack horizontal padding=6 panel
+        button "Done / undo" visible bounds=34,404,120,40 style=0,0,4915381,15591414,0,0
+        button "Delete" visible bounds=166,404,120,40 style=0,0,4915381,15591414,0,0
+        spacer weight=1 size=0x0
+        checkbox "Hide finished" visible bounds=310,404,136,24 id=hide
+      listbox "" visible bounds=28,127,404,263 selected=1 items=[ ] Buy milk|[x] Write docs|[ ] Call Ada id=list
+
+window "Todo" 460x520 design=Material
+  stack vertical
+    dock size=428x488
+      label "My tasks" visible bounds=28,28,152,43 style=22,1,-1,-1,0,0
+      grid cols=*|90 rows=auto size=404x40
+        textbox "" visible bounds=28,79,306,28 id=entry
+        button "Add" visible bounds=342,79,90,40 id=add
+      stack horizontal padding=6 panel
+        label "2 open, 1 finished" visible bounds=34,464,152,22 id=status style=0,0,7697781,-1,0,0
+      stack horizontal padding=6 panel
+        button "Done / undo" visible bounds=34,404,120,40 style=0,0,4915381,15591414,0,0
+        button "Delete" visible bounds=166,404,120,40 style=0,0,4915381,15591414,0,0
+        spacer weight=1 size=0x0
+        checkbox "Hide finished" visible bounds=310,404,136,24 id=hide
+      listbox "" visible bounds=28,127,404,263 selected=1 items=[ ] Buy milk|[ ] Call Ada id=list
+

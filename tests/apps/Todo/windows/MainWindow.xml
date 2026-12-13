@@ -1,0 +1,21 @@
+<Window ns="Todo.Windows" name="MainWindow" onShown="Shown">
+    <Meta>
+        <Basic title="Todo" width="460" height="520" />
+        <Import src="VisionUI.Designs.Material" type="Style" />
+    </Meta>
+    <DockPanel gap="8" padding="12">
+        <Heading dock="top" text="My tasks" level="1" />
+        <Grid dock="top" columns="*,90" gap="8">
+            <TextBox id="entry" row="0" col="0" onEnter="Add" onEscape="ClearEntry" />
+            <Button id="add" text="Add" row="0" col="1" onClick="Add" />
+        </Grid>
+        <StatusBar dock="bottom"><Label id="status" text="$Model.Status" color="muted" /></StatusBar>
+        <Toolbar dock="bottom">
+            <Button text="Done / undo" style="secondary" onClick="Toggle" />
+            <Button text="Delete" style="secondary" onClick="Delete" />
+            <Spacer />
+            <CheckBox id="hide" text="Hide finished" onChange="Filter" />
+        </Toolbar>
+        <ListBox id="list" dock="fill" onSelect="Picked" onDoubleClick="Toggle" />
+    </DockPanel>
+</Window>
