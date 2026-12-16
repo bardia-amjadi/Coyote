@@ -2,6 +2,8 @@
 
 > **Start with [AGENTS.md](../AGENTS.md)** (rules, repo map, build/test commands) and [docs/index.md](index.md) (what to read for which task). This page is the dated history: what each version added and what is still unverified. Sections 1-6 were written at 0.10.2 and are kept for context; where they disagree with AGENTS.md or the version notes below, those win. Current version: see `VERSION` (0.18.x).
 
+> **0.20.1:** fix for the Linux CI build (`-Werror=unused-parameter` in host_ui.cpp's non-Windows dialog stubs). Build with `-Wall -Wextra -Werror` locally when touching host code.
+>
 > **0.20.0 (native catches up):** `ui.*`, `win.*`, `proc.*` run natively through the PVM's own host sources compiled with clang++ (`tools/embed_native_hosts.py`, `docs/llvm.md`); Vision UI apps, Standard.Process and Standard.Windows are real native programs now. Only `coy.*` is still PVM-only; native http is plain http. After editing host_ui/host_win/host_proc.cpp run `python3 tools/embed_native_hosts.py`. Windows build of this path unverified.
 >
 > **0.19.1:** five sample apps built and driven headless (`tests/apps/`); fixed: radio `Checked = true` from code now clears its group, `<Window onEnter/onEscape>` really works, notepad template uses a TextArea, designer: docked fill / grid cells stretch, group boxes stack, wide windows scroll instead of clipping, check mark in check boxes. Win32 unverified.

@@ -1024,19 +1024,19 @@ Value dialogFile(const Args& a, bool save) {
 #endif
 
 // dialogOpen(win, title, filter, startDirectory): the chosen path, "" = cancelled. filter: "Text (*.txt)|*.txt|All files|*.*"
-Value u_dialogOpen(const Args& a, HostContext&) {
+Value u_dialogOpen([[maybe_unused]] const Args& a, HostContext&) {
 #ifdef _WIN32
     if (wantWin32()) return dialogFile(a, false);
 #endif
     return dialogAnswer();
 }
-Value u_dialogSave(const Args& a, HostContext&) {
+Value u_dialogSave([[maybe_unused]] const Args& a, HostContext&) {
 #ifdef _WIN32
     if (wantWin32()) return dialogFile(a, true);
 #endif
     return dialogAnswer();
 }
-Value u_dialogFolder(const Args& a, HostContext&) {
+Value u_dialogFolder([[maybe_unused]] const Args& a, HostContext&) {
 #ifdef _WIN32
     if (wantWin32()) {
         HWND owner = nullptr;
@@ -1064,7 +1064,7 @@ Value u_dialogFolder(const Args& a, HostContext&) {
     return dialogAnswer();
 }
 // dialogMessage(win, text, title, buttons, icon): the button pressed (Windows result codes: 1 Ok, 2 Cancel, 6 Yes, 7 No); headless answers from the queue (default = first button)
-Value u_dialogMessage(const Args& a, HostContext&) {
+Value u_dialogMessage([[maybe_unused]] const Args& a, HostContext&) {
 #ifdef _WIN32
     if (wantWin32()) {
         HWND owner = nullptr;
