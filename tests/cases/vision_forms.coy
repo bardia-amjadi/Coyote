@@ -1,0 +1,71 @@
+# VisionUI 1.10: form validation, default/cancel buttons, tab order and missing-handler detection.
+use "Standard"
+use "VisionUI"
+
+class Form : Window {
+    field int saved = 0
+    field int cancelled = 0
+    public constructor() {
+        here.Handle("Save", (EventArgs e) : EventResults => here.Save())
+        here.Handle("Cancel", (EventArgs e) : EventResults => here.Cancel())
+    }
+    method Save(): EventResults {
+        if (Validate()) { saved = saved + 1 }
+        return EventResults.Handled
+    }
+    method Cancel(): EventResults {
+        cancelled = cancelled + 1
+        return EventResults.Handled
+    }
+}
+
+string xml = "<Window ns=\"T\" name=\"Form\"><Meta><Basic title=\"F\" width=\"360\" height=\"260\" /></Meta><StackPanel>" +
+    "<TextBox id=\"name\" required=\"true\" minLength=\"2\" maxLength=\"8\" tabIndex=\"2\" errorTarget=\"nameErr\" />" +
+    "<Label id=\"nameErr\" text=\"\" />" +
+    "<TextBox id=\"mail\" pattern=\"email\" error=\"that is not an e-mail\" tabIndex=\"1\" />" +
+    "<TextBox id=\"age\" min=\"18\" max=\"99\" tabIndex=\"3\" />" +
+    "<Button id=\"ok\" text=\"Save\" default=\"true\" onClick=\"Save\" />" +
+    "<Button id=\"no\" text=\"Cancel\" cancel=\"true\" onClick=\"Cancel\" />" +
+    "<Button id=\"ghost\" text=\"Ghost\" onClick=\"NoSuchHandler\" /></StackPanel></Window>"
+var builder = ApplicationBuilder.Create()
+builder.Configuration.SetupText("{ \"Targeting\": { \"Platform\": \"Windows\" }, \"Logging\": { \"Level\": \"None\" } }")
+var app = builder.Build()
+var w = new Form()
+app.MapText(xml, "form.xml", w)
+app.Prepare()
+app.Run()
+var name = w.Find("name")!
+var mail = w.Find("mail")!
+var age = w.Find("age")!
+Shell.PrintLine("missing handlers: " + w.MissingHandlers().Join(","))
+Shell.PrintLine("empty: valid=" + w.Validate() + " [" + name.Error + "] label=[" + w.Find("nameErr")!.Text + "] focused=" + w.Focused!.Id)
+name.Type("x")
+Shell.PrintLine("short: [" + name.Check() + "]")
+name.Type("Alexander the Great")
+Shell.PrintLine("long: [" + name.Check() + "]")
+name.Type("Ada")
+mail.Type("ada@")
+age.Type("12")
+Shell.PrintLine("mail: [" + mail.Check() + "] age: [" + age.Check() + "]")
+w.Find("ok")!.Click()
+app.Run()
+Shell.PrintLine("saved=" + w.saved + " errors=" + w.Errors().length + " first=" + w.Errors()[0])
+mail.Type("ada@lovelace.org")
+age.Type("36")
+name.Type("Ada")
+mail.PressKey(13)
+app.Run()
+Shell.PrintLine("Enter on a text box clicks the default button: saved=" + w.saved + " errors=" + w.Errors().length + " label=[" + w.Find("nameErr")!.Text + "]")
+mail.PressKey(27)
+app.Run()
+Shell.PrintLine("Escape clicks the cancel button: cancelled=" + w.cancelled)
+mail.Focus()
+mail.PressKey(9)
+app.Run()
+Shell.PrintLine("tab after tabIndex 1: " + w.Focused!.Id)
+name.PressKey(9)
+app.Run()
+Shell.PrintLine("tab after tabIndex 2: " + w.Focused!.Id)
+age.PressKey(9)
+app.Run()
+Shell.PrintLine("tab wraps: " + w.Focused!.Id)

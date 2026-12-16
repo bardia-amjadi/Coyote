@@ -1,0 +1,12 @@
+rows=3 list=3
+selected row 1 tag=tag-grace
+filter a: 3
+filter gr: 1 source row of first=1
+Grace,Alan,Ada
+after add+remove: 3 first=Linus list=3
+window "B" 400x300 design=Default
+  stack vertical
+    textbox "" visible bounds=12,12,376,28 id=q
+    table "" visible bounds=12,48,376,160 selected=1 columns=Name:100|City:100 rows=Linus,Helsinki|Grace,Rasht|Alan,Tabriz id=t
+    listbox "" visible bounds=12,216,376,120 selected=-1 items=Linus>Helsinki|Grace>Rasht|Alan>Tabriz id=l
+

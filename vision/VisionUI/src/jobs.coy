@@ -1,0 +1,67 @@
+# VisionUI: background work without threads. A Job does its work in small pieces (Step), the application loop runs the pieces
+# between events, so the window stays responsive.
+#
+#   class CountJob : Job {
+#       field int n = 0
+#       override method Step(): boolean {
+#           n = n + 1
+#           Percent = n
+#           Message = "item " + n
+#           return n >= 100                       # true = finished
+#       }
+#   }
+#   here.Start(new CountJob(), "Progress", "Done")     # handler names like onClick="..." (either may be "")
+use "Standard"
+use "Standard.Process"
+
+public class Job {
+    public field string Name = "job"
+    public field int Percent = 0                 # 0..100, set by the job; shown by a ProgressBar bound to the progress handler
+    public field string Message = ""
+    public field boolean Finished = false
+    public field boolean Cancelled = false
+    public field string Error = ""               # the exception text when Step threw
+    public field Window? Owner = null
+    public field string ProgressHandler = ""
+    public field string DoneHandler = ""
+    public field int LastPercent = -1
+    public field string LastMessage = ""
+
+    # Override: do a small piece of work (a few milliseconds at most) and return true when all the work is done.
+    public method Step(): boolean { return true }
+    public method Cancel() { Cancelled = true }
+    public property boolean Succeeded { get { return Finished && !Cancelled && Error == "" } }
+}
+
+# Calls a window handler once after some milliseconds (Window.After).
+public class DelayJob : Job {
+    hidden field long due = 0
+    public constructor(int ms) { due = Time.UptimeMs() + ms }
+    override method Step(): boolean { return Time.UptimeMs() >= due }
+}
+
+# Runs another program in the background and finishes when it ends (ExitCode). The program's own output is not captured:
+# redirect it to a file in the arguments if you need it.
+public class ProcessJob : Job {
+    public field int ExitCode = -1
+    hidden field string program = ""
+    hidden field array<string> args = new array<string>(0)
+    hidden field Process? proc = null
+    public constructor(string program, array<string> args) {
+        here.program = program
+        here.args = args
+        Name = program
+    }
+    override method Step(): boolean {
+        if (proc == null) {
+            proc = Process.Start(program, args)
+            return false
+        }
+        if (Cancelled) { proc!.Kill(); return true }
+        if (proc!.IsRunning()) { return false }
+        int code = proc!.WaitFor(0)
+        ExitCode = code
+        if (code != 0) { Error = "exit code " + code }
+        return true
+    }
+}

@@ -43,6 +43,7 @@ public class Window {
     hidden field string resizeHandler = ""
     hidden field string timerHandler = ""
     hidden field string shownHandler = ""
+    public field Control? Focused = null         # the control that has the keyboard focus (set by Focus() and by the host's focus events)
     hidden field string winEnterHandler = ""     # onEnter / onEscape on the <Window>: used when the control that has the key has no handler of its own
     hidden field string winEscapeHandler = ""
     public field int TimerInterval = 0              # timer="250" on <Window>: onTimer is called about every 250 ms (0 = no timer)
@@ -365,6 +366,20 @@ public class Window {
         if (c.Kind == "combobox" || c.Kind == "listbox") { c.ValueTemplate = x.Attr("value", x.Attr("selected", "-1")) }
         c.Min = Int(x, "min", 0)
         c.Max = Int(x, "max", 100)
+        c.HasRange = x.Attr("min", "") != "" || x.Attr("max", "") != ""
+        c.Required = x.Attr("required", "false") == "true"
+        c.MinLength = Int(x, "minLength", 0)
+        c.MaxLength = Int(x, "maxLength", -1)
+        c.Pattern = x.Attr("pattern", "")
+        if (c.Pattern != "" && !Validation.KnownPattern(c.Pattern)) {
+            throw source + ": line " + x.Line + ": pattern must be email, digits, number, integer, letters or alnum, not '" + c.Pattern + "'"
+        }
+        c.ErrorText = x.Attr("error", "")
+        c.ErrorTarget = x.Attr("errorTarget", "")
+        c.TabIndex = Int(x, "tabIndex", 0)
+        c.IsDefault = x.Attr("default", "false") == "true"
+        c.IsCancel = x.Attr("cancel", "false") == "true"
+        if ((c.IsDefault || c.IsCancel) && c.Kind != "button") { throw source + ": line " + x.Line + ": default and cancel belong on a button" }
         if (c.Max < c.Min) { throw source + ": line " + x.Line + ": max must not be smaller than min" }
         c.Group = x.Attr("group", "")
         c.ReadOnly = x.Attr("readonly", "false").Lower() == "true"
@@ -421,7 +436,15 @@ public class Window {
         if (c.Kind == "tree") {
             in (var k of x.Children) { FlattenNodes(k, 0, c) }
         }
-        if (c.Kind == "combobox" || c.Kind == "listbox") {
+        if (c.Kind == "table" || c.Kind == "combobox" || c.Kind == "listbox") {
+            string bound = x.Attr("items", "")
+            if (Binding.SingleName(bound) != "") {
+                c.ItemsTemplate = bound
+                c.FilterTemplate = x.Attr("filter", "")
+                c.FilterColumn = Int(x, "filterColumn", -1)
+            }
+        }
+        if ((c.Kind == "combobox" || c.Kind == "listbox") && c.ItemsTemplate == "") {
             string its = x.Attr("items", "")
             if (length(its) > 0) {
                 in (var it of its.Split(",")) { c.ItemList.push(it.Trim()) }
@@ -601,6 +624,12 @@ public class Window {
         }
         Model.Attach(here)
         Built = true
+        if (App != null) {
+            var missing = MissingHandlers()
+            if (missing.length > 0 && !HandlesUnknownEvents()) {
+                App!.Log.Warn("window " + XmlName + ": the window file names handlers that are not registered: " + missing.Join(", ") + " (add Handle(\"name\", ...) in the constructor, or override OnEvent)")
+            }
+        }
         Refresh()
         UiHost.WindowShow(NativeId)
         if (length(loadHandler) > 0) {
@@ -1213,7 +1242,15 @@ public class Window {
             }
             return r
         } catch (ex) {
-            if (App != null) { App!.Log.Error("window " + XmlName + ": handler '" + name + "' failed: " + ex.Message) }
+            if (App != null) {
+                string ctx = e.Name
+                if (e.Source != null) {
+                    string cid = e.Source!.Id
+                    if (cid == "") { cid = "#" + e.Source!.Line }
+                    ctx = e.Name + " on " + e.Source!.Kind + " '" + cid + "'"
+                }
+                App!.Log.Error("window " + XmlName + ": handler '" + name + "' failed (" + ctx + "): " + ex.Message)
+            }
             return EventResults.Unhandled
         }
     }
@@ -1263,8 +1300,10 @@ public class Window {
                 }
             }
         } else if (kind == "focus") {
+            Focused = c
             handlerName = c.FocusHandler
         } else if (kind == "blur") {
+            ValidateControl(c)
             handlerName = c.BlurHandler
         } else if (kind == "dblclick") {
             handlerName = c.DoubleClickHandler
@@ -1284,6 +1323,22 @@ public class Window {
     public method RaiseKey(Control c, int code) {
         boolean winEnter = code == 13 && length(c.EnterHandler) == 0 && length(winEnterHandler) > 0
         boolean winEscape = code == 27 && length(c.EscapeHandler) == 0 && length(winEscapeHandler) > 0
+        if (code == 9) { Focused = c; if (TabNext(c, false)) { Refresh() } }
+        Control? pressed = null
+        if (code == 13 && c.Kind != "memo" && length(c.EnterHandler) == 0 && !winEnter) { pressed = FindButton(true) }
+        if (code == 27 && length(c.EscapeHandler) == 0 && !winEscape) { pressed = FindButton(false) }
+        if (pressed != null && !(code == 13 && c.Kind == "button")) {
+            if (length(c.KeyHandler) > 0) {
+                var ke = new EventArgs()
+                ke.Source = c
+                ke.Sender = here
+                ke.Name = "key"
+                ke.Key = code
+                Invoke(c.KeyHandler, ke)
+            }
+            Raise("click", pressed!)
+            return
+        }
         if (length(c.KeyHandler) == 0 && !(code == 13 && length(c.EnterHandler) > 0) && !(code == 27 && length(c.EscapeHandler) > 0) && !winEnter && !winEscape) { return }
         var e = new EventArgs()
         e.Source = c
@@ -1312,6 +1367,146 @@ public class Window {
         if (winEnter) { e.Name = "enter"; Invoke(winEnterHandler, e) }
         if (winEscape) { e.Name = "escape"; Invoke(winEscapeHandler, e) }
         Refresh()
+    }
+
+    # The button marked default="true" (Enter) or cancel="true" (Escape) that is visible and enabled, or null.
+    hidden method FindButton(boolean enter): Control? {
+        in (var b of all) {
+            if (b.Kind == "button" && b.Visible && b.Enabled) {
+                if (enter && b.IsDefault) { return b }
+                if (!enter && b.IsCancel) { return b }
+            }
+        }
+        return null
+    }
+
+    # The controls in keyboard order: tabIndex 1, 2, 3 ... (those without a tabIndex keep the window order after them).
+    public method TabOrder(): array<Control> {
+        var list = new array<Control>(0)
+        in (var c of all) { if (c.TabIndex > 0) { list.push(c) } }
+        int i = 1
+        while (i < list.length) {
+            Control cur = list[i]
+            int j = i - 1
+            while (j >= 0 && list[j].TabIndex > cur.TabIndex) { list[j + 1] = list[j]; j = j - 1 }
+            list[j + 1] = cur
+            i = i + 1
+        }
+        return list
+    }
+
+    # Moves the focus to the next (or previous) control in the tabIndex order. False when the window has no explicit order.
+    public method TabNext(Control from, boolean back): boolean {
+        var order = TabOrder()
+        if (order.length == 0) { return false }
+        int at = -1
+        int i = 0
+        while (i < order.length) { if (order[i] == from) { at = i } i = i + 1 }
+        int next = 0
+        if (at >= 0) { next = at + 1; if (back) { next = at - 1 } }
+        if (next >= order.length) { next = 0 }
+        if (next < 0) { next = order.length - 1 }
+        order[next].Focus()
+        return true
+    }
+
+    # Checks one control's rules, stores the message in Control.Error and shows it in its errorTarget label. True when it is fine.
+    public method ValidateControl(Control c): boolean {
+        string msg = c.Check()
+        if (c.Error == msg) { return msg == "" }
+        c.Error = msg
+        if (c.ErrorTarget != "") {
+            Control? t = Find(c.ErrorTarget)
+            if (t != null) { t!.Text = msg }
+        }
+        Refresh()
+        return msg == ""
+    }
+
+    # Checks every control that has rules (required, minLength, maxLength, min/max, pattern). True when all are fine; the first failing control gets the focus.
+    public method Validate(): boolean {
+        boolean ok = true
+        Control? first = null
+        in (var c of all) {
+            if (!ValidateControl(c)) {
+                ok = false
+                if (first == null) { first = c }
+            }
+        }
+        if (first != null) { first!.Focus() }
+        return ok
+    }
+
+    # The messages of the failed controls ("Name: message"), for a summary.
+    public method Errors(): array<string> {
+        var list = new array<string>(0)
+        in (var c of all) {
+            if (c.Error != "") {
+                string who = c.Id
+                if (who == "") { who = c.Kind }
+                list.push(who + ": " + c.Error)
+            }
+        }
+        return list
+    }
+
+    # A window that overrides OnEvent may take the names itself; ask it with a name nobody uses.
+    hidden method HandlesUnknownEvents(): boolean {
+        var probe = new EventArgs()
+        probe.Sender = here
+        probe.Name = "probe"
+        try { return OnEvent("vision.probe", probe) != EventResults.Unhandled } catch (e) { return true }
+        return false
+    }
+
+    # Handler names written in the window file (onClick="..." and the like) that no Handle(...) call has registered. Realize logs them.
+    public method MissingHandlers(): array<string> {
+        var list = new array<string>(0)
+        var names = new array<string>(0)
+        in (var c of all) {
+            names.push(c.ClickHandler)
+            names.push(c.ChangeHandler)
+            names.push(c.FocusHandler)
+            names.push(c.BlurHandler)
+            names.push(c.DoubleClickHandler)
+            names.push(c.KeyHandler)
+            names.push(c.EnterHandler)
+            names.push(c.EscapeHandler)
+            names.push(c.CheckHandler)
+            names.push(c.UncheckHandler)
+        }
+        names.push(closingHandler)
+        names.push(loadHandler)
+        names.push(resizeHandler)
+        names.push(timerHandler)
+        names.push(shownHandler)
+        names.push(winEnterHandler)
+        names.push(winEscapeHandler)
+        in (var n of names) {
+            if (n.length == 0) { continue }
+            boolean known = false
+            in (var h of handlerNames) { if (h == n) { known = true } }
+            boolean dup = false
+            in (var d of list) { if (d == n) { dup = true } }
+            if (!known && !dup) { list.push(n) }
+        }
+        return list
+    }
+
+    # Starts a background job; progressHandler / doneHandler are handler names (like onClick="...") or "".
+    public method Start(Job j, string progressHandler, string doneHandler) {
+        if (App == null) { throw "Window.Start: the window is not mapped to an application yet" }
+        j.Owner = here
+        j.ProgressHandler = progressHandler
+        j.DoneHandler = doneHandler
+        App!.Start(j)
+    }
+    # Calls the handler once after this many milliseconds.
+    public method After(int ms, string handler): Job {
+        var d = new DelayJob(ms)
+        d.Name = "after " + handler
+        Start(d, "", handler)
+        return d
     }
 
     # Runs the onTimer handler when TimerInterval has passed (the application loop calls this; tests call Tick(true)).

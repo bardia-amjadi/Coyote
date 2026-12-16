@@ -1,0 +1,8 @@
+jobs waiting: 4
+  done count succeeded=true cancelled=false error=[] percent=100
+  done job succeeded=false cancelled=false error=[disk on fire] percent=0
+  later fired
+  done endless succeeded=false cancelled=true error=[] percent=0
+bar=100 progress calls>0: true jobs left: 0
+  done sh succeeded=false cancelled=false error=[exit code 4] percent=0
+jobs left: 0

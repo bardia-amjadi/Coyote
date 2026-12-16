@@ -1,0 +1,48 @@
+# VisionUI 1.10: BindingList shown by a table (filter, sort, selection maps back to the list) and by a list box.
+use "Standard"
+use "VisionUI"
+
+class Demo : Window {
+    constructor() {}
+}
+
+string xml = "<Window ns=\"T\" name=\"Demo\"><Meta><Basic title=\"B\" width=\"400\" height=\"300\" /></Meta>" +
+    "<TextBox id=\"q\" text=\"$Model.Search\" />" +
+    "<Table id=\"t\" items=\"$Model.People\" filter=\"$Model.Search\" filterColumn=\"0\" value=\"$Model.Row\"><Column title=\"Name\" /><Column title=\"City\" /></Table>" +
+    "<ListBox id=\"l\" items=\"$Model.People\" />" +
+    "</Window>"
+
+var builder = ApplicationBuilder.Create()
+builder.Configuration.SetupText("{ \"Targeting\": { \"Platform\": \"Windows\" }, \"Logging\": { \"Level\": \"Error\" } }")
+var app = builder.Build()
+var w = new Demo()
+var people = new BindingList()
+people.Add(["Ada", "Tehran"])
+people.AddItem(["Grace", "Rasht"], "tag-grace")
+people.Add(["Alan", "Shiraz"])
+w.Model.Set("People", people)
+w.Model.Set("Search", "")
+app.MapText(xml, "bind.xml", w)
+app.Prepare()
+app.Run()
+Shell.PrintLine("rows=" + w.Find("t")!.Count + " list=" + w.Find("l")!.Count)
+w.Find("t")!.Select(1)
+app.Run()
+Shell.PrintLine("selected row " + w.Find("t")!.SelectedRow + " tag=" + string(people.Tag(w.Find("t")!.SelectedRow)))
+w.Find("q")!.Type("a")
+app.Run()
+Shell.PrintLine("filter a: " + w.Find("t")!.Count)
+w.Find("q")!.Type("gr")
+app.Run()
+Shell.PrintLine("filter gr: " + w.Find("t")!.Count + " source row of first=" + w.Find("t")!.SourceRow(0))
+w.Model.Set("Search", "")
+people.SortBy(0, true)
+app.Run()
+Shell.PrintLine(w.Find("t")!.Cell(0, 0) + "," + w.Find("t")!.Cell(1, 0) + "," + w.Find("t")!.Cell(2, 0))
+people.Add(["Linus", "Helsinki"])
+people.RemoveAt(0)
+app.Run()
+Shell.PrintLine("after add+remove: " + w.Find("t")!.Count + " first=" + w.Find("t")!.Cell(0, 0) + " list=" + w.Find("l")!.Count)
+people.SetCell(people.Find(0, "Alan"), 1, "Tabriz")
+app.Run()
+Shell.PrintLine(w.Dump())

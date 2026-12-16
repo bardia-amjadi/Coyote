@@ -1,0 +1,11 @@
+missing handlers: NoSuchHandler
+empty: valid=false [required] label=[required] focused=name
+short: [at least 2 characters]
+long: [at most 8 characters]
+mail: [that is not an e-mail] age: [must be between 18 and 99]
+saved=0 errors=2 first=mail: that is not an e-mail
+Enter on a text box clicks the default button: saved=1 errors=0 label=[]
+Escape clicks the cancel button: cancelled=1
+tab after tabIndex 1: name
+tab after tabIndex 2: age
+tab wraps: mail

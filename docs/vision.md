@@ -183,10 +183,26 @@ Resizing lays everything out again. Sizes are device-independent pixels (96 dpi)
 * **Bindings.** In `text`, `visible`, `enabled`, `checked`, `value` and `selected`, `$Model.Name` is replaced by the model value (several per text are allowed). A text box whose text is exactly `$Model.Name`,
   or a check box with `checked="$Model.Flag"`, is **two-way**: the user's input is written back to the model.
 * **Handlers.** `onClick="Name"` calls the function registered with `here.Handle("Name", fn)`; alternatively override `OnEvent(string handlerName, EventArgs e)` and `switch` on the name.
-  A handler returns `EventResults.Handled`, `Unhandled` or (closing) `Cancel`. A handler that throws is logged (`[error] window X: handler 'Y' failed: ...`) and the program continues; an unknown handler name logs a warning.
+  A handler returns `EventResults.Handled`, `Unhandled` or (closing) `Cancel`. A handler that throws is logged (`[error] window X: handler 'Y' failed (click on button 'ok'): ...`) and the program continues; an unknown handler name logs a warning.
 * **Window events:** `onLoad`, `onShown` (after the first paint), `onResize`, `onClosing` (return `Cancel` to keep the window open) and `onTimer`. `timer="ms"` on the `Window` (at least 10) calls `onTimer` repeatedly; `Window.Tick(force)` is what the run loop calls.
 * **More control events:** `onEnter` / `onEscape` (key 13 / 27 in a control; on the `<Window>` they run when the focused control has no handler of its own, Win32 unverified), `onCheck` / `onUncheck` (check box, toggle, radio).
 * **`EventArgs`:** `Source` (the control), `Sender`, `Name` (`click`, `change`, `focus`, `blur`, `dblclick`, `key`, `load`, `resize`, `closing`; a selection in a list, combo box, table, tree or tab is a `change`), `Value` (new text, `"true"`/`"false"`, or the selected entry), `Index` (selected index), `Key` (key code for `key`), `Attached`.
+
+## Data, background work and forms (1.10)
+
+* **BindingList.** `items="$Model.People"` on a `Table`, `ComboBox` or `ListBox` shows a `BindingList` that you keep in the model (`Model.Set("People", list)`). Rows are tab-joined cells:
+  `list.Add(["Ada", "36"])`, `AddItem`, `RemoveAt(i)`, `Set(i, cells)`, `SetCell(i, col, text)`, `Clear()`, `Find(text)`, `SortBy(column, descending)`, `NoSort()`, and a per-row `Tag(i)` for your own object.
+  After `list.Attach(window)` every change refreshes the window by itself. `filter="$Model.Search"` (and `filterColumn="1"`) show only rows that contain the text; `Control.SelectedRow` is the row of the underlying list, whatever the sorting or filtering.
+* **Background jobs.** There are no threads: a `Job` is time-sliced. Subclass it and return `true` from `Step()` when finished (set `Percent`/`Message` as you go); the run loop gives each job a few milliseconds between events,
+  so the window stays responsive. `window.Start(job, "OnProgress", "OnDone")` names the two handlers (`EventArgs.Work` is the job, `Index` its percent, `Value` its message); `job.Cancel()`, `Succeeded`, `Error` (an exception in `Step` is caught and stored).
+  `window.After(ms, "Handler")` runs a handler once later. `ProcessJob(program, args)` runs a program and fails the job on a non-zero exit code. One long `Step()` still blocks, so keep steps short.
+* **Validation.** Attributes on `TextBox`, `TextArea`, `NumberBox`, `ComboBox`: `required="true"`, `minLength`, `maxLength`, `min`/`max` (numbers), `pattern` (`email`, `digits`, `number`, `integer`, `letters`, `alnum`), `error="own message"`,
+  `errorTarget="labelId"` (that label shows the message). A control is checked when it loses the focus; `window.Validate()` checks all of them, focuses the first failure and returns `true` when everything is fine;
+  `Control.Error`, `Control.Check()` and `window.Errors()` give the messages.
+* **Focus.** `tabIndex="1"`, `"2"` ... sets the Tab order (`window.TabOrder()`, `TabNext(from, back)`; the Tab key moves along it when the window has any), `Control.Focus()` works and `window.Focused` is the control that has it.
+  A button with `default="true"` is clicked by Enter, one with `cancel="true"` by Escape, wherever the focus is (not in a multi-line text box; an `onEnter`/`onEscape` of the control or window wins). Win32: Tab and key events from the native controls are unverified.
+* **Better errors.** `window.MissingHandlers()` lists handler names in the XML that nobody registered; the window logs them as one warning when it is built (unless it overrides `OnEvent` and handles unknown names).
+  A handler that throws now logs the event and control: `handler 'Save' failed (click on button 'ok'): ...`.
 
 ## Styles, designs and components
 
@@ -263,5 +279,5 @@ It previews the window with the chosen design; it does not preview the styles of
 
 ## Limits
 
-Not available: scroll views, menus, tooltips, images, timers or `async` work from UI code (one thread: a long handler freezes the window), Android, reflection-style binding (`here.Counter`),
-checking handler names at compile time, a pack-style preview in the designer, generic methods in classes (language limit). Win32 behaviour has not been verified on Windows.
+Not available: scroll views, menus, tooltips, images, real threads (jobs are time-sliced; a long handler or `Step` freezes the window), Android, reflection-style binding (`here.Counter`),
+checking handler names at compile time (they are checked when the window is built), a pack-style preview in the designer, generic methods in classes (language limit). Win32 behaviour has not been verified on Windows.

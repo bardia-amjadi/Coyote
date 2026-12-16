@@ -30,6 +30,7 @@ public class Application {
     public field StyleRegistry Styles = new StyleRegistry()      # style packs and components (styles/ and models/ of the project, or added from code)
     hidden field array<Window> windows = new array<Window>(0)
     hidden field boolean prepared = false
+    hidden field array<Job> jobs = new array<Job>(0)
     hidden field boolean filesLoaded = false
 
     # Registers a window: the XML file ("~" = the folder of appsettings.json) and the code behind it.
@@ -140,9 +141,14 @@ public class Application {
         Prepare()
         while (true) {
             string ev = UiHost.NextEvent(here.TimerWait())
-            if (ev == "quit") { break }
+            if (ev == "quit") {
+                # headless: nothing left to click, but background jobs still finish (a real window ends the program)
+                if (UiHost.Backend() == "headless" && jobs.length > 0) { here.FinishJobs(); }
+                break
+            }
             if (ev != "") { Dispatch(ev) }
             here.Tick(false)
+            here.RunJobs(8)
         }
         return 0
     }
@@ -150,10 +156,79 @@ public class Application {
     # The time to wait for the next event: the shortest timer interval of the open windows, or -1 (wait forever).
     public method TimerWait(): int {
         int wait = -1
+        if (jobs.length > 0) { wait = 1 }
         in (var w of windows) {
             if (w.Built && !w.Closed && w.TimerInterval > 0 && (wait < 0 || w.TimerInterval < wait)) { wait = w.TimerInterval }
         }
         return wait
+    }
+
+    # Starts a job; its steps run in the application loop (Window.Start sets the handlers for you).
+    public method Start(Job j) { jobs.push(j) }
+    public property int JobCount { get { return jobs.length } }
+
+    # Runs the pieces of the waiting jobs for about this many milliseconds, then reports progress and finished jobs to their windows.
+    public method RunJobs(int budgetMs) {
+        if (jobs.length == 0) { return }
+        long end = Time.UptimeMs() + budgetMs
+        var keep = new array<Job>(0)
+        in (var j of jobs) {
+            if (j.Owner != null && j.Owner!.Closed) { j.Cancelled = true }
+            if (!j.Finished) {
+                if (j.Cancelled) {
+                    j.Finished = true
+                } else {
+                    boolean doneNow = false
+                    try {
+                        doneNow = j.Step()
+                    } catch (ex) {
+                        j.Error = ex.Message
+                        doneNow = true
+                        Log.Error("job '" + j.Name + "' failed: " + ex.Message)
+                    }
+                    if (doneNow) { j.Finished = true }
+                    if (!doneNow && Time.UptimeMs() < end) {
+                        # more of the same job while the budget lasts
+                        while (!j.Finished && !j.Cancelled && Time.UptimeMs() < end) {
+                            try { if (j.Step()) { j.Finished = true } } catch (ex2) { j.Error = ex2.Message; j.Finished = true }
+                        }
+                    }
+                }
+            }
+            here.Report(j)
+            if (!j.Finished) { keep.push(j) }
+        }
+        jobs = keep
+    }
+    # Runs every waiting job to the end (tests, headless runs).
+    public method FinishJobs() {
+        while (jobs.length > 0) { here.RunJobs(50) }
+    }
+    hidden method Report(Job j) {
+        Window? w = j.Owner
+        if (w == null || w!.Closed) { return }
+        if (j.ProgressHandler.length > 0 && (j.Percent != j.LastPercent || j.Message != j.LastMessage)) {
+            j.LastPercent = j.Percent
+            j.LastMessage = j.Message
+            var pe = new EventArgs()
+            pe.Sender = w
+            pe.Name = "jobprogress"
+            pe.Value = j.Message
+            pe.Index = j.Percent
+            pe.Work = j
+            w!.Invoke(j.ProgressHandler, pe)
+            w!.Refresh()
+        }
+        if (j.Finished && j.DoneHandler.length > 0) {
+            var de = new EventArgs()
+            de.Sender = w
+            de.Name = "jobdone"
+            de.Value = j.Message
+            de.Index = j.Percent
+            de.Work = j
+            w!.Invoke(j.DoneHandler, de)
+            w!.Refresh()
+        }
     }
 
     # Gives every window with a timer the chance to run its onTimer handler (Run calls this after every event).

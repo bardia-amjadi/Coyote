@@ -1,0 +1,18 @@
+x	y
+3
+true -2.5 0
+true
+bad.json: line 1: ':' is expected after the member name 'a'
+Windows Windows dflt
+7 true true
+3
+Window 2 two & <3 none
+Click   me line 5
+bad.xml: line 3: </A> does not match <B> (opened in line 2)
+bad.xml: line 1: the value of 'b' must be in quotes
+bad.xml: line 1: missing closing tag </A> (opened in line 1)
+bad.xml: line 1: only one root element is allowed
+n=3, Ada!
+[Name] []
+4
+Material

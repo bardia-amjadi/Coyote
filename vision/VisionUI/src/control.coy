@@ -26,12 +26,31 @@ public class Control {
     public field string CheckHandler = ""        # onCheck: a check box, toggle or radio button became checked
     public field string UncheckHandler = ""      # onUncheck: it became unchecked
     public field string ValueTemplate = "0"      # progress, slider: the position; combobox, listbox: the selected index (-1 none); may be $Model.Name
+    public field boolean Required = false        # validation: must not be empty
+    public field int MinLength = 0               # validation: shortest text
+    public field int MaxLength = -1              # validation: longest text (-1: no limit)
+    public field boolean HasRange = false        # validation: min / max were written on a text-like control
+    public field string Pattern = ""             # validation: email, digits, number, integer, letters, alnum
+    public field string ErrorText = ""           # validation: the message to show instead of the default
+    public field string ErrorTarget = ""         # validation: id of a label that shows the message
+    public field string Error = ""               # the current validation message ("" when the control is fine)
+    public field int TabIndex = 0                # keyboard order for Tab (0: not part of the explicit order)
+    public field boolean IsDefault = false       # button: Enter anywhere in the window clicks it
+    public field boolean IsCancel = false        # button: Escape anywhere in the window clicks it
     public field int Min = 0
     public field int Max = 100
     public field string Group = ""               # radio: buttons with the same group exclude each other
     public field boolean ReadOnly = false
     public field int Padding = 0                 # stack: space between its edge and its children
     public field array<string> ItemList = new array<string>(0)
+    # table, list box, combo box: items="$Model.Name" shows a BindingList; filter="$Model.Text" keeps the rows that contain the text
+    public field string ItemsTemplate = ""
+    public field string FilterTemplate = ""
+    public field int FilterColumn = -1
+    hidden field BindingList? boundList = null
+    hidden field int boundVersion = -1
+    hidden field string boundFilter = ""
+    hidden field array<int> viewMap = new array<int>(0)
     public field int WidthSpec = 0               # 0 automatic, > 0 pixels, -1 stretch
     public field int HeightSpec = 0
     public field int Spacing = -1                # stack: -1 = the design's spacing
@@ -144,6 +163,40 @@ public class Control {
             return ItemList[i]
         }
     }
+    # The BindingList this control shows (null when it has plain items).
+    public method List(): BindingList? {
+        if (ItemsTemplate == "" || Owner == null) { return null }
+        string name = Binding.SingleName(ItemsTemplate)
+        if (name == "") { return null }
+        obj v = Owner!.Model.Get(name)
+        if (v == null || !(v is BindingList)) { return null }
+        dyn d = v
+        BindingList bl = d
+        return bl
+    }
+    # The row number in the bound BindingList of a displayed row (filter and sort applied); the same number for a plain control.
+    public method SourceRow(int shownRow): int {
+        if (ItemsTemplate == "") { return shownRow }
+        if (shownRow < 0 || shownRow >= viewMap.length) { return -1 }
+        return viewMap[shownRow]
+    }
+    # The selected row as a row number of the bound BindingList (-1: none).
+    public property int SelectedRow { get { return SourceRow(Value) } }
+    # Takes the rows from the bound list when it, the filter or the sort changed.
+    hidden method PullItems() {
+        BindingList? l = List()
+        if (l == null) { return }
+        string f = ""
+        if (FilterTemplate != "" && Owner != null) { f = Binding.Expand(FilterTemplate, Owner!.Model) }
+        if (boundList == null || boundList! != l! || boundVersion != l!.Version || boundFilter != f) {
+            boundList = l
+            boundVersion = l!.Version
+            boundFilter = f
+            l!.Attach(Owner!)
+            viewMap = l!.View(f, FilterColumn)
+            ItemList = l!.Lines(viewMap)
+        }
+    }
     # Replaces the entries of a combo box or list box.
     public method SetItems(array<string> items) {
         ItemList = items
@@ -170,7 +223,52 @@ public class Control {
         get { return ItemList.length }
     }
     public method Focus() {
+        if (Owner != null) { Owner!.Focused = here }
         if (Handle != 0) { UiHost.ControlFocus(Handle) }
+    }
+
+    # The validation message for the current text / value, or "" when it is fine (does not change Error; Window.Validate does that).
+    public method Check(): string {
+        boolean texty = Kind == "textbox" || Kind == "memo" || Kind == "password" || Kind == "number" || Kind == "datepicker"
+        boolean choosy = Kind == "combobox" || Kind == "listbox"
+        string text = ""
+        if (texty) {
+            text = TextNow()
+            if (Handle != 0) { text = UiHost.ControlGetText(Handle) }
+            text = text.Trim()
+        }
+        if (choosy) { text = SelectedText }
+        if (!texty && !choosy) { return "" }
+        if (Required && text.length == 0) {
+            if (ErrorText != "") { return ErrorText }
+            return "required"
+        }
+        if (text.length == 0) { return "" }
+        if (MinLength > 0 && text.length < MinLength) {
+            if (ErrorText != "") { return ErrorText }
+            return "at least " + MinLength + " characters"
+        }
+        if (MaxLength >= 0 && text.length > MaxLength) {
+            if (ErrorText != "") { return ErrorText }
+            return "at most " + MaxLength + " characters"
+        }
+        if (Pattern != "" && !Validation.Matches(Pattern, text)) {
+            if (ErrorText != "") { return ErrorText }
+            return Validation.Describe(Pattern)
+        }
+        if (HasRange || Kind == "number") {
+            if (!Validation.Matches("number", text)) {
+                if (ErrorText != "") { return ErrorText }
+                return "must be a number"
+            }
+            int n = 0
+            try { n = int(text) } catch (e) { n = 0 }
+            if (HasRange && (n < Min || n > Max)) {
+                if (ErrorText != "") { return ErrorText }
+                return "must be between " + Min + " and " + Max
+            }
+        }
+        return ""
     }
     # Tests and automation: act as if the user had picked an entry / moved the slider, focused, left, double-clicked or pressed a key.
     public method Select(int value) {
@@ -198,6 +296,7 @@ public class Control {
             WantVisible = vis
             changed = true
         }
+        if (ItemsTemplate != "") { PullItems() }
         if (Handle != 0) {
             string t = TextNow()
             if (t != ShownText) {

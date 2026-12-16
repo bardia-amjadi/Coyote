@@ -220,31 +220,39 @@ const COMMON: AttrSpec[] = [
   { name: 'valign', kind: 'enum', options: ['top', 'center', 'bottom', 'stretch'] },
   { name: 'align', kind: 'enum', options: ['left', 'center', 'right', 'stretch'] }, { name: 'color', kind: 'color' }, { name: 'background', kind: 'color' },
   { name: 'fontSize', kind: 'int' }, { name: 'bold', kind: 'bool' }, { name: 'visible', kind: 'text', hint: 'true, false or $Model.Name' }, { name: 'enabled', kind: 'text', hint: 'true, false or $Model.Name' },
-  { name: 'attach', kind: 'text', hint: 'ids of controls handed to the handler' },
+  { name: 'attach', kind: 'text', hint: 'ids of controls handed to the handler' }, { name: 'tabIndex', kind: 'int', hint: 'keyboard order for Tab (1, 2, 3 ...)' },
 ];
 const FOCUS: AttrSpec[] = [{ name: 'onFocus', kind: 'handler' }, { name: 'onBlur', kind: 'handler' }];
 const KEYS: AttrSpec[] = [{ name: 'onEnter', kind: 'handler', hint: 'the Enter key was pressed in the control' }, { name: 'onEscape', kind: 'handler' }];
+const VALIDATE: AttrSpec[] = [
+  { name: 'required', kind: 'bool', hint: 'must not be empty' }, { name: 'minLength', kind: 'int' }, { name: 'maxLength', kind: 'int' },
+  { name: 'pattern', kind: 'enum', options: ['email', 'digits', 'number', 'integer', 'letters', 'alnum'] },
+  { name: 'error', kind: 'text', hint: 'message shown when a rule fails' }, { name: 'errorTarget', kind: 'text', hint: 'id of a Label that shows the message' },
+];
+const BOUND: AttrSpec[] = [
+  { name: 'filter', kind: 'text', hint: 'text or $Model.Name: only rows that contain it' }, { name: 'filterColumn', kind: 'int', hint: 'column the filter looks at (default: all)' },
+];
 const CHECKS: AttrSpec[] = [{ name: 'onCheck', kind: 'handler', hint: 'became checked' }, { name: 'onUncheck', kind: 'handler', hint: 'became unchecked' }];
 export const ATTRS_BY_TAG: Record<string, AttrSpec[]> = {
   Label: [{ name: 'text', kind: 'text' }, { name: 'onClick', kind: 'handler' }, { name: 'onDoubleClick', kind: 'handler' }, ...COMMON],
-  Button: [{ name: 'text', kind: 'text' }, { name: 'style', kind: 'enum', options: ['primary', 'secondary'] }, { name: 'onClick', kind: 'handler' }, ...FOCUS, ...COMMON],
-  TextBox: [{ name: 'text', kind: 'text' }, { name: 'multiline', kind: 'bool' }, { name: 'password', kind: 'bool' }, { name: 'readonly', kind: 'bool' }, { name: 'onChange', kind: 'handler' }, { name: 'onKeyDown', kind: 'handler' }, ...KEYS, ...FOCUS, ...COMMON],
+  Button: [{ name: 'text', kind: 'text' }, { name: 'style', kind: 'enum', options: ['primary', 'secondary'] }, { name: 'default', kind: 'bool', hint: 'Enter in the window clicks this button' }, { name: 'cancel', kind: 'bool', hint: 'Escape in the window clicks this button' }, { name: 'onClick', kind: 'handler' }, ...FOCUS, ...COMMON],
+  TextBox: [{ name: 'text', kind: 'text' }, { name: 'multiline', kind: 'bool' }, { name: 'password', kind: 'bool' }, { name: 'readonly', kind: 'bool' }, { name: 'onChange', kind: 'handler' }, { name: 'onKeyDown', kind: 'handler' }, ...VALIDATE, ...KEYS, ...FOCUS, ...COMMON],
   CheckBox: [{ name: 'text', kind: 'text' }, { name: 'checked', kind: 'text', hint: 'true, false or $Model.Name' }, { name: 'onChange', kind: 'handler' }, { name: 'onClick', kind: 'handler' }, ...CHECKS, ...FOCUS, ...COMMON],
   RadioButton: [{ name: 'text', kind: 'text' }, { name: 'group', kind: 'text', hint: 'radio buttons with the same group exclude each other' }, { name: 'checked', kind: 'text' }, { name: 'onChange', kind: 'handler' }, ...CHECKS, ...FOCUS, ...COMMON],
-  ComboBox: [{ name: 'items', kind: 'text', hint: 'comma separated, or <Item> children' }, { name: 'selected', kind: 'text', hint: 'index or $Model.Name' }, { name: 'onSelect', kind: 'handler' }, ...KEYS, ...FOCUS, ...COMMON],
-  ListBox: [{ name: 'items', kind: 'text', hint: 'comma separated, or <Item> children' }, { name: 'selected', kind: 'text' }, { name: 'onSelect', kind: 'handler' }, { name: 'onDoubleClick', kind: 'handler' }, ...FOCUS, ...COMMON],
+  ComboBox: [{ name: 'items', kind: 'text', hint: 'comma separated, <Item> children, or $Model.List (a BindingList)' }, ...BOUND, { name: 'selected', kind: 'text', hint: 'index or $Model.Name' }, { name: 'onSelect', kind: 'handler' }, ...KEYS, ...FOCUS, ...COMMON],
+  ListBox: [{ name: 'items', kind: 'text', hint: 'comma separated, <Item> children, or $Model.List (a BindingList)' }, ...BOUND, { name: 'selected', kind: 'text' }, { name: 'onSelect', kind: 'handler' }, { name: 'onDoubleClick', kind: 'handler' }, ...FOCUS, ...COMMON],
   Slider: [{ name: 'min', kind: 'int' }, { name: 'max', kind: 'int' }, { name: 'value', kind: 'text', hint: 'number or $Model.Name' }, { name: 'onChange', kind: 'handler' }, ...FOCUS, ...COMMON],
   ProgressBar: [{ name: 'min', kind: 'int' }, { name: 'max', kind: 'int' }, { name: 'value', kind: 'text', hint: 'number or $Model.Name' }, ...COMMON],
   ToggleButton: [{ name: 'text', kind: 'text' }, { name: 'checked', kind: 'text', hint: 'true, false or $Model.Name' }, { name: 'onChange', kind: 'handler' }, ...CHECKS, ...FOCUS, ...COMMON],
-  NumberBox: [{ name: 'text', kind: 'text' }, { name: 'readonly', kind: 'bool' }, { name: 'onChange', kind: 'handler' }, ...KEYS, ...FOCUS, ...COMMON],
+  NumberBox: [{ name: 'text', kind: 'text' }, { name: 'min', kind: 'int' }, { name: 'max', kind: 'int' }, ...VALIDATE, { name: 'readonly', kind: 'bool' }, { name: 'onChange', kind: 'handler' }, ...KEYS, ...FOCUS, ...COMMON],
   DatePicker: [{ name: 'text', kind: 'text', hint: 'yyyy-MM-dd' }, { name: 'onChange', kind: 'handler' }, ...KEYS, ...FOCUS, ...COMMON],
   Link: [{ name: 'text', kind: 'text' }, { name: 'onClick', kind: 'handler' }, ...COMMON],
   GroupBox: [{ name: 'text', kind: 'text' }, ...COMMON],
   Separator: [...COMMON],
   Heading: [{ name: 'text', kind: 'text' }, { name: 'level', kind: 'enum', options: ['1', '2', '3'] }, ...COMMON],
   Badge: [{ name: 'text', kind: 'text' }, ...COMMON],
-  TextArea: [{ name: 'text', kind: 'text' }, { name: 'rows', kind: 'int', hint: 'visible lines' }, { name: 'readonly', kind: 'bool' }, { name: 'onChange', kind: 'handler' }, { name: 'onKeyDown', kind: 'handler' }, ...KEYS, ...FOCUS, ...COMMON],
-  Table: [{ name: 'selected', kind: 'text' }, { name: 'onSelect', kind: 'handler' }, { name: 'onDoubleClick', kind: 'handler' }, ...COMMON],
+  TextArea: [{ name: 'text', kind: 'text' }, { name: 'rows', kind: 'int', hint: 'visible lines' }, { name: 'readonly', kind: 'bool' }, { name: 'onChange', kind: 'handler' }, { name: 'onKeyDown', kind: 'handler' }, ...VALIDATE, ...KEYS, ...FOCUS, ...COMMON],
+  Table: [{ name: 'items', kind: 'text', hint: '$Model.List: a BindingList (rows come from code)' }, ...BOUND, { name: 'selected', kind: 'text' }, { name: 'onSelect', kind: 'handler' }, { name: 'onDoubleClick', kind: 'handler' }, ...COMMON],
   Column: [{ name: 'title', kind: 'text' }, { name: 'width', kind: 'int' }],
   Row: [{ name: 'cells', kind: 'text', hint: 'comma separated, one per column' }],
   Tree: [{ name: 'selected', kind: 'text' }, { name: 'onSelect', kind: 'handler' }, { name: 'onDoubleClick', kind: 'handler' }, ...COMMON],

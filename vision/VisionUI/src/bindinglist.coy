@@ -1,0 +1,152 @@
+# VisionUI: a list of rows that tables, list boxes and combo boxes can show. Put it in the model and bind with items="$Model.Name".
+use "Standard"
+
+# Rows of text cells (and an optional tag object per row). Changing it refreshes every control that shows it.
+#   var people = new BindingList()
+#   people.Add(["Ada", "Tehran"])
+#   here.Model.Set("People", people)          # <Table items="$Model.People" filter="$Model.Search">
+public class BindingList {
+    hidden field array<string> rows = new array<string>(0)       # cells joined by a tab
+    hidden field array<obj> tags = new array<obj>(0)
+    hidden field array<int> order = new array<int>(0)            # row numbers in display order (sorted); rebuilt when needed
+    hidden field boolean orderDirty = true
+    hidden field int sortColumn = -1
+    hidden field boolean sortDesc = false
+    hidden field Window? owner = null
+    # Counts every change; controls compare it to know whether to rebuild what they show.
+    public field int Version = 0
+
+    public method Attach(Window w) { owner = w }
+    hidden method Changed() {
+        Version = Version + 1
+        orderDirty = true
+        if (owner != null) { owner!.Refresh() }
+    }
+
+    public property int Count { get { return rows.length } }
+
+    public method Add(array<string> cells) { AddItem(cells, null) }
+    # Adds a row with a tag (any object: the record the row stands for).
+    public method AddItem(array<string> cells, obj tag) {
+        rows.push(cells.Join("\t"))
+        tags.push(tag)
+        Changed()
+    }
+    public method Clear() {
+        rows = new array<string>(0)
+        tags = new array<obj>(0)
+        Changed()
+    }
+    public method RemoveAt(int i) {
+        if (i < 0 || i >= rows.length) { return }
+        var r = new array<string>(0)
+        var t = new array<obj>(0)
+        int k = 0
+        while (k < rows.length) {
+            if (k != i) { r.push(rows[k]); t.push(tags[k]) }
+            k = k + 1
+        }
+        rows = r
+        tags = t
+        Changed()
+    }
+    public method Set(int i, array<string> cells) {
+        if (i < 0 || i >= rows.length) { return }
+        rows[i] = cells.Join("\t")
+        Changed()
+    }
+    public method SetCell(int i, int column, string text) {
+        array<string> c = Cells(i)
+        if (column < 0 || column >= c.length) { return }
+        c[column] = text
+        Set(i, c)
+    }
+    public method Cells(int i): array<string> {
+        if (i < 0 || i >= rows.length) { return new array<string>(0) }
+        return rows[i].Split("\t")
+    }
+    public method Cell(int i, int column): string {
+        array<string> c = Cells(i)
+        if (column < 0 || column >= c.length) { return "" }
+        return c[column]
+    }
+    public method Tag(int i): obj {
+        if (i < 0 || i >= tags.length) { return null }
+        return tags[i]
+    }
+    # The first row whose cell in the column equals the text, or -1.
+    public method Find(int column, string text): int {
+        int i = 0
+        while (i < rows.length) {
+            if (Cell(i, column) == text) { return i }
+            i = i + 1
+        }
+        return -1
+    }
+
+    # Orders the rows by a column (what controls show; row numbers used by Cells/Tag/RemoveAt stay the same). Numbers sort as numbers.
+    public method SortBy(int column, boolean descending) {
+        sortColumn = column
+        sortDesc = descending
+        Changed()
+    }
+    public method NoSort() { SortBy(-1, false) }
+
+    hidden method Less(int a, int b): boolean {
+        string x = Cell(a, sortColumn)
+        string y = Cell(b, sortColumn)
+        boolean num = true
+        double dx = 0.0
+        double dy = 0.0
+        try { dx = double(x); dy = double(y) } catch (e) { num = false }
+        if (num) {
+            if (sortDesc) { return dx > dy }
+            return dx < dy
+        }
+        if (sortDesc) { return x.Lower() > y.Lower() }
+        return x.Lower() < y.Lower()
+    }
+    hidden method Rebuild() {
+        order = new array<int>(0)
+        int i = 0
+        while (i < rows.length) { order.push(i); i = i + 1 }
+        if (sortColumn >= 0 && rows.length > 1) {
+            # stable insertion sort: fine for the thousands of rows a window shows
+            int k = 1
+            while (k < order.length) {
+                int cur = order[k]
+                int j = k - 1
+                while (j >= 0 && Less(cur, order[j])) {
+                    order[j + 1] = order[j]
+                    j = j - 1
+                }
+                order[j + 1] = cur
+                k = k + 1
+            }
+        }
+        orderDirty = false
+    }
+    # The row numbers to display, in order, keeping only rows that contain the filter text (in the column, or in any when column is -1).
+    public method View(string filter, int column): array<int> {
+        if (orderDirty) { Rebuild() }
+        if (filter == "") { return order }
+        string f = filter.Lower()
+        var v = new array<int>(0)
+        in (var i of order) {
+            boolean hit = false
+            if (column >= 0) {
+                hit = Cell(i, column).Lower().Contains(f)
+            } else {
+                hit = rows[i].Lower().Contains(f)
+            }
+            if (hit) { v.push(i) }
+        }
+        return v
+    }
+    # What a table shows for a view: one tab-joined text per row.
+    public method Lines(array<int> view): array<string> {
+        var r = new array<string>(0)
+        in (var i of view) { r.push(rows[i]) }
+        return r
+    }
+}

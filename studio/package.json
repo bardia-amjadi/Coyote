@@ -1,7 +1,7 @@
 {
   "name": "coyote-studio",
   "productName": "Coyote Studio",
-  "version": "0.20.1",
+  "version": "1.10.0",
   "description": "Coyote Studio: editor, build, run and debug environment for the Coyote language",
   "main": "src/main.js",
   "private": true,

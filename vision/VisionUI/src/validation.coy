@@ -1,0 +1,55 @@
+# VisionUI: form validation. Rules are attributes in the window file (required, minLength, maxLength, min, max, pattern, error);
+# Window.Validate() checks every control, Control.Error holds the message of a failed one.
+use "Standard"
+
+public class Validation {
+    public shared method KnownPattern(string name): boolean {
+        return name == "email" || name == "digits" || name == "number" || name == "integer" || name == "letters" || name == "alnum"
+    }
+
+    # Does the text match the named pattern? (email, digits, number, integer, letters, alnum)
+    public shared method Matches(string pattern, string text): boolean {
+        if (text.length == 0) { return true }
+        if (pattern == "email") {
+            if (text.Contains(" ") || !text.Contains("@")) { return false }
+            array<string> parts = text.Split("@")
+            if (parts.length != 2 || parts[0].length == 0 || parts[1].length < 3) { return false }
+            if (!parts[1].Contains(".") || parts[1].StartsWith(".") || parts[1].EndsWith(".")) { return false }
+            return true
+        }
+        if (pattern == "number" || pattern == "integer") {
+            int i = 0
+            int dots = 0
+            int digits = 0
+            if (text[0] == '-' || text[0] == '+') { i = 1 }
+            while (i < text.length) {
+                char ch = text[i]
+                if (ch == '.' && pattern == "number") { dots = dots + 1 }
+                else if (ch >= '0' && ch <= '9') { digits = digits + 1 }
+                else { return false }
+                i = i + 1
+            }
+            return digits > 0 && dots <= 1
+        }
+        int k = 0
+        while (k < text.length) {
+            char c = text[k]
+            boolean digit = c >= '0' && c <= '9'
+            boolean letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+            if (pattern == "digits" && !digit) { return false }
+            if (pattern == "letters" && !letter) { return false }
+            if (pattern == "alnum" && !digit && !letter) { return false }
+            k = k + 1
+        }
+        return true
+    }
+
+    public shared method Describe(string pattern): string {
+        if (pattern == "email") { return "must be an e-mail address" }
+        if (pattern == "digits") { return "must contain digits only" }
+        if (pattern == "number") { return "must be a number" }
+        if (pattern == "integer") { return "must be a whole number" }
+        if (pattern == "letters") { return "must contain letters only" }
+        return "must contain letters and digits only"
+    }
+}

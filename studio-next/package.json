@@ -1,7 +1,7 @@
 {
   "name": "coyote-studio-next",
   "productName": "Coyote Studio",
-  "version": "0.20.1",
+  "version": "1.10.0",
   "description": "Coyote Studio (Tauri 2 + Rust + React/TypeScript)",
   "private": true,
   "type": "module",

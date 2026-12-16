@@ -14,7 +14,7 @@ window "Demo Window" 400x300 design=Material
 
 OnEvent Other from agree value=true
 OnEvent Other from name value=Grace
-[error] window Demo: handler 'Boom' failed: kaboom
+[error] window Demo: handler 'Boom' failed (click on button 'bad'): kaboom
 window "Demo Window" 400x300 design=Material
   stack vertical
     label "Hello" visible bounds=16,16,368,22 id=hello

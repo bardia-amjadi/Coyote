@@ -1,0 +1,62 @@
+# VisionUI 1.10: background jobs (time-sliced), After, ProcessJob, cancelling and a failing job.
+use "Standard"
+use "VisionUI"
+
+class Count : Job {
+    field int n = 0
+    field int total = 0
+    constructor(int total) { here.total = total; Name = "count" }
+    override method Step(): boolean {
+        n = n + 1
+        Percent = n * 100 / total
+        Message = "item " + n
+        return n >= total
+    }
+}
+class Boom : Job {
+    override method Step(): boolean { throw "disk on fire" }
+}
+class Demo : Window {
+    field int progressCalls = 0
+    constructor() {
+        here.Handle("Progress", (EventArgs e) : EventResults => here.OnProgress(e))
+        here.Handle("Done", (EventArgs e) : EventResults => here.OnDone(e))
+        here.Handle("Later", (EventArgs e) : EventResults => here.Say("later fired"))
+    }
+    method Say(string s): EventResults {
+        Shell.PrintLine("  " + s)
+        return EventResults.Handled
+    }
+    method OnProgress(EventArgs e): EventResults {
+        progressCalls = progressCalls + 1
+        Find("bar")!.Value = e.Index
+        return EventResults.Handled
+    }
+    method OnDone(EventArgs e): EventResults {
+        Say("done " + e.Work!.Name + " succeeded=" + e.Work!.Succeeded + " cancelled=" + e.Work!.Cancelled + " error=[" + e.Work!.Error + "] percent=" + e.Work!.Percent)
+        return EventResults.Handled
+    }
+}
+
+string xml = "<Window ns=\"T\" name=\"Demo\"><Meta><Basic title=\"J\" width=\"300\" height=\"120\" /></Meta><ProgressBar id=\"bar\" min=\"0\" max=\"100\" value=\"0\" /></Window>"
+var builder = ApplicationBuilder.Create()
+builder.Configuration.SetupText("{ \"Targeting\": { \"Platform\": \"Windows\" }, \"Logging\": { \"Level\": \"None\" } }")
+var app = builder.Build()
+var w = new Demo()
+app.MapText(xml, "jobs.xml", w)
+app.Prepare()
+app.Run()
+w.Start(new Count(40), "Progress", "Done")
+w.Start(new Boom(), "", "Done")
+w.After(30, "Later")
+var c = new Count(1000000)
+c.Name = "endless"
+w.Start(c, "", "Done")
+Shell.PrintLine("jobs waiting: " + app.JobCount)
+app.RunJobs(5)
+c.Cancel()
+app.Run()
+Shell.PrintLine("bar=" + w.Find("bar")!.Value + " progress calls>0: " + (w.progressCalls > 0) + " jobs left: " + app.JobCount)
+w.Start(new ProcessJob("sh", ["-c", "exit 4"]), "", "Done")
+app.Run()
+Shell.PrintLine("jobs left: " + app.JobCount)
