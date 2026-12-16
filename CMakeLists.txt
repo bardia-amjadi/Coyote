@@ -82,7 +82,7 @@ add_library(pvm_core STATIC
   src/pvm/debugger.cpp)
 target_include_directories(pvm_core PUBLIC src/pvm)
 if(WIN32)
-  target_link_libraries(pvm_core PUBLIC winhttp ws2_32 user32 gdi32 comdlg32 shell32 advapi32 ole32 comctl32)
+  target_link_libraries(pvm_core PUBLIC winhttp ws2_32 user32 gdi32 gdiplus comdlg32 shell32 advapi32 ole32 comctl32)
 endif()
 coyote_target_defaults(pvm_core)
 

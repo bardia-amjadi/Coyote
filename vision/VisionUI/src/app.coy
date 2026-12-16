@@ -32,6 +32,7 @@ public class Application {
     hidden field boolean prepared = false
     hidden field array<Job> jobs = new array<Job>(0)
     hidden field boolean filesLoaded = false
+    public field boolean HotReload = false       # real windows only: a changed window file rebuilds its window
 
     # Registers a window: the XML file ("~" = the folder of appsettings.json) and the code behind it.
     # The first mapped window is the main window.
@@ -67,6 +68,7 @@ public class Application {
         Window? w = WindowNamed(name)
         if (w == null) { throw "VisionUI: no window named '" + name + "' is mapped" }
         w!.Realize()
+        WatchWindow(w!)
     }
 
     # Reads the project's styles/ and models/ folders (once). Prepare does this; call it yourself before Open.
@@ -85,7 +87,12 @@ public class Application {
         if (windows.length == 0) { throw "VisionUI: no window is mapped (app.Map(\"~/windows/MainWindow.xml\", new MainWindow()))" }
         Log.Debug("ui backend: " + UiHost.Backend())
         windows[0].Realize()
+        WatchWindow(windows[0])
         prepared = true
+    }
+
+    hidden method WatchWindow(Window w) {
+        if (HotReload && UiHost.Backend() != "headless" && File.Exists(w.SourcePath)) { w.Start(new ReloadJob(w.SourcePath, 400), "", "") }
     }
 
     # Handles one event string from UiHost.NextEvent (Run does this in a loop; use it to build your own loop).
@@ -175,7 +182,10 @@ public class Application {
     # The time to wait for the next event: the shortest timer interval of the open windows, or -1 (wait forever).
     public method TimerWait(): int {
         int wait = -1
-        if (jobs.length > 0) { wait = 1 }
+        in (var j of jobs) {
+            if (!j.Idle) { wait = 1 }
+            else if (wait < 0) { wait = 50 }
+        }
         in (var w of windows) {
             if (w.Built && !w.Closed && w.TimerInterval > 0 && (wait < 0 || w.TimerInterval < wait)) { wait = w.TimerInterval }
         }
@@ -206,7 +216,7 @@ public class Application {
                         Log.Error("job '" + j.Name + "' failed: " + ex.Message)
                     }
                     if (doneNow) { j.Finished = true }
-                    if (!doneNow && Time.UptimeMs() < end) {
+                    if (!doneNow && !j.Idle && Time.UptimeMs() < end) {
                         # more of the same job while the budget lasts
                         while (!j.Finished && !j.Cancelled && Time.UptimeMs() < end) {
                             try { if (j.Step()) { j.Finished = true } } catch (ex2) { j.Error = ex2.Message; j.Finished = true }

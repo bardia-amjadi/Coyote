@@ -1,0 +1,26 @@
+title: One
+window "One" 300x200 design=Default
+  stack vertical
+    stack vertical
+      label "n = 5" visible bounds=12,12,276,22 id=l
+      button "Hit" visible bounds=12,42,140,30 id=b
+
+  hit 5
+reload with new text: ''
+title: Two
+window "Two" 300x200 design=Default
+  stack vertical
+    stack vertical
+      label "now 5" visible bounds=12,12,276,22 id=l
+      button "Hit again" visible bounds=12,42,140,30 id=b
+      label "new control" visible bounds=12,80,276,22 id=extra
+
+  hit 5
+design after reload: Dark
+bad xml -> <file>: line 1: </StackPanel> does not match <Label> (opened in line 1)
+bad element -> <file>: line 1: unknown element <Wombat> (controls: Label, Heading, Badge, Button, TextBox, TextArea, PasswordBox, NumberBox, DatePicker, TimePicker, CheckBox, RadioButton, ToggleButton, Slider, ProgressBar, ComboBox, ListBox, Table, Tree, Tabs, Link, Image, Chart, Separator, Spacer; layout: StackPanel, Card, Panel, Toolbar, StatusBar, Grid, DockPanel, WrapPanel, SplitPanel, GroupBox)
+still there: Hit / title One
+  hit 5
+Reload(): '' -> Hit again
+watcher rebuilt the window: true
+after a broken save the window is: Hit again

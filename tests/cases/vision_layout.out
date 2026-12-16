@@ -1,11 +1,11 @@
 window "Layout" 500x420 design=Default
   stack vertical
     dock size=476x396
-      stack horizontal padding=6
+      stack horizontal padding=6 panel
         button "New" visible bounds=18,18,60,30
         spacer weight=1 size=328x0
         button "Save" visible bounds=422,18,60,30
-      stack horizontal padding=6
+      stack horizontal padding=6 panel
         label "Ready" visible bounds=18,380,48,22
       tabs tabs=Form|Tree selected=0 bounds=12,58,476,312 size=476x312
         stack vertical
@@ -29,11 +29,11 @@ rows after add=3
 window "Layout" 500x420 design=Default
   stack vertical
     dock size=476x396
-      stack horizontal padding=6
+      stack horizontal padding=6 panel
         button "New" visible bounds=18,18,60,30
         spacer weight=1 size=328x0
         button "Save" visible bounds=422,18,60,30
-      stack horizontal padding=6
+      stack horizontal padding=6 panel
         label "Ready" visible bounds=18,380,48,22
       tabs tabs=Form|Tree selected=1 bounds=12,58,476,312 size=476x312
         stack vertical

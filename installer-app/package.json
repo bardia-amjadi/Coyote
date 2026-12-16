@@ -1,7 +1,7 @@
 {
   "name": "coyote-setup",
   "productName": "Coyote Setup",
-  "version": "1.15.0",
+  "version": "1.20.0",
   "private": true,
   "type": "module",
   "scripts": {

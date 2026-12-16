@@ -1,0 +1,132 @@
+# Router: sends HTTP requests to handlers by verb and path pattern, on top of HttpListener.
+#
+#   var router = new Router()
+#   router.Get("/hello/:name", (HttpRequest r, RouteParams p) : RouteResult => RouteResult.Text("Hello " + p.Get("name")))
+#   router.Post("/items", (HttpRequest r, RouteParams p) : RouteResult => RouteResult.Make(201, r.Body, "text/plain"))
+#   router.Serve(server, 1000, 0)          # until stopped: 0 = no limit on the number of requests
+#
+# Patterns: "/users/:id" (a named segment), a trailing "*" (everything after it, as Get("*")). Unknown path -> 404, known path with
+# another verb -> 405 with an Allow header. Handlers that throw answer 500.
+use "Standard.Http"
+use "Standard.Text"
+
+public class RouteParams {
+    public field array<string> Names = new array<string>(0)
+    public field array<string> Values = new array<string>(0)
+    public method Add(string name, string value) {
+        Names.push(name)
+        Values.push(value)
+    }
+    # The value of a :name segment ("" when the pattern has none of that name).
+    public method Get(string name): string {
+        int i = 0
+        while (i < Names.length) {
+            if (Names[i] == name) { return Values[i] }
+            i = i + 1
+        }
+        return ""
+    }
+}
+
+public class RouteResult {
+    public field int Status = 200
+    public field string Body = ""
+    public field string ContentType = "text/plain; charset=utf-8"
+    public field string Headers = ""                 # extra header lines "Name: value" separated by "\n"
+    public shared method Make(int status, string body, string contentType): RouteResult {
+        var r = new RouteResult()
+        r.Status = status
+        r.Body = body
+        r.ContentType = contentType
+        return r
+    }
+    public shared method Text(string body): RouteResult { return RouteResult.Make(200, body, "text/plain; charset=utf-8") }
+    public shared method Json(string body): RouteResult { return RouteResult.Make(200, body, "application/json") }
+}
+
+
+public class Router {
+    public field int Served = 0
+    hidden field array<string> verbs = new array<string>(0)
+    hidden field array<string> patterns = new array<string>(0)
+    hidden field array<fn(HttpRequest, RouteParams) : RouteResult> handlers = new array<fn(HttpRequest, RouteParams) : RouteResult>(0)
+
+    public method Add(string verb, string pattern, fn(HttpRequest, RouteParams) : RouteResult handler) {
+        if (!pattern.StartsWith("/")) { throw "Router: a pattern must start with '/' (got '" + pattern + "')" }
+        verbs.push(verb.Upper())
+        patterns.push(pattern)
+        handlers.push(handler)
+    }
+    public method Get(string pattern, fn(HttpRequest, RouteParams) : RouteResult handler) { Add("GET", pattern, handler) }
+    public method Post(string pattern, fn(HttpRequest, RouteParams) : RouteResult handler) { Add("POST", pattern, handler) }
+    public method Put(string pattern, fn(HttpRequest, RouteParams) : RouteResult handler) { Add("PUT", pattern, handler) }
+    public method Delete(string pattern, fn(HttpRequest, RouteParams) : RouteResult handler) { Add("DELETE", pattern, handler) }
+
+    # Does the path fit the pattern? Fills p with the :name segments.
+    hidden method Match(string pattern, string path, RouteParams p): boolean {
+        array<string> a = pattern.Split("/")
+        array<string> b = path.Split("/")
+        int i = 0
+        while (i < a.length) {
+            string seg = a[i]
+            if (seg == "*" && i == a.length - 1) {
+                string rest = ""
+                int k = i
+                while (k < b.length) {
+                    if (k > i) { rest = rest + "/" }
+                    rest = rest + b[k]
+                    k = k + 1
+                }
+                p.Add("*", rest)
+                return true
+            }
+            if (i >= b.length) { return false }
+            if (seg.StartsWith(":")) { p.Add(seg.Substring(1, seg.Length() - 1), b[i]) }
+            else if (seg != b[i]) { return false }
+            i = i + 1
+        }
+        return a.length == b.length
+    }
+
+    # Finds the handler for the request and runs it.
+    public method Dispatch(HttpRequest req): RouteResult {
+        string allow = ""
+        int i = 0
+        while (i < patterns.length) {
+            var p = new RouteParams()
+            if (Match(patterns[i], req.Path, p)) {
+                if (verbs[i] == req.Method.Upper()) {
+                    var h = handlers[i]
+                    try {
+                        return h(req, p)
+                    } catch (ex) {
+                        return RouteResult.Make(500, "Internal error: " + ex.Message, "text/plain; charset=utf-8")
+                    }
+                }
+                if (allow != "") { allow = allow + ", " }
+                allow = allow + verbs[i]
+            }
+            i = i + 1
+        }
+        if (allow != "") {
+            var r = RouteResult.Make(405, "Method not allowed", "text/plain; charset=utf-8")
+            r.Headers = "Allow: " + allow
+            return r
+        }
+        return RouteResult.Make(404, "Not found: " + req.Path, "text/plain; charset=utf-8")
+    }
+
+    # Answers requests of the server: waits timeoutMs for each one, stops after maxRequests answers (0 = until the first timeout).
+    public method Serve(HttpListener server, int timeoutMs, int maxRequests) {
+        while (maxRequests <= 0 || Served < maxRequests) {
+            var req = server.GetRequest(timeoutMs)
+            if (req == null) {
+                if (maxRequests <= 0) { return }
+            } else {
+                var res = Dispatch(req!)
+                req!.RespondBytes(res.Status, Net.Bytes(res.Body), res.ContentType, res.Headers)
+                Served = Served + 1
+            }
+        }
+    }
+}

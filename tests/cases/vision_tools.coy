@@ -1,0 +1,76 @@
+# VisionUI 1.20: runtime design switch, animation curves, test recorder (headless).
+use "Standard"
+use "VisionUI"
+
+class Main : Window {
+    public constructor() {
+        here.Handle("Save", (EventArgs e) : EventResults => EventResults.Handled)
+        here.Handle("Done", (EventArgs e) : EventResults => here.Said("animation done"))
+    }
+    method Said(string t): EventResults {
+        Shell.PrintLine("  " + t)
+        return EventResults.Handled
+    }
+}
+
+string xml = "<Window ns=\"T\" name=\"Main\"><Meta><Basic title=\"M\" width=\"360\" height=\"300\" /></Meta>" +
+    "<StackPanel><Label id=\"hint\" text=\"hi\" color=\"muted\" tooltip=\"A hint\" />" +
+    "<Card id=\"card\"><Button id=\"go\" text=\"Go\" onClick=\"Save\" /></Card>" +
+    "<Button id=\"alt\" text=\"Alt\" style=\"secondary\" />" +
+    "<TextBox id=\"name\" /><CheckBox id=\"agree\" text=\"Agree\" /><ComboBox id=\"kind\"><Item text=\"a\" /></ComboBox>" +
+    "<ProgressBar id=\"bar\" value=\"0\" /><Button id=\"fixed\" text=\"Fixed\" background=\"#FF0000\" /></StackPanel></Window>"
+var builder = ApplicationBuilder.Create()
+builder.Configuration.SetupText("{ \"Targeting\": { \"Platform\": \"Windows\" }, \"Logging\": { \"Level\": \"None\" } }")
+var app = builder.Build()
+var w = new Main()
+app.MapText(xml, "main.xml", w)
+app.Prepare()
+
+Shell.PrintLine("design: " + w.DesignName)
+Shell.PrintLine(w.Dump())
+w.SetDesign("Dark")
+Shell.PrintLine("design: " + w.DesignName)
+Shell.PrintLine(w.Dump())
+w.SetDesign("VisionUI.Designs.Material")
+Shell.PrintLine("design: " + w.DesignName)
+Shell.PrintLine(w.Dump())
+try { w.SetDesign("Nope") } catch (ex) { Shell.PrintLine("unknown design rejected") }
+
+# easing curves, computed without waiting
+var probe = new Animation(w.Find("bar")!, "width", 0, 200, 200, "easeOut")
+string line = "easeOut:"
+in (var t of [0, 50, 100, 200]) { line = line + " " + probe.At(t) }
+Shell.PrintLine(line)
+var probe2 = new Animation(w.Find("bar")!, "width", 100, 0, 200, "easeInOut")
+line = "easeInOut:"
+in (var t2 of [0, 50, 100, 150, 200]) { line = line + " " + probe2.At(t2) }
+Shell.PrintLine(line)
+var probe3 = new Animation(w.Find("bar")!, "width", 0, 100, 100, "linear")
+Shell.PrintLine("linear 25ms: " + probe3.At(25) + ", easeIn 50ms: " + new Animation(w.Find("bar")!, "width", 0, 100, 100, "easeIn").At(50))
+try { var bad = new Animation(w.Find("bar")!, "color", 0, 1, 10, "linear") } catch (ex) { Shell.PrintLine(ex.Message) }
+
+# a real run to the end
+var job = w.Animate(w.Find("bar")!, "value", 0, 80, 60, "linear", "Done")
+app.FinishJobs()
+Shell.PrintLine("bar value after animation: " + w.Find("bar")!.Value + " finished=" + job.Finished)
+w.Animate(w.Find("go")!, "width", 100, 180, 30, "linear", "")
+app.FinishJobs()
+Shell.PrintLine("go button width: " + w.Find("go")!.WidthSpec)
+
+# recorder
+w.StartRecording()
+w.Find("name")!.Type("Ada \"Lovelace\"")
+app.Run()
+w.Find("agree")!.Click()
+app.Run()
+w.Find("kind")!.Select(0)
+app.Run()
+w.Find("go")!.Click()
+app.Run()
+w.Find("name")!.PressKey(13)
+app.Run()
+Shell.PrintLine("recorded " + w.RecordedSteps + " steps:")
+Shell.PrintLine(w.StopRecording())
+w.Find("go")!.Click()
+app.Run()
+Shell.PrintLine("recording after stop: " + w.Recording + " steps " + w.RecordedSteps)

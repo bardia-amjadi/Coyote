@@ -142,6 +142,7 @@ Tables and trees have the selected index in `Value`; in code `table.AddRow(array
 | `weight` | in a stack: share of the free space (`0` = natural size) |
 | `fontSize`, `bold`, `color`, `background` | look. Colours: `#RGB`, `#RRGGBB`, or `accent`, `foreground`, `background`, `muted`, `surface`, `white`, `black` (and `success`, `danger`, `warning`, `info` in packs that define them) |
 | `style` | a named style, or several: `style="Material.Primary,Material.Wide"` |
+| `tooltip` | text shown when the mouse rests on the control (1.20) |
 | `attach="id1,id2"` | the controls arrive in `e.Attached[0]`, `e.Attached[1]`... |
 
 Text can also be the inner text of a button. Numeric entities such as `&#8722;` work.
@@ -218,6 +219,20 @@ Resizing lays everything out again. Sizes are device-independent pixels (96 dpi)
   The bar is **not draggable yet** (a draggable splitter needs mouse handling in the host); change the split by editing the window file.
 * Not in 1.15: closable tabs, images and charts (these need owner-drawn or custom-drawn host controls; planned for 1.20).
 
+## Designs, animation, tools and images (1.20)
+
+**Switching the design while the app runs.** `window.SetDesign("Dark")` (also `"Material"`, `"VisionUI.Designs.Light"`, any registered design; an unknown name throws) changes colors, font and accent of the open window. Controls that took a color from the design follow: `color="accent"`, `background="surface"` (roles: `accent foreground background muted surface secondary secondarytext success danger warning info`), secondary buttons, badges, cards, toolbars. Fixed colors (`#RRGGBB`) stay. Spacing and heights of the first design are kept (only colors/fonts switch). `window.DesignName` tells the current one and the choice survives `Reload()`. Cards, toolbars and status bars now always get a panel so that they can change color.
+
+**Animation.** `window.Animate(control, "width" | "height" | "value", from, to, ms, easing, doneHandler)` changes the size of a control, or the value of a progress bar or slider, over `ms` milliseconds (`easing`: `linear easeIn easeOut easeInOut`; `doneHandler` may be `""`). It is a `Job` (see 1.10), so it runs between events and `job.Cancel()` stops it. `new Animation(...).At(t)` gives the value after `t` ms without running anything (used by the tests). Only these three properties can be animated; there is no opacity.
+
+**Tooltips.** `tooltip="text"` on any control. Real Windows tooltips (`tooltips_class32`); in the headless backend `UiHost.ControlTooltip(handle)` reads it back and `Dump()` prints it.
+
+**Image and Chart.** `<Image src="~/logo.png" width="96" height="96" fit="contain|stretch" />` shows a picture file (the Windows backend loads it with GDI+: png, jpg, gif, bmp; `~/` is the folder of `appsettings.json`). `<Chart type="bar|line|area" data="3,5,2,8" color="accent" width="320" height="160" />` draws a small chart: the rasterizer `Chart.Render(kind, values, w, h, background, color, grid)` (whole numbers only) writes a 24-bit BMP file in the temp folder and the chart is an image control that shows it. `data` may be `$Model.Name` and the chart is drawn again when the data, size or design changes. Headless tests check the BMP bytes, not the pixels shown on screen.
+
+**Test recorder.** `window.StartRecording()`, use the window (or drive it with `Click/Type/Select/PressKey`), `window.StopRecording()` returns Coyote code, one line per step: `win.Find("save")!.Click()`, `...!.Type("text")`, `...!.Select(2)`, `...!.PressKey(13)`; controls without an id come out as comments. Check boxes, toggles and radios are recorded as `Click()`. It records what reached the window, so it is a starting point for a test, not a finished test.
+
+**Hot reload.** `window.Reload()` reads the window file again, `window.ReloadText(xml)` takes the text; both return `""` or the error message. The controls are built again (`ui.windowReset` removes the old ones) while the model, the handlers, the size and the chosen design stay; a window file with an error leaves the old window in place. `app.HotReload = true` watches every window file of a real (non-headless) run every 400 ms (`ReloadJob`) and reports errors to the log. State that lives in controls (typed text, selection, scroll position) is lost on a reload; keep it in the model.
+
 ## Styles, designs and components
 
 **Designs** set the window colours, font and spacing. Built in: `Default` (system look), `Material`, `Dark`, `Light`, `Ocean`, `Forest`, `Rose`.
@@ -293,5 +308,5 @@ It previews the window with the chosen design; it does not preview the styles of
 
 ## Limits
 
-Not available: scroll views, menus, tooltips, images, real threads (jobs are time-sliced; a long handler or `Step` freezes the window), Android, reflection-style binding (`here.Counter`),
+Not available: scroll views, closable tabs, a draggable splitter, per-monitor DPI, real threads (jobs are time-sliced; a long handler or `Step` freezes the window), Android, reflection-style binding (`here.Counter`),
 checking handler names at compile time (they are checked when the window is built), a pack-style preview in the designer, generic methods in classes (language limit). Win32 behaviour has not been verified on Windows.

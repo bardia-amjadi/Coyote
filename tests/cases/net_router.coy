@@ -1,0 +1,50 @@
+# Router: pattern matching, 404/405, handler errors, and a real request over a local socket.
+use "Standard"
+
+class Handlers {
+    public shared method Boom(HttpRequest r, RouteParams p): RouteResult {
+        throw "kaboom"
+        return RouteResult.Text("")
+    }
+    public shared method Req(string verb, string path, string body): HttpRequest {
+        var r = new HttpRequest()
+        r.Method = verb
+        r.Path = path
+        r.Body = body
+        return r
+    }
+}
+
+
+var router = new Router()
+router.Get("/hello/:name", (HttpRequest r, RouteParams p) : RouteResult => RouteResult.Text("Hello " + p.Get("name")))
+router.Get("/users/:id/posts/:post", (HttpRequest r, RouteParams p) : RouteResult => RouteResult.Json("{\"user\":" + p.Get("id") + ",\"post\":" + p.Get("post") + "}"))
+router.Post("/items", (HttpRequest r, RouteParams p) : RouteResult => RouteResult.Make(201, "stored " + r.Body, "text/plain"))
+router.Delete("/items", (HttpRequest r, RouteParams p) : RouteResult => RouteResult.Make(204, "", "text/plain"))
+router.Get("/files/*", (HttpRequest r, RouteParams p) : RouteResult => RouteResult.Text("file " + p.Get("*")))
+router.Get("/boom", (HttpRequest r, RouteParams p) : RouteResult => Handlers.Boom(r, p))
+
+array<string> cases = new array<string>(0)
+in (var t of "GET /hello/world|GET /users/7/posts/42|POST /items|GET /files/a/b/c.txt|GET /nope|GET /items|GET /boom|get /hello/x|GET /hello".Split("|")) { cases.push(t) }
+#"GET /hello/world", "GET /users/7/posts/42", "POST /items", "GET /files/a/b/c.txt", "GET /nope", "GET /items", "GET /boom", "get /hello/x", "GET /hello"]
+in (var c of cases) {
+    var parts = c.Split(" ")
+    var res = router.Dispatch(Handlers.Req(parts[0], parts[1], "payload"))
+    string extra = ""
+    if (res.Headers != "") { extra = " [" + res.Headers + "]" }
+    Shell.PrintLine(c + " -> " + res.Status + " " + res.ContentType + " '" + res.Body + "'" + extra)
+}
+
+var server = HttpListener.Start("127.0.0.1", 0)
+var tcp = TcpClient.Connect("127.0.0.1", server!.Port, 2000)
+tcp!.Send("GET /hello/socket HTTP/1.1\r\nHost: x\r\n\r\n")
+router.Serve(server!, 2000, 1)
+Shell.PrintLine(tcp!.ReadLine(2000))
+string last = ""
+while (true) {
+    string l = tcp!.ReadLine(2000)
+    if (l == "") { break }
+}
+Shell.PrintLine("served " + router.Served)
+tcp!.Close()
+server!.Stop()

@@ -186,6 +186,8 @@ export const TOOLBOX: ToolSpec[] = [
   { tag: 'NumberBox', label: 'NumberBox', group: 'Input', attrs: [['text', '0'], ['onChange', 'OnChange']] },
   { tag: 'DatePicker', label: 'DatePicker', group: 'Input', attrs: [['text', '2026-01-01'], ['onChange', 'OnChange']] },
   { tag: 'TimePicker', label: 'TimePicker', group: 'Input', attrs: [['text', '09:30'], ['onChange', 'OnChange']] },
+  { tag: 'Image', label: 'Image', group: 'Display', attrs: [['src', '~/images/logo.png'], ['width', '96'], ['height', '96']] },
+  { tag: 'Chart', label: 'Chart', group: 'Display', attrs: [['type', 'bar'], ['data', '3,5,2,8,6'], ['width', '320'], ['height', '160']] },
   { tag: 'Link', label: 'Link', group: 'Text', attrs: [['text', 'Learn more'], ['onClick', 'OnClick']] },
   { tag: 'Heading', label: 'Heading', group: 'Text', attrs: [['text', 'Heading'], ['level', '1']] },
   { tag: 'Badge', label: 'Badge', group: 'Text', attrs: [['text', 'New']] },
@@ -227,7 +229,7 @@ const COMMON: AttrSpec[] = [
   { name: 'align', kind: 'enum', options: ['left', 'center', 'right', 'stretch'] }, { name: 'color', kind: 'color' }, { name: 'background', kind: 'color' },
   { name: 'fontSize', kind: 'int' }, { name: 'bold', kind: 'bool' }, { name: 'visible', kind: 'text', hint: 'true, false or $Model.Name' }, { name: 'enabled', kind: 'text', hint: 'true, false or $Model.Name' },
   { name: 'contextMenu', kind: 'text', hint: 'name of a <ContextMenu> shown on right click' }, { name: 'onContext', kind: 'handler', hint: 'the control was right-clicked' },
-  { name: 'attach', kind: 'text', hint: 'ids of controls handed to the handler' }, { name: 'tabIndex', kind: 'int', hint: 'keyboard order for Tab (1, 2, 3 ...)' },
+  { name: 'tooltip', kind: 'text', hint: 'shown when the mouse rests on the control' }, { name: 'attach', kind: 'text', hint: 'ids of controls handed to the handler' }, { name: 'tabIndex', kind: 'int', hint: 'keyboard order for Tab (1, 2, 3 ...)' },
 ];
 const FOCUS: AttrSpec[] = [{ name: 'onFocus', kind: 'handler' }, { name: 'onBlur', kind: 'handler' }];
 const KEYS: AttrSpec[] = [{ name: 'onEnter', kind: 'handler', hint: 'the Enter key was pressed in the control' }, { name: 'onEscape', kind: 'handler' }];
@@ -258,6 +260,8 @@ export const ATTRS_BY_TAG: Record<string, AttrSpec[]> = {
   Menu: [],
   ContextMenu: [{ name: 'name', kind: 'text', hint: 'used by contextMenu="..." on a control' }],
   MenuItem: [{ name: 'id', kind: 'text' }, { name: 'text', kind: 'text', hint: '&File: & marks the access key' }, { name: 'shortcut', kind: 'text', hint: 'Ctrl+S, Ctrl+Shift+N, F5, Delete ...' }, { name: 'onClick', kind: 'handler' }, { name: 'check', kind: 'bool', hint: 'a click flips the check mark' }, { name: 'checked', kind: 'bool' }, { name: 'enabled', kind: 'bool' }],
+  Image: [{ name: 'src', kind: 'text', hint: 'file; ~/ is the folder of appsettings.json' }, { name: 'fit', kind: 'enum', options: ['contain', 'stretch'] }, ...COMMON],
+  Chart: [{ name: 'type', kind: 'enum', options: ['bar', 'line', 'area'] }, { name: 'data', kind: 'text', hint: 'whole numbers: 3,5,2,8 or $Model.Name' }, ...COMMON],
   Link: [{ name: 'text', kind: 'text' }, { name: 'onClick', kind: 'handler' }, ...COMMON],
   GroupBox: [{ name: 'text', kind: 'text' }, ...COMMON],
   Separator: [...COMMON],

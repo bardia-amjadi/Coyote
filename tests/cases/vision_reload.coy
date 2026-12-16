@@ -1,0 +1,75 @@
+# VisionUI 1.20: hot reload (ReloadText, Reload from a file, ReloadJob) keeps model, handlers and design; a broken file rolls back.
+use "Standard"
+use "VisionUI"
+
+class Main : Window {
+    public constructor() {
+        here.Handle("Hit", (EventArgs e) : EventResults => here.Say("hit " + here.Model.Get("n")))
+    }
+    method Say(string t): EventResults {
+        Shell.PrintLine("  " + t)
+        return EventResults.Handled
+    }
+}
+
+string v1 = "<Window ns=\"T\" name=\"Main\"><Meta><Basic title=\"One\" width=\"300\" height=\"200\" /></Meta><StackPanel><Label id=\"l\" text=\"n = $Model.n\" /><Button id=\"b\" text=\"Hit\" onClick=\"Hit\" /></StackPanel></Window>"
+string v2 = "<Window ns=\"T\" name=\"Main\"><Meta><Basic title=\"Two\" width=\"300\" height=\"200\" /></Meta><StackPanel><Label id=\"l\" text=\"now $Model.n\" /><Button id=\"b\" text=\"Hit again\" onClick=\"Hit\" /><Label id=\"extra\" text=\"new control\" /></StackPanel></Window>"
+var builder = ApplicationBuilder.Create()
+builder.Configuration.SetupText("{ \"Targeting\": { \"Platform\": \"Windows\" }, \"Logging\": { \"Level\": \"None\" } }")
+var app = builder.Build()
+var w = new Main()
+w.Model.Set("n", 5)
+string dir = Environment.Get("TMPDIR")
+if (dir == "") { dir = Environment.Get("TEMP") }
+if (dir == "") { dir = "/tmp" }
+string path = Path.Combine(dir, "vision-reload-test.xml")
+File.WriteAllText(path, v1)
+app.Map(path, w)
+app.Prepare()
+Shell.PrintLine("title: " + w.Title)
+Shell.PrintLine(w.Dump())
+w.Find("b")!.Click()
+app.Run()
+
+Shell.PrintLine("reload with new text: '" + w.ReloadText(v2) + "'")
+Shell.PrintLine("title: " + w.Title)
+Shell.PrintLine(w.Dump())
+w.Find("b")!.Click()
+app.Run()
+
+# the design chosen at run time survives a reload
+w.SetDesign("Dark")
+w.ReloadText(v1)
+Shell.PrintLine("design after reload: " + w.DesignName)
+
+# broken files: the old window stays
+string bad1 = "<Window ns=\"T\" name=\"Main\"><StackPanel><Label text=\"x\"></StackPanel></Window>"
+string bad2 = "<Window ns=\"T\" name=\"Main\"><StackPanel><Label id=\"ok\" text=\"fine\" /><Wombat /></StackPanel></Window>"
+Shell.PrintLine("bad xml -> " + w.ReloadText(bad1).Replace(path, "<file>"))
+Shell.PrintLine("bad element -> " + w.ReloadText(bad2).Replace(path, "<file>"))
+Shell.PrintLine("still there: " + w.Find("b")!.Text + " / title " + w.Title)
+w.Find("b")!.Click()
+app.Run()
+
+# from the file, and the file watcher job
+File.WriteAllText(path, v2)
+Shell.PrintLine("Reload(): '" + w.Reload() + "' -> " + w.Find("b")!.Text)
+File.WriteAllText(path, v1)
+w.Start(new ReloadJob(path, 5), "", "")
+File.WriteAllText(path, v2)
+int spins = 0
+while (w.Find("extra") == null && spins < 400) {
+    app.RunJobs(5)
+    Time.Sleep(5)
+    spins = spins + 1
+}
+Shell.PrintLine("watcher rebuilt the window: " + (w.Find("extra") != null))
+File.WriteAllText(path, "<Window ns=\"T\" name=\"Main\"><Oops></Window>")
+spins = 0
+while (spins < 40) {
+    app.RunJobs(5)
+    Time.Sleep(5)
+    spins = spins + 1
+}
+Shell.PrintLine("after a broken save the window is: " + w.Find("b")!.Text)
+File.Delete(path)

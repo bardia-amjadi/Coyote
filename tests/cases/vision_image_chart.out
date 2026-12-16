@@ -1,0 +1,18 @@
+parsed 4 values, last 8
+Chart: 'x' is not a whole number (data="3,5,2")
+bar: 6198 bytes, header BM, width 64, height 32, bits 24, drawn pixels true
+line: 6198 bytes, header BM, width 64, height 32, bits 24, drawn pixels true
+area: 6198 bytes, header BM, width 64, height 32, bits 24, drawn pixels true
+Chart: type must be bar, line or area, not 'pie'
+window "I" 400x400 design=Default
+  stack vertical
+    stack vertical
+      image "missing/logo.png" visible bounds=12,12,64,48 id=logo tooltip="The logo"
+      image "chart:line" visible bounds=12,68,200,100 id=sales tooltip="Sales per month" style=0,0,12986408,-1,0,0
+      image "chart:bar" visible bounds=12,176,320,160 id=plain
+
+chart file exists: true, size 60054
+redrawn after the data changed, size 60054
+chart bound to design colors redraws: true
+tooltip read back: The logo
+bad.xml: line 1: a <Chart> type must be bar, line or area, not 'pie'

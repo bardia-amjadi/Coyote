@@ -148,6 +148,26 @@ function Ctl({ n, parent, cx }: { n: VNode; parent: VNode | null; cx: Ctx }) {
         </div>
       );
     }
+    case 'Image':
+      return <div className={`${cls} vbox`} style={{ ...field, width: numAttr(a('width'), 96), height: numAttr(a('height'), 96), justifyContent: 'center', color: dz.muted, fontSize: 11, ...base }} title={a('src') ?? ''} {...dnd}>image</div>;
+    case 'Chart': {
+      const vals = (a('data') ?? '').split(/[ ,]+/).map((x) => Number(x)).filter((x) => Number.isFinite(x));
+      const w = numAttr(a('width'), 320), h = numAttr(a('height'), 160);
+      const lo = Math.min(0, ...vals), hi = Math.max(1, ...vals), span = hi - lo || 1;
+      const yOf = (v: number) => 8 + (h - 16) * (1 - (v - lo) / span);
+      const kind = a('type') ?? 'bar';
+      const stroke = color(a('color')) ?? dz.accent;
+      const pts = vals.map((v, i) => [vals.length < 2 ? w / 2 : 8 + (i * (w - 16)) / (vals.length - 1), yOf(v)]);
+      return (
+        <div className={`${cls}`} style={{ ...base }} {...dnd}>
+          <svg width={w} height={h} style={{ background: dz.bg, border: `1px solid ${border}` }}>
+            {kind === 'bar' && vals.map((v, i) => { const sl = (w - 16) / vals.length; return <rect key={i} x={8 + i * sl + sl * 0.15} y={Math.min(yOf(v), yOf(0))} width={sl * 0.7} height={Math.abs(yOf(v) - yOf(0))} fill={stroke} />; })}
+            {kind === 'area' && pts.length > 1 && <polygon points={[...pts.map((p) => p.join(',')), `${pts[pts.length - 1][0]},${yOf(0)}`, `${pts[0][0]},${yOf(0)}`].join(' ')} fill={stroke} opacity={0.3} />}
+            {kind !== 'bar' && pts.length > 1 && <polyline points={pts.map((p) => p.join(',')).join(' ')} fill="none" stroke={stroke} strokeWidth={2} />}
+          </svg>
+        </div>
+      );
+    }
     case 'Link':
       return <div className={`${cls} vtext`} style={{ color: color(a('color')) ?? dz.accent, textDecoration: 'underline', ...base }} {...dnd}>{shown}</div>;
     case 'GroupBox':

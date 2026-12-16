@@ -25,6 +25,10 @@ public class Window {
     hidden field XmlNode? definition = null
     hidden field string source = ""
     hidden field Design design = new Design()
+    hidden field string designOverride = ""      # set by SetDesign: kept when the window file is reloaded
+    hidden field boolean recording = false
+    hidden field boolean fromKey = false
+    hidden field array<string> recorded = new array<string>(0)
     hidden field array<StylePack> usedPacks = new array<StylePack>(0)
     hidden field array<ComponentDef> usedComponents = new array<ComponentDef>(0)
     hidden field Control? root = null
@@ -107,10 +111,11 @@ public class Window {
         return 0
     }
 
-    # A color attribute: #RGB, #RRGGBB or a design color (accent, foreground, background, muted, surface, white, black). -1 = not set.
-    hidden method ParseColor(XmlNode x, string attr): int {
-        string v = x.Attr(attr, "").Trim().Lower()
-        if (v == "") { return -1 }
+    hidden method IsRole(string v): boolean {
+        return v == "accent" || v == "foreground" || v == "fg" || v == "background" || v == "bg" || v == "muted" || v == "surface" || v == "secondary" || v == "secondarytext" || v == "success" || v == "danger" || v == "warning" || v == "info"
+    }
+    # The color a design gives to a role name (-1 = the system's).
+    hidden method RoleColor(string v): int {
         if (v == "accent") { return design.Accent }
         if (v == "foreground" || v == "fg") { return design.Foreground }
         if (v == "background" || v == "bg") { return design.Background }
@@ -122,6 +127,19 @@ public class Window {
         if (v == "danger") { return design.Danger }
         if (v == "warning") { return design.Warning }
         if (v == "info") { return design.Info }
+        return -1
+    }
+    hidden method RoleOf(XmlNode x, string attr): string {
+        string v = x.Attr(attr, "").Trim().Lower()
+        if (IsRole(v)) { return v }
+        return ""
+    }
+
+    # A color attribute: #RGB, #RRGGBB or a design color (accent, foreground, background, muted, surface, white, black). -1 = not set.
+    hidden method ParseColor(XmlNode x, string attr): int {
+        string v = x.Attr(attr, "").Trim().Lower()
+        if (v == "") { return -1 }
+        if (IsRole(v)) { return RoleColor(v) }
         if (v == "white") { return 0xFFFFFF }
         if (v == "black") { return 0 }
         int n = length(v)
@@ -401,7 +419,9 @@ public class Window {
         else if (n == "WrapPanel") { c.Kind = "wrap" }
         else if (n == "Spacer") { c.Kind = "spacer" }
         else if (n == "Heading" || n == "Badge") { c.Kind = "label" }
-        else { throw source + ": line " + x.Line + ": unknown element <" + n + "> (controls: Label, Heading, Badge, Button, TextBox, TextArea, PasswordBox, NumberBox, DatePicker, TimePicker, CheckBox, RadioButton, ToggleButton, Slider, ProgressBar, ComboBox, ListBox, Table, Tree, Tabs, Link, Separator, Spacer; layout: StackPanel, Card, Panel, Toolbar, StatusBar, Grid, DockPanel, WrapPanel, SplitPanel, GroupBox)" }
+        else if (n == "Image") { c.Kind = "image" }
+        else if (n == "Chart") { c.Kind = "image" }
+        else { throw source + ": line " + x.Line + ": unknown element <" + n + "> (controls: Label, Heading, Badge, Button, TextBox, TextArea, PasswordBox, NumberBox, DatePicker, TimePicker, CheckBox, RadioButton, ToggleButton, Slider, ProgressBar, ComboBox, ListBox, Table, Tree, Tabs, Link, Image, Chart, Separator, Spacer; layout: StackPanel, Card, Panel, Toolbar, StatusBar, Grid, DockPanel, WrapPanel, SplitPanel, GroupBox)" }
         c.Id = x.Attr("id", "")
         c.TextTemplate = x.Attr("text", x.Text)
         c.VisibleTemplate = x.Attr("visible", "true")
@@ -422,6 +442,18 @@ public class Window {
         c.DialogResult = Int(x, "dialogResult", -1)
         if (c.DialogResult >= 0 && c.Kind != "button") { throw source + ": line " + x.Line + ": dialogResult belongs on a <Button>" }
         c.CheckHandler = x.Attr("onCheck", "")
+        if (n == "Image") {
+            c.TextTemplate = x.Attr("src", "")
+            c.ImageFit = x.Attr("fit", "contain").Lower()
+            if (c.ImageFit != "contain" && c.ImageFit != "stretch") { throw source + ": line " + x.Line + ": fit must be contain or stretch, not '" + c.ImageFit + "'" }
+        }
+        if (n == "Chart") {
+            c.ChartKind = x.Attr("type", "bar").Lower()
+            if (c.ChartKind != "bar" && c.ChartKind != "line" && c.ChartKind != "area") { throw source + ": line " + x.Line + ": a <Chart> type must be bar, line or area, not '" + c.ChartKind + "'" }
+            c.ChartData = x.Attr("data", "")
+            c.TextTemplate = ""
+            c.ImageFit = "stretch"
+        }
         c.UncheckHandler = x.Attr("onUncheck", "")
         c.ValueTemplate = x.Attr("value", x.Attr("selected", "0"))
         if (c.Kind == "combobox" || c.Kind == "listbox") { c.ValueTemplate = x.Attr("value", x.Attr("selected", "-1")) }
@@ -518,6 +550,10 @@ public class Window {
         string w = x.Attr("width", "")
         if (w == "stretch") { c.WidthSpec = -1 } else { c.WidthSpec = Int(x, "width", 0) }
         c.HeightSpec = Int(x, "height", 0)
+        if (n == "Image" || n == "Chart") {
+            if (c.WidthSpec == 0) { if (n == "Chart") { c.WidthSpec = 320 } else { c.WidthSpec = 96 } }
+            if (c.HeightSpec == 0) { if (n == "Chart") { c.HeightSpec = 160 } else { c.HeightSpec = 96 } }
+        }
         c.Spacing = Int(x, "spacing", -1)
         c.FontSize = Int(x, "fontSize", 0)
         c.Bold = x.Attr("bold", "false").Lower() == "true"
@@ -538,10 +574,13 @@ public class Window {
         c.MiddleV = va == "middle" || va == "center"
         c.Color = ParseColor(x, "color")
         c.Background = ParseColor(x, "background")
+        c.ColorRole = RoleOf(x, "color")
+        c.BackgroundRole = RoleOf(x, "background")
+        c.Tooltip = x.Attr("tooltip", "")
         string look = x.Attr("style", "").Lower()
         if (look == "secondary" && c.Kind == "button") {
-            if (c.Background < 0) { c.Background = design.Secondary }
-            if (c.Color < 0) { c.Color = design.SecondaryText }
+            if (c.Background < 0) { c.Background = design.Secondary; c.BackgroundRole = "secondary" }
+            if (c.Color < 0) { c.Color = design.SecondaryText; c.ColorRole = "secondarytext" }
         }
         if (n == "Heading") {
             int lv = Int(x, "level", 1)
@@ -551,7 +590,7 @@ public class Window {
             }
         }
         if (n == "Badge") {
-            if (c.Background < 0) { c.Background = design.Accent }
+            if (c.Background < 0) { c.Background = design.Accent; c.BackgroundRole = "accent" }
             if (c.Color < 0) { c.Color = 0xFFFFFF }
             c.Bold = true
             c.Align = "center"
@@ -560,7 +599,7 @@ public class Window {
         }
         if (n == "TextArea" && c.HeightSpec == 0) { c.HeightSpec = Int(x, "rows", 5) * 18 + 12 }
         if (n == "Toolbar" || n == "StatusBar") {
-            if (c.Background < 0) { c.Background = design.Surface }
+            if (c.Background < 0) { c.Background = design.Surface; c.BackgroundRole = "surface" }
             if (c.Align == "") { c.Align = "stretch" }
         }
         string att = x.Attr("attach", "")
@@ -575,14 +614,14 @@ public class Window {
             if (n == "Toolbar" || n == "StatusBar") { defOrient = "horizontal" }
             c.Vertical = x.Attr("orientation", defOrient).Lower() != "horizontal"
             if (n == "Card") {
-                if (c.Background < 0) { c.Background = design.Surface }
+                if (c.Background < 0) { c.Background = design.Surface; c.BackgroundRole = "surface" }
                 if (c.PL < 0) { SetPadding(c, design.Padding) }
             }
             if (n == "Toolbar" || n == "StatusBar") {
                 if (c.PL < 0) { SetPadding(c, 6) }
             }
             if (c.PL < 0) { SetPadding(c, 0) }
-            if (c.Background >= 0) {
+            if (c.Background >= 0 || c.BackgroundRole != "") {
                 # a panel control behind the children (they are created after it, so they sit on top)
                 c.Handle = UiHost.ControlCreate(NativeId, "panel", "")
                 UiHost.ControlSetStyle(c.Handle, 0, false, -1, c.Background, 0, 0)
@@ -652,22 +691,55 @@ public class Window {
     public method Realize() {
         if (Built) { return }
         if (definition == null) { throw "VisionUI: this window has no window file (use app.Map(path, window))" }
+        ReadMeta(true)
+        NativeId = UiHost.WindowCreate(Title, Width, Height)
+        BuildBody()
+        Refresh()
+        UiHost.WindowShow(NativeId)
+        if (length(loadHandler) > 0) {
+            var le = new EventArgs()
+            le.Sender = here
+            le.Name = "load"
+            Invoke(loadHandler, le)
+            Refresh()
+        }
+        timerLast = Time.UptimeMs()
+        if (length(shownHandler) > 0) {
+            var se = new EventArgs()
+            se.Sender = here
+            se.Name = "shown"
+            Invoke(shownHandler, se)
+            Refresh()
+        }
+    }
+
+    # <Meta>: title, size and the imported designs / styles / components.
+    hidden method ReadMeta(boolean sizes) {
         XmlNode x = definition!
         design = Designs.Find("VisionUI.Packages.Designs.Default")
+        usedPacks = new array<StylePack>(0)
+        usedComponents = new array<ComponentDef>(0)
         Title = XmlName
         XmlNode? meta = x.Child("Meta")
         if (meta != null) {
             XmlNode? basic = meta!.Child("Basic")
             if (basic != null) {
                 Title = basic!.Attr("title", Title)
-                Width = Int(basic!, "width", Width)
-                Height = Int(basic!, "height", Height)
+                if (sizes) {
+                    Width = Int(basic!, "width", Width)
+                    Height = Int(basic!, "height", Height)
+                }
             }
             in (var m of meta!.Children) {
                 if (m.Name == "Import") { DoImport(m) }
             }
         }
-        NativeId = UiHost.WindowCreate(Title, Width, Height)
+        if (designOverride != "") { design = Designs.Find(designOverride) }
+    }
+
+    # Creates the controls of the window file inside the native window.
+    hidden method BuildBody() {
+        XmlNode x = definition!
         UiHost.WindowSetTheme(NativeId, design.Background, design.Foreground, design.Accent, design.FontName, design.FontSize)
         var r = new Control()
         r.Owner = here
@@ -703,23 +775,6 @@ public class Window {
                 App!.Log.Warn("window " + XmlName + ": the window file names handlers that are not registered: " + missing.Join(", ") + " (add Handle(\"name\", ...) in the constructor, or override OnEvent)")
             }
         }
-        Refresh()
-        UiHost.WindowShow(NativeId)
-        if (length(loadHandler) > 0) {
-            var le = new EventArgs()
-            le.Sender = here
-            le.Name = "load"
-            Invoke(loadHandler, le)
-            Refresh()
-        }
-        timerLast = Time.UptimeMs()
-        if (length(shownHandler) > 0) {
-            var se = new EventArgs()
-            se.Sender = here
-            se.Name = "shown"
-            Invoke(shownHandler, se)
-            Refresh()
-        }
     }
 
     # The control with this id (id="..." in the window file), or null.
@@ -741,6 +796,7 @@ public class Window {
         if (!Built || Closed) { return }
         in (var c of all) { c.Sync() }
         Layout()
+        in (var ch of all) { if (ch.ChartKind != "") { ch.Sync() } }
     }
 
     hidden method DefaultHeight(Control c): int {
@@ -1383,6 +1439,7 @@ public class Window {
         } else {
             handlerName = c.ClickHandler
         }
+        if (recording) { RecordEvent(kind, c, e) }
         if (length(handlerName) == 0) {
             if (kind == "click" && c.DialogResult >= 0) { CloseWith(c.DialogResult) }
             Refresh()
@@ -1399,6 +1456,7 @@ public class Window {
 
     # A key press in a control (code: the virtual-key code).
     public method RaiseKey(Control c, int code) {
+        if (recording && (code == 13 || code == 27 || code == 9)) { RecordCall(c, "PressKey(" + code + ")") }
         boolean winEnter = code == 13 && length(c.EnterHandler) == 0 && length(winEnterHandler) > 0
         boolean winEscape = code == 27 && length(c.EscapeHandler) == 0 && length(winEscapeHandler) > 0
         if (code == 9) { Focused = c; if (TabNext(c, false)) { Refresh() } }
@@ -1414,7 +1472,9 @@ public class Window {
                 ke.Key = code
                 Invoke(c.KeyHandler, ke)
             }
+            fromKey = true
             Raise("click", pressed!)
+            fromKey = false
             return
         }
         if (length(c.KeyHandler) == 0 && !(code == 13 && length(c.EnterHandler) > 0) && !(code == 27 && length(c.EscapeHandler) > 0) && !winEnter && !winEscape) { return }
@@ -1730,6 +1790,169 @@ public class Window {
         return list
     }
 
+    # ---- 1.20: runtime design, animation, test recorder, hot reload, images and charts ----
+
+    public property string DesignName { get { return design.Name } }
+
+    # Switches the design (Default, Material, Dark, Light, ... or VisionUI.Designs.Dark) of the open window: colors, font and accent.
+    # Controls that took a color from the design (accent, surface, muted, ...) get the new one; fixed colors (#RRGGBB) stay.
+    # Spacing and heights of the first design are kept. The choice also survives Reload().
+    public method SetDesign(string name) {
+        if (!Built) { throw "Window.SetDesign: the window is not open yet" }
+        string full = name
+        if (name.StartsWith("VisionUI.Designs.")) { full = "VisionUI.Packages.Designs." + name.Substring(17, name.Length() - 17) }
+        else if (!name.StartsWith("VisionUI.")) { full = "VisionUI.Packages.Designs." + name }
+        design = Designs.Find(full)
+        designOverride = full
+        UiHost.WindowSetTheme(NativeId, design.Background, design.Foreground, design.Accent, design.FontName, design.FontSize)
+        in (var c of all) {
+            if (c.ColorRole != "") { c.Color = RoleColor(c.ColorRole) }
+            if (c.BackgroundRole != "") { c.Background = RoleColor(c.BackgroundRole) }
+            PushStyle(c)
+        }
+        Refresh()
+    }
+
+    hidden method PushStyle(Control c) {
+        if (c.Handle == 0 || c.Kind == "tabs") { return }
+        if (c.Kind == "stack" || c.Kind == "wrap" || c.Kind == "grid" || c.Kind == "dock") {
+            UiHost.ControlSetStyle(c.Handle, 0, false, -1, c.Background, 0, 0)
+            return
+        }
+        if (c.FontSize > 0 || c.Bold || c.Color >= 0 || c.Background >= 0 || c.Align != "" || c.MiddleV || c.ColorRole != "" || c.BackgroundRole != "") {
+            int a = 0
+            if (c.Align == "center") { a = 1 } else if (c.Align == "right") { a = 2 }
+            int vm = 0
+            if (c.MiddleV) { vm = 1 }
+            UiHost.ControlSetStyle(c.Handle, c.FontSize, c.Bold, c.Color, c.Background, a, vm)
+        }
+    }
+
+    # Changes width, height or value (progress / slider) of a control step by step: prop = "width" | "height" | "value";
+    # easing = linear, easeIn, easeOut or easeInOut. doneHandler ("" = none) is called when it ends. Returns the job (Cancel() stops it).
+    public method Animate(Control c, string prop, int a0, int a1, int ms, string easing, string doneHandler): Job {
+        var a = new Animation(c, prop, a0, a1, ms, easing)
+        a.Name = "animate " + prop
+        Start(a, "", doneHandler)
+        return a
+    }
+
+    # Test recorder: StartRecording(), then use the window (or drive it with Click/Type ...), StopRecording() returns the steps as Coyote
+    # code, one line per step, e.g.  win.Find("save")!.Click()   (controls without an id are noted as comments).
+    public method StartRecording() {
+        recording = true
+        recorded = new array<string>(0)
+    }
+    public method StopRecording(): string {
+        recording = false
+        return recorded.Join("\n")
+    }
+    public property boolean Recording { get { return recording } }
+    public property int RecordedSteps { get { return recorded.length } }
+    public method RecordStep(string line) {
+        if (recording) { recorded.push(line) }
+    }
+    hidden method Quoted(string t): string {
+        return "\"" + t.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\""
+    }
+    hidden method RecordCall(Control c, string call) {
+        if (c.Id == "") { RecordStep("# " + c.Kind + " at line " + c.Line + " has no id: " + call) }
+        else { RecordStep("win.Find(" + Quoted(c.Id) + ")!." + call) }
+    }
+    hidden method RecordEvent(string kind, Control c, EventArgs e) {
+        if (fromKey) { return }
+        boolean tick = c.Kind == "checkbox" || c.Kind == "toggle" || c.Kind == "radio"
+        if (kind == "click") {
+            if (!tick) { RecordCall(c, "Click()") }
+        } else if (kind == "dblclick") {
+            RecordCall(c, "DoubleClick()")
+        } else if (kind == "change") {
+            if (tick) { RecordCall(c, "Click()") }
+            else if (c.Kind == "slider" || c.Kind == "combobox" || c.Kind == "listbox" || c.Kind == "table" || c.Kind == "tree" || c.Kind == "tabs") { RecordCall(c, "Select(" + e.Index + ")") }
+            else { RecordCall(c, "Type(" + Quoted(e.Value) + ")") }
+        }
+    }
+
+    # ---- hot reload: the window file is read again and the controls are built again (the model, the handlers and the design stay) ----
+
+    public property string SourcePath { get { return source } }
+
+    # Builds the window from this XML text. Returns "" or the error; on an error the window keeps (rebuilds) the old definition.
+    public method ReloadText(string xml): string {
+        if (!Built || Closed) { throw "Window.Reload: the window is not open" }
+        XmlNode? fresh = null
+        try { fresh = Xml.Parse(xml, source) } catch (ex) { return ex.Message }
+        XmlNode old = definition!
+        string err = Rebuild(fresh!)
+        if (err == "") { return "" }
+        string back = Rebuild(old)
+        if (back != "") { return err + " (and the old window could not be restored: " + back + ")" }
+        return err
+    }
+    # Reads the window file again (see ReloadText).
+    public method Reload(): string {
+        if (!File.Exists(source)) { return "the window file '" + source + "' does not exist" }
+        return ReloadText(File.ReadAllText(source))
+    }
+    hidden method Rebuild(XmlNode def): string {
+        try {
+            Define(def, source)
+            UiHost.WindowReset(NativeId)
+            all = new array<Control>(0)
+            root = null
+            menuBar = new array<MenuEntry>(0)
+            contextRoots = new array<MenuEntry>(0)
+            menuItems = new array<MenuEntry>(0)
+            Focused = null
+            Built = false
+            ReadMeta(false)
+            UiHost.WindowSetTitle(NativeId, Title)
+            BuildBody()
+            Refresh()
+            return ""
+        } catch (ex) {
+            return ex.Message
+        }
+        return ""
+    }
+
+    # ---- images and charts ----
+
+    # "~/pictures/a.png" is relative to the folder of appsettings.json; other paths are used as they are.
+    public method ResolvePath(string p): string {
+        if (App != null && (p.StartsWith("~/") || p.StartsWith("~\\")) && App!.Configuration.BaseDirectory != "") {
+            return Path.Combine(App!.Configuration.BaseDirectory, p.Substring(2, p.Length() - 2))
+        }
+        return p
+    }
+    public method ChartBackground(Control c): int {
+        if (c.Background >= 0) { return c.Background }
+        if (design.Background >= 0) { return design.Background }
+        return 0xFFFFFF
+    }
+    public method ChartAccent(Control c): int {
+        if (c.ColorRole != "") {
+            int v = RoleColor(c.ColorRole)
+            if (v >= 0) { return v }
+        }
+        if (c.Color >= 0) { return c.Color }
+        if (design.Accent >= 0) { return design.Accent }
+        return 0x2F6FD6
+    }
+    public method ChartGrid(int bg): int {
+        int lum = (((bg >> 16) & 255) + ((bg >> 8) & 255) + (bg & 255)) / 3
+        if (lum < 128) { return 0x444444 }
+        return 0xDDDDDD
+    }
+    public method ChartPath(Control c): string {
+        string dir = Environment.Get("TEMP")
+        if (dir == "") { dir = Environment.Get("TMPDIR") }
+        if (dir == "") { dir = "/tmp" }
+        string part = c.Id
+        if (part == "") { part = "line" + c.Line }
+        return Path.Combine(dir, "vision-" + XmlName + "-" + part + ".bmp")
+    }
+
     # Starts a background job; progressHandler / doneHandler are handler names (like onClick="...") or "".
     public method Start(Job j, string progressHandler, string doneHandler) {
         if (App == null) { throw "Window.Start: the window is not mapped to an application yet" }
@@ -1806,12 +2029,15 @@ public class Window {
         if (c.Kind == "spacer") { return pad + "spacer weight=" + c.Weight + " size=" + c.MW + "x" + c.MH + "\n" }
         string vis = "visible"
         if (!c.NativeVisible) { vis = "hidden" }
-        s = pad + c.Kind + " \"" + c.TextNow() + "\" " + vis + " bounds=" + UiHost.ControlBounds(c.Handle).Replace(" ", ",")
+        string shownText = c.TextNow()
+        if (c.ChartKind != "") { shownText = "chart:" + c.ChartKind }
+        s = pad + c.Kind + " \"" + shownText + "\" " + vis + " bounds=" + UiHost.ControlBounds(c.Handle).Replace(" ", ",")
         if (c.Kind == "progress" || c.Kind == "slider") { s = s + " value=" + c.Value + " range=" + c.Min + ".." + c.Max }
         if (c.Kind == "combobox" || c.Kind == "listbox" || c.Kind == "tree") { s = s + " selected=" + c.Value + " items=" + c.ItemList.Join("|").Replace("\t", ">") }
         if (c.Kind == "table") { s = s + " selected=" + c.Value + " columns=" + c.Columns.Join("|").Replace("\t", ":") + " rows=" + c.ItemList.Join("|").Replace("\t", ",") }
         if (c.Kind == "radio" && c.Group != "") { s = s + " group=" + c.Group }
         if (c.Id != "") { s = s + " id=" + c.Id }
+        if (c.Tooltip != "") { s = s + " tooltip=\"" + UiHost.ControlTooltip(c.Handle) + "\"" }
         if (c.FontSize > 0 || c.Bold || c.Color >= 0 || c.Background >= 0 || c.Align != "" || c.MiddleV) { s = s + " style=" + UiHost.ControlStyle(c.Handle).Replace(" ", ",") }
         return s + "\n"
     }

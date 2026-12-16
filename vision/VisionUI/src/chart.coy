@@ -1,0 +1,181 @@
+# VisionUI: charts. <Chart type="bar|line|area" data="3,5,2,8" color="accent" /> draws a small chart into a 24-bit BMP file
+# and shows it in an image control. Chart.Render does the drawing (whole numbers only), so it also works without any window.
+use "Standard"
+
+public class Chart {
+    # "3, 5 ,2" (commas or spaces) -> 3, 5, 2. Anything that is not a whole number throws.
+    public shared method Parse(string text): array<int> {
+        var r = new array<int>(0)
+        in (var part of text.Replace(",", " ").Split(" ")) {
+            string t = part.Trim()
+            if (t.length > 0) {
+                try { r.push(int(t)) } catch (e) { throw "Chart: '" + t + "' is not a whole number (data=\"3,5,2\")" }
+            }
+        }
+        return r
+    }
+
+    hidden shared method Le32(array<byte> b, int off, int v) {
+        b[off] = byte(v & 255)
+        b[off + 1] = byte((v >> 8) & 255)
+        b[off + 2] = byte((v >> 16) & 255)
+        b[off + 3] = byte((v >> 24) & 255)
+    }
+
+    hidden shared method Put(array<byte> b, int rowSize, int w, int h, int x, int y, int rgb) {
+        if (x < 0 || y < 0 || x >= w || y >= h) { return }
+        int o = 54 + (h - 1 - y) * rowSize + x * 3
+        b[o] = byte(rgb & 255)
+        b[o + 1] = byte((rgb >> 8) & 255)
+        b[o + 2] = byte((rgb >> 16) & 255)
+    }
+
+    hidden shared method Mix(int a, int b, int percentB): int {
+        int r = ((a >> 16) & 255) * (100 - percentB) / 100 + ((b >> 16) & 255) * percentB / 100
+        int g = ((a >> 8) & 255) * (100 - percentB) / 100 + ((b >> 8) & 255) * percentB / 100
+        int bl = (a & 255) * (100 - percentB) / 100 + (b & 255) * percentB / 100
+        return r * 65536 + g * 256 + bl
+    }
+
+    hidden shared method Line(array<byte> buf, int rowSize, int w, int h, int x0, int y0, int x1, int y1, int rgb) {
+        int dx = x1 - x0
+        if (dx < 0) { dx = -dx }
+        int dy = y1 - y0
+        if (dy < 0) { dy = -dy }
+        int sx = 1
+        if (x0 > x1) { sx = -1 }
+        int sy = 1
+        if (y0 > y1) { sy = -1 }
+        int err = dx - dy
+        int x = x0
+        int y = y0
+        int guard = 0
+        while (guard < 100000) {
+            guard = guard + 1
+            Put(buf, rowSize, w, h, x, y, rgb)
+            Put(buf, rowSize, w, h, x, y + 1, rgb)
+            if (x == x1 && y == y1) { break }
+            int e2 = 2 * err
+            if (e2 > -dy) { err = err - dy; x = x + sx }
+            if (e2 < dx) { err = err + dx; y = y + sy }
+        }
+    }
+
+    # The BMP file (bytes) of a chart. Colors are 0xRRGGBB. kind: bar, line or area.
+    public shared method Render(string kind, array<int> values, int w, int h, int background, int color, int grid): array<byte> {
+        if (kind != "bar" && kind != "line" && kind != "area") { throw "Chart: type must be bar, line or area, not '" + kind + "'" }
+        if (w < 16 || h < 16 || w > 2000 || h > 2000) { throw "Chart: the size must be between 16 and 2000 pixels" }
+        int rowSize = (w * 3 + 3) / 4 * 4
+        int total = 54 + rowSize * h
+        var b = new array<byte>(total)
+        b[0] = byte(66)
+        b[1] = byte(77)
+        Le32(b, 2, total)
+        Le32(b, 10, 54)
+        Le32(b, 14, 40)
+        Le32(b, 18, w)
+        Le32(b, 22, h)
+        b[26] = byte(1)
+        b[28] = byte(24)
+        Le32(b, 34, rowSize * h)
+        int y = 0
+        while (y < h) {
+            int x = 0
+            int o = 54 + y * rowSize
+            while (x < w) {
+                b[o] = byte(background & 255)
+                b[o + 1] = byte((background >> 8) & 255)
+                b[o + 2] = byte((background >> 16) & 255)
+                o = o + 3
+                x = x + 1
+            }
+            y = y + 1
+        }
+        int n = values.length
+        if (n == 0) { return b }
+        int left = 8
+        int top = 8
+        int pw = w - 16
+        int ph = h - 16
+        int lo = 0
+        int hi = 0
+        in (var v of values) {
+            if (v < lo) { lo = v }
+            if (v > hi) { hi = v }
+        }
+        if (hi == lo) { hi = lo + 1 }
+        int gi = 0
+        while (gi <= 4) {
+            int gy = top + ph * gi / 4
+            int gx = left
+            while (gx < left + pw) { Put(b, rowSize, w, h, gx, gy, grid); gx = gx + 1 }
+            gi = gi + 1
+        }
+        int zero = top + ph - (0 - lo) * ph / (hi - lo)
+        if (kind == "bar") {
+            int slot = pw / n
+            int bw = slot * 7 / 10
+            if (bw < 1) { bw = 1 }
+            int i = 0
+            while (i < n) {
+                int vy = top + ph - (values[i] - lo) * ph / (hi - lo)
+                int x0 = left + i * slot + (slot - bw) / 2
+                int ya = vy
+                int yb = zero
+                if (ya > yb) { ya = zero; yb = vy }
+                int yy = ya
+                while (yy <= yb) {
+                    int xx = x0
+                    while (xx < x0 + bw) { Put(b, rowSize, w, h, xx, yy, color); xx = xx + 1 }
+                    yy = yy + 1
+                }
+                i = i + 1
+            }
+        } else {
+            var px = new array<int>(n)
+            var py = new array<int>(n)
+            int i = 0
+            while (i < n) {
+                if (n == 1) { px[i] = left + pw / 2 } else { px[i] = left + i * (pw - 1) / (n - 1) }
+                py[i] = top + ph - (values[i] - lo) * ph / (hi - lo)
+                i = i + 1
+            }
+            if (kind == "area") {
+                int soft = Mix(background, color, 30)
+                int s = 0
+                while (s < n - 1) {
+                    int xa = px[s]
+                    int xb = px[s + 1]
+                    int xx = xa
+                    while (xx <= xb) {
+                        int ty = py[s]
+                        if (xb > xa) { ty = py[s] + (py[s + 1] - py[s]) * (xx - xa) / (xb - xa) }
+                        int ya = ty
+                        int yb = zero
+                        if (ya > yb) { ya = zero; yb = ty }
+                        int yy = ya
+                        while (yy <= yb) { Put(b, rowSize, w, h, xx, yy, soft); yy = yy + 1 }
+                        xx = xx + 1
+                    }
+                    s = s + 1
+                }
+            }
+            int k = 0
+            while (k < n - 1) {
+                Line(b, rowSize, w, h, px[k], py[k], px[k + 1], py[k + 1], color)
+                k = k + 1
+            }
+            int d = 0
+            while (d < n) {
+                int ox = -2
+                while (ox <= 2) {
+                    int oy = -2
+                    while (oy <= 2) { Put(b, rowSize, w, h, px[d] + ox, py[d] + oy, color); oy = oy + 1 }
+                    ox = ox + 1
+                }
+                d = d + 1
+            }
+        }
+        return b
+    }
+}

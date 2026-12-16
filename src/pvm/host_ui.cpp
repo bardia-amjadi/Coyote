@@ -34,6 +34,9 @@
 #include <commctrl.h>
 #include <commdlg.h>
 #include <shlobj.h>
+#include <objidl.h>
+#include <propidl.h>
+#include <gdiplus.h>
 #endif
 
 namespace pvm {
@@ -64,6 +67,8 @@ struct Ctl {
     std::vector<std::string> columns;           // table: "title\twidth" per column
     std::vector<void*> nodes;                   // tree (Windows): the HTREEITEM of every item
     std::vector<char> checks;                   // tree with check boxes: 0/1 per item
+    std::string tooltip;                         // controlSetTooltip
+    bool imageStretch = false;                   // image: stretch to the control instead of fitting inside (controlSetOption "imagestretch")
     bool checkboxes = false, hasContext = false; // controlSetOption: tree check boxes; the program shows its own context menu
     int x = 0, y = 0, w = 0, h = 0;
     // style (controlSetStyle): colors 0xRRGGBB or -1 = from the window theme; align 0 left 1 center 2 right; valign 0 top 1 middle
@@ -72,6 +77,7 @@ struct Ctl {
 #ifdef _WIN32
     HWND hwnd = nullptr;
     HFONT hfont = nullptr;  // own font when fontSize/bold are set (owned by the font cache)
+    HBITMAP hbmp = nullptr; // image: the bitmap shown (owned by the control)
 #endif
 };
 
@@ -92,6 +98,7 @@ struct Win {
     HFONT hfont = nullptr;
     HBRUSH bgBrush = nullptr;
     bool ownsFont = false;
+    HWND tip = nullptr;     // the tooltip window of this window
 #endif
 };
 
@@ -671,12 +678,44 @@ Value u_windowClientSize(const Args& a, HostContext&) {
     return Value::ofString(std::to_string(w.w) + " " + std::to_string(w.h));
 }
 
+#ifdef _WIN32
+// image: loads the file named by the control's text (GDI+), scales it into the control (fit inside, or stretched) and shows it.
+void refreshImage(Ctl& c) {
+    if (!c.hwnd || c.kind != "image") return;
+    static ULONG_PTR token = 0;
+    if (!token) { Gdiplus::GdiplusStartupInput in; Gdiplus::GdiplusStartup(&token, &in, nullptr); }
+    HBITMAP result = nullptr;
+    if (!c.text.empty() && c.w > 0 && c.h > 0) {
+        Gdiplus::Bitmap src(W(c.text).c_str());
+        if (src.GetLastStatus() == Gdiplus::Ok && src.GetWidth() > 0 && src.GetHeight() > 0) {
+            const int bw = px(c.w), bh = px(c.h);
+            Gdiplus::Bitmap dst(bw, bh, PixelFormat32bppARGB);
+            Gdiplus::Graphics g(&dst);
+            g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+            int dw = bw, dh = bh, dx = 0, dy = 0;
+            if (!c.imageStretch) {
+                const double sc = std::min(static_cast<double>(bw) / src.GetWidth(), static_cast<double>(bh) / src.GetHeight());
+                dw = std::max(1, static_cast<int>(src.GetWidth() * sc));
+                dh = std::max(1, static_cast<int>(src.GetHeight() * sc));
+                dx = (bw - dw) / 2;
+                dy = (bh - dh) / 2;
+            }
+            g.DrawImage(&src, dx, dy, dw, dh);
+            dst.GetHBITMAP(Gdiplus::Color(255, 255, 255, 255), &result);
+        }
+    }
+    SendMessageW(c.hwnd, STM_SETIMAGE, IMAGE_BITMAP, reinterpret_cast<LPARAM>(result));
+    if (c.hbmp) DeleteObject(c.hbmp);
+    c.hbmp = result;
+}
+#endif
+
 Value u_controlCreate(const Args& a, HostContext&) {
     Win& w = win(static_cast<int>(a[0].i));
     const std::string kind = a[1].s;
-    static const char* kKinds[] = {"label", "button", "textbox", "checkbox", "memo", "password", "radio", "progress", "slider", "combobox", "listbox", "separator", "panel", "groupbox", "link", "toggle", "number", "datepicker", "timepicker", "table", "tree", "tabs"};
+    static const char* kKinds[] = {"label", "button", "textbox", "checkbox", "memo", "password", "radio", "progress", "slider", "combobox", "listbox", "separator", "panel", "groupbox", "link", "toggle", "number", "datepicker", "timepicker", "table", "tree", "tabs", "image"};
     if (std::find_if(std::begin(kKinds), std::end(kKinds), [&](const char* k) { return kind == k; }) == std::end(kKinds))
-        throw HostError{"ui.controlCreate: unknown control kind '" + kind + "' (label, button, textbox, checkbox, memo, password, radio, progress, slider, combobox, listbox, separator, panel, groupbox, link, toggle, number, datepicker, timepicker, table, tree, tabs)"};
+        throw HostError{"ui.controlCreate: unknown control kind '" + kind + "' (label, button, textbox, checkbox, memo, password, radio, progress, slider, combobox, listbox, separator, panel, groupbox, link, toggle, number, datepicker, timepicker, table, tree, tabs, image)"};
     Ctl c;
     c.id = g_nextCtl++;
     c.win = w.id;
@@ -705,6 +744,7 @@ Value u_controlCreate(const Args& a, HostContext&) {
         else if (kind == "table") { cls = WC_LISTVIEWW; style |= WS_TABSTOP | WS_BORDER | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS; }
         else if (kind == "tree") { cls = WC_TREEVIEWW; style |= WS_TABSTOP | WS_BORDER | TVS_HASBUTTONS | TVS_HASLINES | TVS_LINESATROOT | TVS_SHOWSELALWAYS; }
         else if (kind == "tabs") { cls = WC_TABCONTROLW; style |= WS_TABSTOP | WS_CLIPSIBLINGS; }
+        else if (kind == "image") { style |= SS_BITMAP | SS_NOTIFY; }
         else if (kind == "memo") { cls = L"EDIT"; style |= WS_TABSTOP | WS_BORDER | WS_VSCROLL | ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL; }
         else if (kind == "password") { cls = L"EDIT"; style |= WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL | ES_PASSWORD; }
         else { cls = L"EDIT"; style |= WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL; }
@@ -784,7 +824,8 @@ Value u_controlSetText(const Args& a, HostContext&) {
                 st.wHour = static_cast<WORD>(hh); st.wMinute = static_cast<WORD>(mi); st.wSecond = 0; st.wMilliseconds = 0;
                 SendMessageW(c.hwnd, DTM_SETSYSTEMTIME, GDT_VALID, reinterpret_cast<LPARAM>(&st));
             }
-        } else SetWindowTextW(c.hwnd, W(c.text).c_str());
+        } else if (c.kind == "image") refreshImage(c);
+        else SetWindowTextW(c.hwnd, W(c.text).c_str());
         g_suppress = false;
     }
 #endif
@@ -855,6 +896,7 @@ Value u_controlSetBounds(const Args& a, HostContext&) {
         MoveWindow(c.hwnd, px(c.x), px(c.y), px(c.w), px(c.h) + (c.kind == "combobox" ? px(220) : 0), TRUE);
         InvalidateRect(parent, &old, TRUE);
         RedrawWindow(c.hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME);
+        if (c.kind == "image") refreshImage(c);
     }
 #endif
     return Value::none();
@@ -1188,6 +1230,58 @@ Value u_windowSetEnabled(const Args& a, HostContext&) {
     return Value::none();
 }
 
+// controlSetTooltip(ctl, text): the text shown when the mouse rests on the control ("" removes it).
+Value u_controlSetTooltip(const Args& a, HostContext&) {
+    Ctl& c = ctl(static_cast<int>(a[0].i));
+    c.tooltip = a[1].s;
+#ifdef _WIN32
+    if (c.hwnd) {
+        Win& w = win(c.win);
+        if (!w.tip) {
+            w.tip = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX, CW_USEDEFAULT, CW_USEDEFAULT,
+                                    CW_USEDEFAULT, CW_USEDEFAULT, w.hwnd, nullptr, GetModuleHandleW(nullptr), nullptr);
+        }
+        if (w.tip) {
+            std::wstring ws = W(c.tooltip);
+            TOOLINFOW ti{};
+            ti.cbSize = sizeof(ti);
+            ti.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+            ti.hwnd = w.hwnd;
+            ti.uId = reinterpret_cast<UINT_PTR>(c.hwnd);
+            ti.lpszText = ws.data();
+            SendMessageW(w.tip, TTM_DELTOOLW, 0, reinterpret_cast<LPARAM>(&ti));
+            if (!ws.empty()) SendMessageW(w.tip, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&ti));
+        }
+    }
+#endif
+    return Value::none();
+}
+
+Value u_controlTooltip(const Args& a, HostContext&) { return Value::ofString(ctl(static_cast<int>(a[0].i)).tooltip); }
+
+// windowReset(win): removes every control and the menu of a window (hot reload builds the controls again).
+Value u_windowReset(const Args& a, HostContext& ctx) {
+    const int id = static_cast<int>(a[0].i);
+    Win& w = win(id);
+    std::vector<int> ids;
+    for (auto& kv : g_ctls) if (kv.second.win == id) ids.push_back(kv.first);
+    for (int i : ids) {
+#ifdef _WIN32
+        Ctl& c = g_ctls[i];
+        if (c.hwnd) DestroyWindow(c.hwnd);
+        if (c.hbmp) DeleteObject(c.hbmp);
+#endif
+        g_ctls.erase(i);
+    }
+#ifdef _WIN32
+    if (w.tip) { DestroyWindow(w.tip); w.tip = nullptr; }
+#endif
+    Args none{a[0], Value::ofString("")};
+    u_windowSetMenu(none, ctx);
+    (void)w;
+    return Value::none();
+}
+
 // controlSetOption(ctl, name, value): "checkboxes" (tree: a check box on every node), "context" (the control reports a "context" event
 // instead of showing its own menu).
 Value u_controlSetOption(const Args& a, HostContext&) {
@@ -1206,8 +1300,13 @@ Value u_controlSetOption(const Args& a, HostContext&) {
 #endif
     } else if (name == "context") {
         c.hasContext = on;
+    } else if (name == "imagestretch") {
+        c.imageStretch = on;
+#ifdef _WIN32
+        refreshImage(c);
+#endif
     } else {
-        throw HostError{"ui.controlSetOption: unknown option '" + name + "' (checkboxes, context)"};
+        throw HostError{"ui.controlSetOption: unknown option '" + name + "' (checkboxes, context, imagestretch)"};
     }
     return Value::none();
 }
@@ -1467,6 +1566,9 @@ void registerUiHosts(HostRegistry& r) {
     add(r, "menuPopup", {I, S, I, I}, I, u_menuPopup);
     add(r, "windowSetEnabled", {I, B}, V, u_windowSetEnabled);
     add(r, "controlSetOption", {I, S, B}, V, u_controlSetOption);
+    add(r, "controlSetTooltip", {I, S}, V, u_controlSetTooltip);
+    add(r, "controlTooltip", {I}, S, u_controlTooltip);
+    add(r, "windowReset", {I}, V, u_windowReset);
     add(r, "treeChecked", {I, I}, B, u_treeChecked);
     add(r, "treeSetChecked", {I, I, B}, V, u_treeSetChecked);
     add(r, "simMenu", {I, I}, V, u_simMenu);

@@ -41,6 +41,14 @@ public class Control {
     public field string ContextHandler = ""      # onContext="Handler": the control was right-clicked
     public field boolean Checkboxes = false      # tree: a check box on every node
     public field array<boolean> Checks = new array<boolean>(0)   # tree check boxes by node index
+    public field string ColorRole = ""           # the design color the foreground was taken from (accent, muted, ...); SetDesign picks it again
+    public field string BackgroundRole = ""
+    public field string Tooltip = ""             # tooltip="...": shown when the mouse rests on the control
+    public field string ImageFit = "contain"     # image, chart: contain (keep the proportions) or stretch
+    public field string ChartKind = ""           # chart: bar, line or area ("" = not a chart)
+    public field string ChartData = ""           # chart: "3,5,2,8" (may be $Model.Name)
+    hidden field string shownTooltip = ""
+    hidden field string shownChart = ""
     public field int DialogResult = -1           # button: a click closes the dialog (Window.ShowDialog) with this result; -1 = no
     hidden field boolean shownOptions = false
     public field int Min = 0
@@ -334,13 +342,20 @@ public class Control {
             changed = true
         }
         if (ItemsTemplate != "") { PullItems() }
+        if (ChartKind != "") { PullChart() }
+        if (Handle != 0 && Tooltip != shownTooltip) {
+            shownTooltip = Tooltip
+            UiHost.ControlSetTooltip(Handle, Tooltip)
+        }
         if (Handle != 0 && !shownOptions) {
             shownOptions = true
             if (Kind == "tree" && Checkboxes) { UiHost.ControlSetOption(Handle, "checkboxes", true) }
             if (ContextMenu != "" || ContextHandler != "") { UiHost.ControlSetOption(Handle, "context", true) }
+            if (Kind == "image" && ImageFit == "stretch") { UiHost.ControlSetOption(Handle, "imagestretch", true) }
         }
         if (Handle != 0) {
             string t = TextNow()
+            if (Kind == "image" && ChartKind == "" && Owner != null) { t = Owner!.ResolvePath(t) }
             if (t != ShownText) {
                 ShownText = t
                 UiHost.ControlSetText(Handle, t)
@@ -381,6 +396,28 @@ public class Control {
             }
         }
         return changed
+    }
+
+    # Draws the chart into a BMP file (when its data, size or colors changed) and points the image at it.
+    hidden method PullChart() {
+        if (Owner == null) { return }
+        int w = BW
+        int h = BH
+        if (w <= 0) { w = WidthSpec }
+        if (h <= 0) { h = HeightSpec }
+        if (w <= 0) { w = 320 }
+        if (h <= 0) { h = 160 }
+        string data = Binding.Expand(ChartData, Owner!.Model)
+        int bg = Owner!.ChartBackground(here)
+        int fg = Owner!.ChartAccent(here)
+        string key = ChartKind + "|" + data + "|" + w + "x" + h + "|" + bg + "|" + fg
+        if (key == shownChart) { return }
+        shownChart = key
+        var bytes = Chart.Render(ChartKind, Chart.Parse(data), w, h, bg, fg, Owner!.ChartGrid(bg))
+        string file = Owner!.ChartPath(here)
+        File.WriteAllBytes(file, bytes)
+        TextTemplate = file
+        ShownText = "#changed#"
     }
 
     # The user typed into a text box: remember it, write it back to a bound $Model value.

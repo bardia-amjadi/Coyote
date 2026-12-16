@@ -55,3 +55,17 @@ Written in Coyote (`stdlib/Standard.Net/src/websocket.coy`), so the PVM and nati
 `ws://` only: **no `wss://`** (no TLS). Everything blocks with a timeout like the rest of `Standard.Net`; one thread means a client and a server in the same program must interleave:
 `WebSocket.Begin(url, ms)` sends the upgrade request, `listener.Accept(ms)` answers it, then `ws.Complete(ms)` reads the answer (this is what `tests/cases/net_websocket.coy` does). Includes `WebSocketCrypto.Sha1/Base64/AcceptKey`.
 
+
+## Router (1.20.0)
+
+`Router` sends `HttpListener` requests to handlers by verb and path pattern. Handlers are `fn(HttpRequest, RouteParams) : RouteResult`.
+
+```
+var router = new Router()
+router.Get("/hello/:name", (HttpRequest r, RouteParams p) : RouteResult => RouteResult.Text("Hello " + p.Get("name")))
+router.Post("/items", (HttpRequest r, RouteParams p) : RouteResult => RouteResult.Make(201, r.Body, "text/plain"))
+router.Get("/files/*", (HttpRequest r, RouteParams p) : RouteResult => RouteResult.Text(p.Get("*")))
+router.Serve(server, 1000, 0)     # answers requests until one wait of 1000 ms ends without a request; (…, 1000, 5) stops after 5 answers
+```
+
+`:name` matches one segment, a trailing `*` everything after it. An unknown path answers 404, a known path with another verb 405 with an `Allow` header, a handler that throws 500. `router.Dispatch(request)` returns the `RouteResult` without a socket (useful in tests). `RouteResult.Make(status, body, contentType)`, `.Text`, `.Json`; extra header lines in `Headers`. Handlers are lambdas (method references do not exist in the language yet).

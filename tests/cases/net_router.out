@@ -1,0 +1,11 @@
+GET /hello/world -> 200 text/plain; charset=utf-8 'Hello world'
+GET /users/7/posts/42 -> 200 application/json '{"user":7,"post":42}'
+POST /items -> 201 text/plain 'stored payload'
+GET /files/a/b/c.txt -> 200 text/plain; charset=utf-8 'file a/b/c.txt'
+GET /nope -> 404 text/plain; charset=utf-8 'Not found: /nope'
+GET /items -> 405 text/plain; charset=utf-8 'Method not allowed' [Allow: POST, DELETE]
+GET /boom -> 500 text/plain; charset=utf-8 'Internal error: kaboom'
+get /hello/x -> 200 text/plain; charset=utf-8 'Hello x'
+GET /hello -> 404 text/plain; charset=utf-8 'Not found: /hello'
+HTTP/1.1 200 OK
+served 1

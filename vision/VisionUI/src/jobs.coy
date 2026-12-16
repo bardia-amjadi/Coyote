@@ -24,6 +24,7 @@ public class Job {
     public field Window? Owner = null
     public field string ProgressHandler = ""
     public field string DoneHandler = ""
+    public field boolean Idle = false            # a job that only waits (hot reload): the application does not spin on it
     public field int LastPercent = -1
     public field string LastMessage = ""
 
@@ -63,5 +64,86 @@ public class ProcessJob : Job {
         ExitCode = code
         if (code != 0) { Error = "exit code " + code }
         return true
+    }
+}
+
+# Changes a property of a control over time (Window.Animate): width, height or value (progress bar, slider).
+public class Animation : Job {
+    hidden field Control? target = null
+    hidden field string prop = ""
+    hidden field int a0 = 0
+    hidden field int a1 = 0
+    hidden field int ms = 0
+    hidden field string easing = ""
+    hidden field long begun = -1
+    public constructor(Control target, string prop, int a0, int a1, int ms, string easing) {
+        if (prop != "width" && prop != "height" && prop != "value") { throw "Animation: prop must be width, height or value, not '" + prop + "'" }
+        if (easing != "linear" && easing != "easeIn" && easing != "easeOut" && easing != "easeInOut") { throw "Animation: easing must be linear, easeIn, easeOut or easeInOut, not '" + easing + "'" }
+        if (ms < 1) { throw "Animation: ms must be at least 1" }
+        here.target = target
+        here.prop = prop
+        here.a0 = a0
+        here.a1 = a1
+        here.ms = ms
+        here.easing = easing
+        Idle = true
+    }
+    # The value after t milliseconds (whole numbers; the easing curve is computed in thousandths).
+    public method At(int t): int {
+        if (t <= 0) { return a0 }
+        if (t >= ms) { return a1 }
+        int p = t * 1000 / ms
+        int e = p
+        if (easing == "easeIn") { e = p * p / 1000 }
+        else if (easing == "easeOut") { e = 1000 - (1000 - p) * (1000 - p) / 1000 }
+        else if (easing == "easeInOut") {
+            if (p < 500) { e = 2 * p * p / 1000 } else { e = 1000 - 2 * (1000 - p) * (1000 - p) / 1000 }
+        }
+        return a0 + (a1 - a0) * e / 1000
+    }
+    # Sets the property to its value at t ms and redraws the window.
+    public method Apply(int t) {
+        int v = At(t)
+        Control c = target!
+        if (prop == "width") { c.WidthSpec = v }
+        else if (prop == "height") { c.HeightSpec = v }
+        else { c.ValueTemplate = "" + v }
+        if (Owner != null) { Owner!.Refresh() }
+    }
+    override method Step(): boolean {
+        long now = Time.UptimeMs()
+        if (begun < 0) { begun = now }
+        int t = int(now - begun)
+        if (t >= ms) { t = ms }
+        Apply(t)
+        return t >= ms
+    }
+}
+
+# Watches a window file and rebuilds the window when its text changes (app.HotReload = true does this for every window).
+public class ReloadJob : Job {
+    hidden field string path = ""
+    hidden field string last = ""
+    hidden field int every = 400
+    hidden field long next = 0
+    public constructor(string path, int every) {
+        here.path = path
+        here.every = every
+        Idle = true
+        Name = "reload " + path
+        if (File.Exists(path)) { last = File.ReadAllText(path) }
+    }
+    override method Step(): boolean {
+        long now = Time.UptimeMs()
+        if (now < next) { return false }
+        next = now + every
+        if (Owner == null || Owner!.Closed) { return true }
+        if (!File.Exists(path)) { return false }
+        string t = File.ReadAllText(path)
+        if (t == last) { return false }
+        last = t
+        string err = Owner!.ReloadText(t)
+        if (err != "" && Owner!.App != null) { Owner!.App!.Log.Error("reload of " + path + " failed: " + err) }
+        return false
     }
 }

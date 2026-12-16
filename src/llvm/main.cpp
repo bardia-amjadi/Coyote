@@ -3704,7 +3704,7 @@ int main(int argc, char** argv) {
 #endif
 #ifdef _WIN32
     cmd += " -lws2_32";
-    if (useUi || useWin || useProc) cmd += " -static -lcomctl32 -lcomdlg32 -lshell32 -lole32 -luuid -luser32 -lgdi32 -ladvapi32";  // static: no libc++.dll next to the program
+    if (useUi || useWin || useProc) cmd += " -static -lcomctl32 -lcomdlg32 -lshell32 -lole32 -luuid -luser32 -lgdi32 -lgdiplus -ladvapi32";  // static: no libc++.dll next to the program
     cmd += " -Wl,--stack,16777216";  // 5000 nested calls need more than the 1 MiB default stack of a Windows program
     // cmd.exe strips the first and the last quote of a command line that starts with a quote; wrapping the whole
     // command keeps every path (including ones with spaces, like "C:\Users\First Last\...") intact.

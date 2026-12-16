@@ -1,0 +1,57 @@
+design: Default
+window "M" 360x300 design=Default
+  stack vertical
+    stack vertical
+      label "hi" visible bounds=12,12,336,22 id=hint tooltip="A hint"
+      stack vertical padding=12 panel
+        button "Go" visible bounds=24,54,140,30 id=go
+      button "Alt" visible bounds=12,104,140,30 id=alt
+      textbox "" visible bounds=12,142,336,28 id=name
+      checkbox "Agree" visible bounds=12,178,336,24 id=agree
+      combobox "" visible bounds=12,210,336,30 selected=-1 items=a id=kind
+      progress "" visible bounds=12,248,336,18 value=0 range=0..100 id=bar
+      button "Fixed" visible bounds=12,274,140,30 id=fixed style=0,0,-1,16711680,0,0
+
+design: Dark
+window "M" 360x300 design=Dark
+  stack vertical
+    stack vertical
+      label "hi" visible bounds=16,16,328,22 id=hint tooltip="A hint" style=0,0,10526880,-1,0,0
+      stack vertical padding=12 panel
+        button "Go" visible bounds=28,62,140,40 id=go
+      button "Alt" visible bounds=16,126,140,40 id=alt style=0,0,15790320,3815994,0,0
+      textbox "" visible bounds=16,178,328,28 id=name
+      checkbox "Agree" visible bounds=16,218,328,24 id=agree
+      combobox "" visible bounds=16,254,328,30 selected=-1 items=a id=kind
+      progress "" visible bounds=16,296,328,18 value=0 range=0..100 id=bar
+      button "Fixed" visible bounds=16,326,140,40 id=fixed style=0,0,-1,16711680,0,0
+
+design: Material
+window "M" 360x300 design=Material
+  stack vertical
+    stack vertical
+      label "hi" visible bounds=16,16,328,22 id=hint tooltip="A hint" style=0,0,7697781,-1,0,0
+      stack vertical padding=12 panel
+        button "Go" visible bounds=28,62,140,40 id=go
+      button "Alt" visible bounds=16,126,140,40 id=alt style=0,0,4915381,15591414,0,0
+      textbox "" visible bounds=16,178,328,28 id=name
+      checkbox "Agree" visible bounds=16,218,328,24 id=agree
+      combobox "" visible bounds=16,254,328,30 selected=-1 items=a id=kind
+      progress "" visible bounds=16,296,328,18 value=0 range=0..100 id=bar
+      button "Fixed" visible bounds=16,326,140,40 id=fixed style=0,0,-1,16711680,0,0
+
+unknown design rejected
+easeOut: 0 87 150 200
+easeInOut: 100 88 50 13 0
+linear 25ms: 25, easeIn 50ms: 25
+Animation: prop must be width, height or value, not 'color'
+  animation done
+bar value after animation: 80 finished=true
+go button width: 180
+recorded 5 steps:
+win.Find("name")!.Type("Ada \"Lovelace\"")
+win.Find("agree")!.Click()
+win.Find("kind")!.Select(0)
+win.Find("go")!.Click()
+win.Find("name")!.PressKey(13)
+recording after stop: false steps 5

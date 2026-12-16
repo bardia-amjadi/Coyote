@@ -1,0 +1,52 @@
+# VisionUI 1.20: <Image>, <Chart> and tooltips (headless: the BMP is really written; the picture itself is only drawn by the Windows backend).
+use "Standard"
+use "VisionUI"
+
+var builder = ApplicationBuilder.Create()
+builder.Configuration.SetupText("{ \"Targeting\": { \"Platform\": \"Windows\" }, \"Logging\": { \"Level\": \"None\" } }")
+var app = builder.Build()
+
+# the rasterizer on its own
+var vals = Chart.Parse("3, 5 ,2 8")
+Shell.PrintLine("parsed " + vals.length + " values, last " + vals[3])
+try { Chart.Parse("1,x") } catch (ex) { Shell.PrintLine(ex.Message) }
+in (var kind of ["bar", "line", "area"]) {
+    var bmp = Chart.Render(kind, vals, 64, 32, 0xFFFFFF, 0xFF0000, 0xDDDDDD)
+    int sum = 0
+    int reds = 0
+    int i = 54
+    while (i + 2 < bmp.length) {
+        if (int(bmp[i]) == 0 && int(bmp[i + 1]) == 0 && int(bmp[i + 2]) == 255) { reds = reds + 1 }
+        i = i + 3
+    }
+    Shell.PrintLine(kind + ": " + bmp.length + " bytes, header " + char(int(bmp[0])) + char(int(bmp[1])) + ", width " + (int(bmp[18]) + 256 * int(bmp[19])) + ", height " + (int(bmp[22]) + 256 * int(bmp[23])) + ", bits " + int(bmp[28]) + ", drawn pixels " + (reds > 100))
+}
+try { Chart.Render("pie", vals, 64, 32, 0, 0, 0) } catch (ex2) { Shell.PrintLine(ex2.Message) }
+
+class Main : Window {
+}
+string xml = "<Window ns=\"T\" name=\"ImgChart\"><Meta><Basic title=\"I\" width=\"400\" height=\"400\" /></Meta><StackPanel>" +
+    "<Image id=\"logo\" src=\"missing/logo.png\" width=\"64\" height=\"48\" fit=\"stretch\" tooltip=\"The logo\" />" +
+    "<Chart id=\"sales\" type=\"line\" data=\"$Model.series\" width=\"200\" height=\"100\" color=\"danger\" tooltip=\"Sales per month\" />" +
+    "<Chart id=\"plain\" data=\"1,2,3\" /></StackPanel></Window>"
+var w = new Main()
+w.Model.Set("series", "1,4,2,8")
+app.MapText(xml, "imgchart.xml", w)
+app.Prepare()
+Shell.PrintLine(w.Dump())
+var sales = w.Find("sales")!
+string file = w.ChartPath(sales)
+Shell.PrintLine("chart file exists: " + File.Exists(file) + ", size " + File.ReadAllBytes(file).length)
+w.Model.Set("series", "5,5,5,5,5,5")
+w.Refresh()
+Shell.PrintLine("redrawn after the data changed, size " + File.ReadAllBytes(file).length)
+w.SetDesign("Dark")
+Shell.PrintLine("chart bound to design colors redraws: " + File.Exists(file))
+Shell.PrintLine("tooltip read back: " + UiHost.ControlTooltip(w.Find("logo")!.Handle))
+try {
+    var bad = new Main()
+    app.MapText("<Window ns=\"T\" name=\"Bad\"><Chart type=\"pie\" /></Window>", "bad.xml", bad)
+    bad.Realize()
+} catch (ex3) { Shell.PrintLine(ex3.Message) }
+File.Delete(file)
+File.Delete(w.ChartPath(w.Find("plain")!))

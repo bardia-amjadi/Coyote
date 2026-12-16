@@ -31,6 +31,10 @@ Edits to `stdlib/` or `vision/` need `cmake --build b` first (the libraries are 
 | vision binding / jobs / forms | `tests/cases/vision_binding.coy`, `vision_jobs.coy`, `vision_forms.coy` | BindingList in tables, time-sliced jobs and `After`, validation, default/cancel buttons, tab order, missing handlers |
 | vision menus | `tests/cases/vision_menus.coy` | menu bar, shortcuts, context menus, ShowDialog, tree check boxes, TimePicker, SplitPanel |
 | websocket | `tests/cases/net_websocket.coy` | RFC 6455 handshake and SHA-1 vectors, masked frames, 70 000-byte message, ping, close |
+| vision tools | `tests/cases/vision_tools.coy` | SetDesign (colors follow), animation curves and a real run, test recorder |
+| vision reload | `tests/cases/vision_reload.coy` | Reload/ReloadText keep model, handlers and design; broken files roll back; ReloadJob watching a file |
+| vision image/chart | `tests/cases/vision_image_chart.coy` | Chart.Render BMP bytes, Chart/Image controls, tooltips |
+| router | `tests/cases/net_router.coy` | patterns, 404/405/500, a request over a local socket |
 | vision popups | `tests/cases/vision_popups.coy` | Prompt/Ask/Toast/Progress, timer and new events in headless mode |
 | project templates | (generated) | `cpm template` export/import/show/remove round-trips |
 | built-in templates | (generated) | every built-in template is created, then run or packed |

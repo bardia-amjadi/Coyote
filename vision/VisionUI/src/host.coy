@@ -46,6 +46,9 @@ hand:ui windowSetMenu(int win, string spec)
 hand:ui menuPopup(int win, string spec, int x, int y): int
 hand:ui windowSetEnabled(int win, boolean enabled)
 hand:ui controlSetOption(int ctl, string name, boolean on)
+hand:ui controlSetTooltip(int ctl, string text)
+hand:ui controlTooltip(int ctl): string
+hand:ui windowReset(int win)
 hand:ui treeChecked(int ctl, int index): boolean
 hand:ui treeSetChecked(int ctl, int index, boolean checked)
 hand:ui simMenu(int win, int id)
@@ -103,6 +106,9 @@ public class UiHost {
     public shared method MenuPopup(int win, string spec, int x, int y): int { return menuPopup(win, spec, x, y) }
     public shared method WindowSetEnabled(int win, boolean v) { windowSetEnabled(win, v) }
     public shared method ControlSetOption(int c, string name, boolean on) { controlSetOption(c, name, on) }
+    public shared method ControlSetTooltip(int c, string text) { controlSetTooltip(c, text) }
+    public shared method ControlTooltip(int c): string { return controlTooltip(c) }
+    public shared method WindowReset(int win) { windowReset(win) }
     public shared method TreeChecked(int c, int i): boolean { return treeChecked(c, i) }
     public shared method TreeSetChecked(int c, int i, boolean v) { treeSetChecked(c, i, v) }
     public shared method SimMenu(int win, int id) { simMenu(win, id) }
