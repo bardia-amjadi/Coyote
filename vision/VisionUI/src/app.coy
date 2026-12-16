@@ -114,6 +114,25 @@ public class Application {
                     }
                 }
             }
+        } else if (kind == "menu") {
+            int h = int(p[1])
+            in (var w of windows) {
+                if (w.Built && !w.Closed && w.NativeId == h) {
+                    w.RaiseMenu(int(p[2]))
+                    return
+                }
+            }
+        } else if (kind == "context" || kind == "treecheck") {
+            int h = int(p[1])
+            in (var w of windows) {
+                if (w.Built && !w.Closed) {
+                    Control? c = w.FindByHandle(h)
+                    if (c != null) {
+                        if (kind == "context") { w.RaiseContext(c!, int(p[2]), int(p[3])) } else { w.RaiseTreeCheck(c!, int(p[2])) }
+                        return
+                    }
+                }
+            }
         } else if (kind == "close") {
             int h = int(p[1])
             in (var w of windows) {

@@ -1,0 +1,405 @@
+# WebSocket (RFC 6455) on top of TcpClient: a client (ws://), a server side (accept a TCP connection and upgrade it) and a listener.
+# Written in Coyote, so it behaves the same in the PVM and in native programs. No wss:// (no TLS), no extensions, messages up to 16 MiB.
+#
+#   var ws = WebSocket.Connect("ws://127.0.0.1:8080/chat", 2000)
+#   ws!.Send("hello")
+#   var m = ws!.Receive(2000)                 # null on timeout or when the connection closed (look at IsOpen)
+#   if (m != null) { Shell.PrintLine(m!.Text) }
+#   ws!.Close(1000, "bye")
+#
+#   var srv = WebSocketListener.Start("127.0.0.1", 0)
+#   var peer = srv!.Accept(2000)              # a WebSocket after the upgrade handshake, or null
+use "Standard.Text"
+
+hand:time uptimeMs(): long
+
+# One received message.
+public class WebSocketMessage {
+    public field boolean IsText = true
+    public field string Text = ""
+    public field array<byte> Data = new array<byte>(0)
+}
+
+# SHA-1 (needed for the handshake) and Base64, small versions for this file.
+public class WebSocketCrypto {
+    hidden shared method Rotl(long x, int n): long {
+        return ((x << n) | (x >> (32 - n))) & 0xFFFFFFFF
+    }
+
+    public shared method Sha1(array<byte> data): array<byte> {
+        long h0 = 0x67452301
+        long h1 = 0xEFCDAB89
+        long h2 = 0x98BADCFE
+        long h3 = 0x10325476
+        long h4 = 0xC3D2E1F0
+        int total = data.length
+        array<byte> msg = new array<byte>(0)
+        int i = 0
+        while (i < total) { msg.push(data[i]); i = i + 1 }
+        msg.push(byte(128))
+        while (msg.length % 64 != 56) { msg.push(byte(0)) }
+        long bits = long(total) * 8
+        int shift = 56
+        while (shift >= 0) {
+            msg.push(byte(int((bits >> shift) & 255)))
+            shift = shift - 8
+        }
+        int block = 0
+        while (block < msg.length) {
+            array<long> w = new array<long>(0)
+            int t = 0
+            while (t < 16) {
+                int o = block + t * 4
+                long v = (long(int(msg[o])) << 24) | (long(int(msg[o + 1])) << 16) | (long(int(msg[o + 2])) << 8) | long(int(msg[o + 3]))
+                w.push(v)
+                t = t + 1
+            }
+            while (t < 80) {
+                w.push(WebSocketCrypto.Rotl(w[t - 3] ^ w[t - 8] ^ w[t - 14] ^ w[t - 16], 1))
+                t = t + 1
+            }
+            long a = h0
+            long b = h1
+            long c = h2
+            long d = h3
+            long e = h4
+            t = 0
+            while (t < 80) {
+                long f = 0
+                long k = 0
+                if (t < 20) { f = (b & c) | ((b ^ 0xFFFFFFFF) & d); k = 0x5A827999 }
+                else if (t < 40) { f = b ^ c ^ d; k = 0x6ED9EBA1 }
+                else if (t < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8F1BBCDC }
+                else { f = b ^ c ^ d; k = 0xCA62C1D6 }
+                long tmp = (WebSocketCrypto.Rotl(a, 5) + f + e + k + w[t]) & 0xFFFFFFFF
+                e = d
+                d = c
+                c = WebSocketCrypto.Rotl(b, 30)
+                b = a
+                a = tmp
+                t = t + 1
+            }
+            h0 = (h0 + a) & 0xFFFFFFFF
+            h1 = (h1 + b) & 0xFFFFFFFF
+            h2 = (h2 + c) & 0xFFFFFFFF
+            h3 = (h3 + d) & 0xFFFFFFFF
+            h4 = (h4 + e) & 0xFFFFFFFF
+            block = block + 64
+        }
+        array<byte> out = new array<byte>(0)
+        array<long> hs = [h0, h1, h2, h3, h4]
+        in (var h of hs) {
+            out.push(byte(int((h >> 24) & 255)))
+            out.push(byte(int((h >> 16) & 255)))
+            out.push(byte(int((h >> 8) & 255)))
+            out.push(byte(int(h & 255)))
+        }
+        return out
+    }
+
+    public shared method Base64(array<byte> data): string {
+        string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        string s = ""
+        int i = 0
+        while (i < data.length) {
+            int b0 = int(data[i])
+            int b1 = 0
+            int b2 = 0
+            if (i + 1 < data.length) { b1 = int(data[i + 1]) }
+            if (i + 2 < data.length) { b2 = int(data[i + 2]) }
+            s = s + alphabet.Substring((b0 >> 2) & 63, 1)
+            s = s + alphabet.Substring(((b0 << 4) | (b1 >> 4)) & 63, 1)
+            if (i + 1 < data.length) { s = s + alphabet.Substring(((b1 << 2) | (b2 >> 6)) & 63, 1) } else { s = s + "=" }
+            if (i + 2 < data.length) { s = s + alphabet.Substring(b2 & 63, 1) } else { s = s + "=" }
+            i = i + 3
+        }
+        return s
+    }
+
+    # The Sec-WebSocket-Accept value for a client key.
+    public shared method AcceptKey(string key): string {
+        return WebSocketCrypto.Base64(WebSocketCrypto.Sha1(Net.Bytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")))
+    }
+}
+
+public class WebSocket {
+    hidden field TcpClient conn
+    hidden field boolean isClient = false
+    hidden field int maskState = 0
+    hidden field string sentKey = ""
+    public field boolean IsOpen = true
+    public field int CloseCode = 0               # the code of the close frame that ended the connection (1005: none given)
+    public field string CloseReason = ""
+    public field string Error = ""
+    public field string Path = "/"               # server side: the path of the upgrade request
+    public field string Host = ""
+
+    constructor(TcpClient c, boolean client) {
+        here.conn = c
+        here.isClient = client
+        here.maskState = int(uptimeMs() % 1000003) + 12345
+    }
+
+    # Connects to ws://host[:port]/path and does the handshake. null on failure.
+    public shared method Connect(string url, int timeoutMs): WebSocket? {
+        var ws = WebSocket.Begin(url, timeoutMs)
+        if (ws == null) { return null }
+        if (!ws!.Complete(timeoutMs)) { return null }
+        return ws
+    }
+
+    # The first half of Connect: opens the TCP connection and sends the upgrade request. Call Complete() when the server has had the chance
+    # to answer (a program that is both client and server in one thread must accept in between).
+    public shared method Begin(string url, int timeoutMs): WebSocket? {
+        string rest = url
+        if (rest.StartsWith("ws://")) { rest = rest.Substring(5, rest.length - 5) }
+        else if (rest.StartsWith("wss://")) { return null }
+        string hostPort = rest
+        string path = "/"
+        int slash = rest.IndexOf("/")
+        if (slash >= 0) { hostPort = rest.Substring(0, slash); path = rest.Substring(slash, rest.length - slash) }
+        string host = hostPort
+        int port = 80
+        int colon = hostPort.IndexOf(":")
+        if (colon >= 0) {
+            host = hostPort.Substring(0, colon)
+            try { port = int(hostPort.Substring(colon + 1, hostPort.length - colon - 1)) } catch (e) { return null }
+        }
+        var c = TcpClient.Connect(host, port, timeoutMs)
+        if (c == null) { return null }
+        array<byte> keyBytes = new array<byte>(0)
+        long seed = uptimeMs() % 999983 + 7
+        int i = 0
+        while (i < 16) {
+            seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
+            keyBytes.push(byte(int((seed >> 16) & 255)))
+            i = i + 1
+        }
+        string key = WebSocketCrypto.Base64(keyBytes)
+        c!.Send("GET " + path + " HTTP/1.1\r\nHost: " + hostPort + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: " + key + "\r\nSec-WebSocket-Version: 13\r\n\r\n")
+        var ws = new WebSocket(c!, true)
+        ws.Host = host
+        ws.Path = path
+        ws.sentKey = key
+        ws.IsOpen = false
+        return ws
+    }
+
+    # The second half of Connect: reads and checks the server's answer. False (and the connection is closed) when it is not a valid upgrade.
+    public method Complete(int timeoutMs): boolean {
+        if (IsOpen) { return true }
+        string status = conn.ReadLine(timeoutMs)
+        if (!status.Contains(" 101")) { conn.Close(); Error = "the server did not switch protocols: " + status; return false }
+        boolean accepted = false
+        while (true) {
+            string line = conn.ReadLine(timeoutMs)
+            if (line == "") { break }
+            string low = line.Lower()
+            if (low.StartsWith("sec-websocket-accept:")) {
+                string got = line.Substring(21, line.length - 21).Trim()
+                if (got == WebSocketCrypto.AcceptKey(sentKey)) { accepted = true }
+            }
+        }
+        if (!accepted) { conn.Close(); Error = "the server's Sec-WebSocket-Accept is wrong"; return false }
+        IsOpen = true
+        return true
+    }
+
+    # Server side: reads the HTTP upgrade request from an accepted connection and answers it. null when it is not a WebSocket request.
+    public shared method Accept(TcpClient c, int timeoutMs): WebSocket? {
+        string request = c.ReadLine(timeoutMs)
+        if (!request.StartsWith("GET ")) { c.Close(); return null }
+        array<string> parts = request.Split(" ")
+        string path = "/"
+        if (parts.length >= 2) { path = parts[1] }
+        string key = ""
+        string host = ""
+        boolean upgrade = false
+        while (true) {
+            string line = c.ReadLine(timeoutMs)
+            if (line == "") { break }
+            string low = line.Lower()
+            if (low.StartsWith("sec-websocket-key:")) { key = line.Substring(18, line.length - 18).Trim() }
+            if (low.StartsWith("host:")) { host = line.Substring(5, line.length - 5).Trim() }
+            if (low.StartsWith("upgrade:") && low.Contains("websocket")) { upgrade = true }
+        }
+        if (!upgrade || key == "") {
+            c.Send("HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            c.Close()
+            return null
+        }
+        c.Send("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + WebSocketCrypto.AcceptKey(key) + "\r\n\r\n")
+        var ws = new WebSocket(c, false)
+        ws.Path = path
+        ws.Host = host
+        return ws
+    }
+
+    hidden method NextMask(): int {
+        long next = (long(maskState) * 1103515245 + 12345) & 0x7FFFFFFF
+        maskState = int(next)
+        return maskState
+    }
+
+    hidden method SendFrame(int opcode, array<byte> payload): boolean {
+        if (!IsOpen) { return false }
+        array<byte> f = new array<byte>(0)
+        f.push(byte(128 | opcode))
+        int maskBit = 0
+        if (isClient) { maskBit = 128 }
+        int n = payload.length
+        if (n < 126) { f.push(byte(maskBit | n)) }
+        else if (n < 65536) { f.push(byte(maskBit | 126)); f.push(byte((n >> 8) & 255)); f.push(byte(n & 255)) }
+        else {
+            f.push(byte(maskBit | 127))
+            f.push(byte(0)); f.push(byte(0)); f.push(byte(0)); f.push(byte(0))
+            f.push(byte((n >> 24) & 255)); f.push(byte((n >> 16) & 255)); f.push(byte((n >> 8) & 255)); f.push(byte(n & 255))
+        }
+        if (isClient) {
+            int m = NextMask()
+            array<int> mk = [(m >> 24) & 255, (m >> 16) & 255, (m >> 8) & 255, m & 255]
+            in (var b of mk) { f.push(byte(b)) }
+            int i = 0
+            while (i < n) {
+                f.push(byte(int(payload[i]) ^ mk[i % 4]))
+                i = i + 1
+            }
+        } else {
+            int j = 0
+            while (j < n) { f.push(payload[j]); j = j + 1 }
+        }
+        boolean ok = conn.SendBytes(f)
+        if (!ok) { IsOpen = false; Error = conn.Error }
+        return ok
+    }
+
+    public method Send(string text): boolean { return SendFrame(1, Net.Bytes(text)) }
+    public method SendBytes(array<byte> data): boolean { return SendFrame(2, data) }
+    public method Ping(): boolean { return SendFrame(9, new array<byte>(0)) }
+
+    # Sends a close frame and closes the connection.
+    public method Close(int code, string reason) {
+        if (IsOpen) {
+            array<byte> p = new array<byte>(0)
+            p.push(byte((code >> 8) & 255))
+            p.push(byte(code & 255))
+            array<byte> r = Net.Bytes(reason)
+            int i = 0
+            while (i < r.length) { p.push(r[i]); i = i + 1 }
+            SendFrame(8, p)
+        }
+        IsOpen = false
+        conn.Close()
+    }
+
+    # Reads exactly n bytes; null when the time is up before the first byte (nothing consumed), or the connection ended.
+    hidden method ReadExact(int n, int timeoutMs, boolean first): array<byte>? {
+        array<byte> got = new array<byte>(0)
+        while (got.length < n) {
+            array<byte> part = conn.ReceiveBytes(n - got.length, timeoutMs)
+            if (part.length == 0) {
+                if (conn.Status == 1 && first && got.length == 0) { return null }
+                if (conn.Status == 1) { continue }
+                IsOpen = false
+                return null
+            }
+            int i = 0
+            while (i < part.length) { got.push(part[i]); i = i + 1 }
+        }
+        return got
+    }
+
+    # The next message, or null on timeout or when the connection closed (check IsOpen). Ping frames are answered, pong frames skipped.
+    public method Receive(int timeoutMs): WebSocketMessage? {
+        array<byte> data = new array<byte>(0)
+        int kind = 0
+        while (IsOpen) {
+            array<byte>? head = ReadExact(2, timeoutMs, kind == 0)
+            if (head == null) { return null }
+            int b0 = int(head![0])
+            int b1 = int(head![1])
+            boolean fin = (b0 & 128) != 0
+            int opcode = b0 & 15
+            boolean masked = (b1 & 128) != 0
+            int len = b1 & 127
+            if (len == 126) {
+                array<byte>? e = ReadExact(2, timeoutMs, false)
+                if (e == null) { return null }
+                len = (int(e![0]) << 8) | int(e![1])
+            } else if (len == 127) {
+                array<byte>? e8 = ReadExact(8, timeoutMs, false)
+                if (e8 == null) { return null }
+                if (int(e8![0]) != 0 || int(e8![1]) != 0 || int(e8![2]) != 0 || int(e8![3]) != 0 || int(e8![4]) > 0) {
+                    Error = "message too large"
+                    Close(1009, "too large")
+                    return null
+                }
+                len = (int(e8![5]) << 16) | (int(e8![6]) << 8) | int(e8![7])
+                if (len > 16777216) { Error = "message too large"; Close(1009, "too large"); return null }
+            }
+            array<int> mk = [0, 0, 0, 0]
+            if (masked) {
+                array<byte>? mb = ReadExact(4, timeoutMs, false)
+                if (mb == null) { return null }
+                mk = [int(mb![0]), int(mb![1]), int(mb![2]), int(mb![3])]
+            }
+            array<byte> payload = new array<byte>(0)
+            if (len > 0) {
+                array<byte>? pb = ReadExact(len, timeoutMs, false)
+                if (pb == null) { return null }
+                payload = pb!
+                if (masked) {
+                    int i = 0
+                    while (i < len) { payload[i] = byte(int(payload[i]) ^ mk[i % 4]); i = i + 1 }
+                }
+            }
+            if (opcode == 9) { SendFrame(10, payload); continue }
+            if (opcode == 10) { continue }
+            if (opcode == 8) {
+                CloseCode = 1005
+                if (payload.length >= 2) {
+                    CloseCode = (int(payload[0]) << 8) | int(payload[1])
+                    array<byte> rb = new array<byte>(0)
+                    int k = 2
+                    while (k < payload.length) { rb.push(payload[k]); k = k + 1 }
+                    CloseReason = Net.Text(rb)
+                }
+                SendFrame(8, payload)
+                IsOpen = false
+                conn.Close()
+                return null
+            }
+            if (opcode == 1 || opcode == 2) { kind = opcode; data = new array<byte>(0) }
+            int q = 0
+            while (q < payload.length) { data.push(payload[q]); q = q + 1 }
+            if (fin && kind != 0) {
+                var m = new WebSocketMessage()
+                m.IsText = kind == 1
+                m.Data = data
+                if (m.IsText) { m.Text = Net.Text(data) }
+                return m
+            }
+        }
+        return null
+    }
+}
+
+# Accepts TCP connections and upgrades them.
+public class WebSocketListener {
+    hidden field TcpListener tcp
+
+    constructor(TcpListener t) { here.tcp = t }
+    public shared method Start(string host, int port): WebSocketListener? {
+        var t = TcpListener.Start(host, port)
+        if (t == null) { return null }
+        return new WebSocketListener(t!)
+    }
+    property int Port { get { return here.tcp.Port } }
+    # The next WebSocket (after its handshake), or null on timeout or when the connection was not a WebSocket upgrade.
+    public method Accept(int timeoutMs): WebSocket? {
+        var c = tcp.Accept(timeoutMs)
+        if (c == null) { return null }
+        return WebSocket.Accept(c!, timeoutMs)
+    }
+    public method Stop() { tcp.Stop() }
+}

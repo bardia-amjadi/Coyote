@@ -1,0 +1,16 @@
+s3pPLMBiTxaQ9kYGzzhZRbK+xOo=
+sha1(abc) = a9993e364706816aba3e25717850c26c9cd0d89d
+server upgraded: true path /chat
+HTTP/1.1 101 Switching Protocols
+Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=
+frame bytes: 7 first=129 len=5
+second upgrade: true
+server side open after close: false
+handshake complete: true server path /room
+server got: hello from client (text=true)
+client got: welcome then 4 bytes, last 250 text=false
+big message: 70000
+after ping: after ping
+timeout gives null: true open=true
+server sees close: true open=false code=1000 reason=bye
+refused: true

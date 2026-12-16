@@ -1,0 +1,77 @@
+# VisionUI: menus. <Menu> (the menu bar) and <ContextMenu name="..."> in a window file hold <MenuItem> and <Separator> elements:
+#   <Menu>
+#     <MenuItem text="&amp;File">
+#       <MenuItem id="save" text="Save" shortcut="Ctrl+S" onClick="Save" />
+#       <Separator />
+#       <MenuItem id="wrap" text="Word wrap" check="true" checked="true" onClick="Wrap" />
+#     </MenuItem>
+#   </Menu>
+# A control shows a context menu with contextMenu="name" (or reports the right click to onContext="Handler").
+use "Standard"
+
+public class MenuEntry {
+    public field int Index = 0                   # the number the host reports for this entry
+    public field string Id = ""
+    public field string Text = ""
+    public field string Shortcut = ""            # Ctrl+S, Ctrl+Shift+N, F5, Delete ...
+    public field string Handler = ""
+    public field boolean Checked = false
+    public field boolean Toggle = false          # check="true": a click flips Checked
+    public field boolean Enabled = true
+    public field boolean Separator = false
+    public field array<MenuEntry> Children = new array<MenuEntry>(0)
+}
+
+public class Menus {
+    # The host's text form of a list of entries: depth TAB index TAB text TAB shortcut TAB flags per line.
+    public shared method Spec(array<MenuEntry> items, int depth, array<string> lines) {
+        in (var e of items) {
+            string flags = ""
+            if (e.Separator) { flags = flags + "s" }
+            if (!e.Enabled) { flags = flags + "d" }
+            if (e.Checked) { flags = flags + "c" }
+            lines.push("" + depth + "\t" + e.Index + "\t" + e.Text + "\t" + e.Shortcut + "\t" + flags)
+            if (e.Children.length > 0) { Menus.Spec(e.Children, depth + 1, lines) }
+        }
+    }
+
+    # Is this text a shortcut the host understands? (Ctrl/Shift/Alt + a letter, digit, F1-F24 or Enter, Delete, Esc, Insert, Home, End, Space, Tab, Backspace, PageUp, PageDown)
+    public shared method ValidShortcut(string text): boolean {
+        if (text == "") { return true }
+        array<string> parts = text.Split("+")
+        int i = 0
+        while (i < parts.length - 1) {
+            string m = parts[i].Lower()
+            if (m != "ctrl" && m != "control" && m != "shift" && m != "alt") { return false }
+            i = i + 1
+        }
+        string k = parts[parts.length - 1].Lower()
+        if (k.length == 1) { return true }
+        if (k.length >= 2 && k.length <= 3 && k.StartsWith("f")) {
+            try { int n = int(k.Substring(1, k.length - 1)); return n >= 1 && n <= 24 } catch (e) { return false }
+        }
+        return k == "enter" || k == "delete" || k == "del" || k == "esc" || k == "escape" || k == "insert" || k == "home" || k == "end" || k == "space" || k == "tab" || k == "backspace" || k == "pageup" || k == "pagedown"
+    }
+
+    # The same shortcut written differently ("ctrl+s", "Ctrl+S") compares equal.
+    public shared method SameShortcut(string a, string b): boolean {
+        if (a == "" || b == "") { return false }
+        array<string> pa = a.Lower().Split("+")
+        array<string> pb = b.Lower().Split("+")
+        if (pa.length != pb.length) { return false }
+        string ka = pa[pa.length - 1]
+        string kb = pb[pb.length - 1]
+        if (ka == "esc") { ka = "escape" }
+        if (kb == "esc") { kb = "escape" }
+        if (ka == "del") { ka = "delete" }
+        if (kb == "del") { kb = "delete" }
+        if (ka != kb) { return false }
+        boolean ca = a.Lower().Contains("ctrl") || a.Lower().Contains("control")
+        boolean cb = b.Lower().Contains("ctrl") || b.Lower().Contains("control")
+        boolean sa = a.Lower().Contains("shift")
+        boolean sb = b.Lower().Contains("shift")
+        boolean aa = a.Lower().Contains("alt+")
+        boolean ab = b.Lower().Contains("alt+")
+        return ca == cb && sa == sb && aa == ab
+    }
+}

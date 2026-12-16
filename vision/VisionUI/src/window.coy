@@ -43,6 +43,11 @@ public class Window {
     hidden field string resizeHandler = ""
     hidden field string timerHandler = ""
     hidden field string shownHandler = ""
+    public field int DialogResult = 0            # ShowDialog: the result (set by a button's dialogResult or CloseWith)
+    public field Control? ContextSource = null   # the control whose context menu is open (Source of the menu event)
+    hidden field array<MenuEntry> menuBar = new array<MenuEntry>(0)
+    hidden field array<MenuEntry> contextRoots = new array<MenuEntry>(0)   # one entry per <ContextMenu>: Text = its name, Children = its items
+    hidden field array<MenuEntry> menuItems = new array<MenuEntry>(0)      # every entry, by Index
     public field Control? Focused = null         # the control that has the keyboard focus (set by Focus() and by the host's focus events)
     hidden field string winEnterHandler = ""     # onEnter / onEscape on the <Window>: used when the control that has the key has no handler of its own
     hidden field string winEscapeHandler = ""
@@ -309,8 +314,57 @@ public class Window {
         return v
     }
 
+    # <SplitPanel orientation="horizontal|vertical" split="30%|240" bar="6"> with exactly two children becomes a Grid: pane, bar, pane.
+    # split is the share of the first pane (percent) or its size in pixels. The bar is fixed for now (change it from code with SetSplit).
+    hidden method ExpandSplit(XmlNode x): XmlNode {
+        if (x.Name != "SplitPanel") { return x }
+        if (x.Children.length != 2) { throw source + ": line " + x.Line + ": a <SplitPanel> needs exactly two children (found " + x.Children.length + ")" }
+        string orient = x.Attr("orientation", "horizontal").Lower()
+        if (orient != "horizontal" && orient != "vertical") { throw source + ": line " + x.Line + ": orientation must be horizontal or vertical, not '" + orient + "'" }
+        var g = new XmlNode()
+        g.Name = "Grid"
+        g.Line = x.Line
+        int i = 0
+        while (i < x.AttrNames.length) {
+            string an = x.AttrNames[i]
+            if (an != "split" && an != "orientation" && an != "bar" && an != "barColor") { g.Set(an, x.AttrValues[i]) }
+            i = i + 1
+        }
+        string bar = x.Attr("bar", "6")
+        string sp = x.Attr("split", "50%")
+        string first = ""
+        string second = "*"
+        if (sp.EndsWith("%")) {
+            int pct = 50
+            try { pct = int(sp.Substring(0, sp.length - 1)) } catch (e) { throw source + ": line " + x.Line + ": split must be a percentage like 30% or a pixel size, not '" + sp + "'" }
+            if (pct < 5 || pct > 95) { throw source + ": line " + x.Line + ": split must be between 5% and 95%" }
+            first = "" + pct + "*"
+            second = "" + (100 - pct) + "*"
+        } else {
+            try { int px = int(sp); first = "" + px } catch (e2) { throw source + ": line " + x.Line + ": split must be a percentage like 30% or a pixel size, not '" + sp + "'" }
+        }
+        string axis = "col"
+        if (orient == "vertical") { axis = "row" }
+        string tracks = first + "," + bar + "," + second
+        if (orient == "horizontal") { g.Set("columns", tracks) } else { g.Set("rows", tracks) }
+        g.Set("gap", "0")
+        var a = x.Children[0].Clone()
+        a.Set(axis, "0")
+        var b = x.Children[1].Clone()
+        b.Set(axis, "2")
+        var splitter = new XmlNode()
+        splitter.Name = "Panel"
+        splitter.Line = x.Line
+        splitter.Set(axis, "1")
+        splitter.Set("background", x.Attr("barColor", "#c8c8c8"))
+        g.Children.push(a)
+        g.Children.push(splitter)
+        g.Children.push(b)
+        return g
+    }
+
     hidden method Make(XmlNode raw): Control {
-        XmlNode x = Expand(raw)
+        XmlNode x = ExpandSplit(Expand(raw))
         var c = new Control()
         c.Owner = here
         c.Line = x.Line
@@ -332,6 +386,7 @@ public class Window {
         else if (n == "ToggleButton") { c.Kind = "toggle" }
         else if (n == "NumberBox") { c.Kind = "number" }
         else if (n == "DatePicker") { c.Kind = "datepicker" }
+        else if (n == "TimePicker") { c.Kind = "timepicker" }
         else if (n == "Link") { c.Kind = "link" }
         else if (n == "GroupBox") { c.Kind = "groupbox" }
         else if (n == "Tab") { c.Kind = "stack" }
@@ -346,7 +401,7 @@ public class Window {
         else if (n == "WrapPanel") { c.Kind = "wrap" }
         else if (n == "Spacer") { c.Kind = "spacer" }
         else if (n == "Heading" || n == "Badge") { c.Kind = "label" }
-        else { throw source + ": line " + x.Line + ": unknown element <" + n + "> (controls: Label, Heading, Badge, Button, TextBox, TextArea, PasswordBox, NumberBox, DatePicker, CheckBox, RadioButton, ToggleButton, Slider, ProgressBar, ComboBox, ListBox, Table, Tree, Tabs, Link, Separator, Spacer; layout: StackPanel, Card, Panel, Toolbar, StatusBar, Grid, DockPanel, WrapPanel, GroupBox)" }
+        else { throw source + ": line " + x.Line + ": unknown element <" + n + "> (controls: Label, Heading, Badge, Button, TextBox, TextArea, PasswordBox, NumberBox, DatePicker, TimePicker, CheckBox, RadioButton, ToggleButton, Slider, ProgressBar, ComboBox, ListBox, Table, Tree, Tabs, Link, Separator, Spacer; layout: StackPanel, Card, Panel, Toolbar, StatusBar, Grid, DockPanel, WrapPanel, SplitPanel, GroupBox)" }
         c.Id = x.Attr("id", "")
         c.TextTemplate = x.Attr("text", x.Text)
         c.VisibleTemplate = x.Attr("visible", "true")
@@ -360,6 +415,12 @@ public class Window {
         c.KeyHandler = x.Attr("onKeyDown", "")
         c.EnterHandler = x.Attr("onEnter", "")
         c.EscapeHandler = x.Attr("onEscape", "")
+        c.ContextMenu = x.Attr("contextMenu", "")
+        c.ContextHandler = x.Attr("onContext", "")
+        c.Checkboxes = x.Attr("checkboxes", "false").Lower() == "true"
+        if (c.Checkboxes && c.Kind != "tree") { throw source + ": line " + x.Line + ": checkboxes belongs on a <Tree>" }
+        c.DialogResult = Int(x, "dialogResult", -1)
+        if (c.DialogResult >= 0 && c.Kind != "button") { throw source + ": line " + x.Line + ": dialogResult belongs on a <Button>" }
         c.CheckHandler = x.Attr("onCheck", "")
         c.UncheckHandler = x.Attr("onUncheck", "")
         c.ValueTemplate = x.Attr("value", x.Attr("selected", "0"))
@@ -613,7 +674,18 @@ public class Window {
         r.Kind = "stack"
         r.Vertical = true
         in (var k of x.Children) {
-            if (k.Name != "Meta") { r.Children.push(Make(k)) }
+            if (k.Name == "Menu") { ParseMenu(k, menuBar) }
+            else if (k.Name == "ContextMenu") {
+                var ce = new MenuEntry()
+                ce.Text = k.Attr("name", "")
+                if (ce.Text == "") { throw source + ": line " + k.Line + ": a <ContextMenu> needs a name" }
+                ParseMenu(k, ce.Children)
+                contextRoots.push(ce)
+            }
+            else if (k.Name != "Meta") { r.Children.push(Make(k)) }
+        }
+        in (var cc of all) {
+            if (cc.ContextMenu != "" && FindContext(cc.ContextMenu) == null) { throw source + ": line " + cc.Line + ": contextMenu '" + cc.ContextMenu + "' is not a <ContextMenu> of this window" }
         }
         if (r.Children.length == 1 && r.Children[0].Weight == 0 && IsBox(r.Children[0]) && r.Children[0].Kind != "stack") { r.Children[0].Weight = 1 }
         root = r
@@ -624,6 +696,7 @@ public class Window {
         }
         Model.Attach(here)
         Built = true
+        if (menuBar.length > 0) { RefreshMenu() }
         if (App != null) {
             var missing = MissingHandlers()
             if (missing.length > 0 && !HandlesUnknownEvents()) {
@@ -672,7 +745,7 @@ public class Window {
 
     hidden method DefaultHeight(Control c): int {
         if (c.Kind == "button") { return design.ButtonHeight }
-        if (c.Kind == "textbox" || c.Kind == "number" || c.Kind == "datepicker") { return 28 }
+        if (c.Kind == "textbox" || c.Kind == "number" || c.Kind == "datepicker" || c.Kind == "timepicker") { return 28 }
         if (c.Kind == "toggle") { return 30 }
         if (c.Kind == "checkbox" || c.Kind == "radio") { return 24 }
         if (c.Kind == "progress") { return 18 }
@@ -1263,7 +1336,7 @@ public class Window {
         e.Name = kind
         string handlerName = ""
         if (kind == "change") {
-            if (c.Kind == "textbox" || c.Kind == "memo" || c.Kind == "password" || c.Kind == "number" || c.Kind == "datepicker") {
+            if (c.Kind == "textbox" || c.Kind == "memo" || c.Kind == "password" || c.Kind == "number" || c.Kind == "datepicker" || c.Kind == "timepicker") {
                 e.Value = UiHost.ControlGetText(c.Handle)
                 c.UserText(e.Value)
             } else if (c.Kind == "checkbox" || c.Kind == "toggle") {
@@ -1310,12 +1383,17 @@ public class Window {
         } else {
             handlerName = c.ClickHandler
         }
-        if (length(handlerName) == 0) { Refresh(); return }
+        if (length(handlerName) == 0) {
+            if (kind == "click" && c.DialogResult >= 0) { CloseWith(c.DialogResult) }
+            Refresh()
+            return
+        }
         in (var id of c.AttachIds) {
             Control? a = Find(id)
             if (a != null) { e.Attached.push(a!) }
         }
-        Invoke(handlerName, e)
+        EventResults clickResult = Invoke(handlerName, e)
+        if (kind == "click" && c.DialogResult >= 0 && clickResult != EventResults.Cancel) { CloseWith(c.DialogResult) }
         Refresh()
     }
 
@@ -1367,6 +1445,165 @@ public class Window {
         if (winEnter) { e.Name = "enter"; Invoke(winEnterHandler, e) }
         if (winEscape) { e.Name = "escape"; Invoke(winEscapeHandler, e) }
         Refresh()
+    }
+
+    # ---- menus ----
+    hidden method ParseMenu(XmlNode x, array<MenuEntry> into) {
+        in (var k of x.Children) {
+            var e = new MenuEntry()
+            if (k.Name == "Separator") {
+                e.Separator = true
+            } else if (k.Name == "MenuItem") {
+                e.Id = k.Attr("id", "")
+                e.Text = k.Attr("text", "")
+                e.Shortcut = k.Attr("shortcut", "")
+                if (!Menus.ValidShortcut(e.Shortcut)) { throw source + ": line " + k.Line + ": '" + e.Shortcut + "' is not a shortcut (Ctrl+S, Ctrl+Shift+N, F5, Delete ...)" }
+                e.Handler = k.Attr("onClick", "")
+                e.Toggle = k.Attr("check", "false").Lower() == "true"
+                e.Checked = k.Attr("checked", "false").Lower() == "true"
+                e.Enabled = k.Attr("enabled", "true").Lower() != "false"
+                if (e.Text == "") { throw source + ": line " + k.Line + ": a <MenuItem> needs text" }
+                ParseMenu(k, e.Children)
+            } else {
+                throw source + ": line " + k.Line + ": only <MenuItem> and <Separator> are allowed in a menu (found <" + k.Name + ">)"
+            }
+            e.Index = menuItems.length
+            menuItems.push(e)
+            into.push(e)
+        }
+    }
+
+    # The entry with this id (id="..." in the window file), or null.
+    public method MenuEntryNamed(string id): MenuEntry? {
+        in (var e of menuItems) { if (e.Id == id) { return e } }
+        return null
+    }
+    public method SetMenuChecked(string id, boolean v) {
+        MenuEntry? e = MenuEntryNamed(id)
+        if (e == null) { throw "Window.SetMenuChecked: there is no menu item with the id '" + id + "'" }
+        e!.Checked = v
+        RefreshMenu()
+    }
+    public method SetMenuEnabled(string id, boolean v) {
+        MenuEntry? e = MenuEntryNamed(id)
+        if (e == null) { throw "Window.SetMenuEnabled: there is no menu item with the id '" + id + "'" }
+        e!.Enabled = v
+        RefreshMenu()
+    }
+    public method SetMenuText(string id, string text) {
+        MenuEntry? e = MenuEntryNamed(id)
+        if (e == null) { throw "Window.SetMenuText: there is no menu item with the id '" + id + "'" }
+        e!.Text = text
+        RefreshMenu()
+    }
+    public method IsMenuChecked(string id): boolean {
+        MenuEntry? e = MenuEntryNamed(id)
+        if (e == null) { return false }
+        return e!.Checked
+    }
+    # Sends the menu bar to the window (after changes to its entries).
+    public method RefreshMenu() {
+        if (NativeId == 0 || !Built) { return }
+        var lines = new array<string>(0)
+        Menus.Spec(menuBar, 0, lines)
+        UiHost.WindowSetMenu(NativeId, lines.Join("\n"))
+    }
+    hidden method FindContext(string name): MenuEntry? {
+        in (var m of contextRoots) { if (m.Text == name) { return m } }
+        return null
+    }
+
+    # Shows the context menu with this name at the screen position (x < 0: at the mouse); runs the chosen entry's handler.
+    public method ShowContextMenu(string name, int x, int y) {
+        MenuEntry? m = FindContext(name)
+        if (m == null) { throw "Window.ShowContextMenu: there is no <ContextMenu name=\"" + name + "\">" }
+        var lines = new array<string>(0)
+        Menus.Spec(m!.Children, 0, lines)
+        int id = UiHost.MenuPopup(NativeId, lines.Join("\n"), x, y)
+        if (id >= 0) { RaiseMenu(id) }
+    }
+
+    # A menu entry was chosen (menu bar, accelerator or context menu).
+    public method RaiseMenu(int index) {
+        if (index < 0 || index >= menuItems.length) { return }
+        MenuEntry e = menuItems[index]
+        if (!e.Enabled || e.Separator) { return }
+        if (e.Toggle) { e.Checked = !e.Checked; RefreshMenu() }
+        var a = new EventArgs()
+        a.Sender = here
+        a.Source = ContextSource
+        a.Name = "menu"
+        a.Value = e.Id
+        if (a.Value == "") { a.Value = e.Text }
+        a.Index = index
+        if (e.Handler.length > 0) { Invoke(e.Handler, a) }
+        ContextSource = null
+        Refresh()
+    }
+
+    # Tests and automation: press a shortcut like "Ctrl+S" (the real window gets these from Windows itself). True when an entry took it.
+    public method PressShortcut(string shortcut): boolean {
+        in (var e of menuItems) {
+            if (e.Enabled && Menus.SameShortcut(e.Shortcut, shortcut)) {
+                UiHost.SimMenu(NativeId, e.Index)
+                return true
+            }
+        }
+        return false
+    }
+
+    # A right click on a control (from the host).
+    public method RaiseContext(Control c, int x, int y) {
+        var e = new EventArgs()
+        e.Source = c
+        e.Sender = here
+        e.Name = "context"
+        e.Index = x
+        e.Value = "" + x + "," + y
+        if (c.ContextHandler.length > 0) { Invoke(c.ContextHandler, e) }
+        if (c.ContextMenu != "") {
+            ContextSource = c
+            ShowContextMenu(c.ContextMenu, x, y)
+            ContextSource = null
+        }
+        Refresh()
+    }
+
+    # A tree node was ticked or cleared (from the host): onCheck / onUncheck of the tree run with Index = the node.
+    public method RaiseTreeCheck(Control c, int index) {
+        c.UserChecked(index)
+        boolean on = c.IsChecked(index)
+        var e = new EventArgs()
+        e.Source = c
+        e.Sender = here
+        e.Index = index
+        e.Value = "false"
+        e.Name = "uncheck"
+        string h = c.UncheckHandler
+        if (on) { e.Value = "true"; e.Name = "check"; h = c.CheckHandler }
+        if (h.length > 0) { Invoke(h, e) }
+        Refresh()
+    }
+
+    # ---- dialogs ----
+    # Shows this window (already mapped with app.Map / MapText) as a modal dialog over the owner and returns its DialogResult
+    # when it closes: a button with dialogResult="1" closes it with 1 (unless its handler returns Cancel); the close box gives 0.
+    public method ShowDialog(Window owner): int {
+        Application? app = owner.App
+        if (app == null) { throw "Window.ShowDialog: the owner window is not mapped to an application" }
+        if (App == null) { throw "Window.ShowDialog: map this window first (app.Map(path, dialog) or app.MapText(xml, name, dialog))" }
+        DialogResult = 0
+        Realize()
+        UiHost.WindowSetEnabled(owner.NativeId, false)
+        app!.RunUntilClosed(here)
+        UiHost.WindowSetEnabled(owner.NativeId, true)
+        if (!Closed) { Close() }
+        app!.Unmap(here)
+        return DialogResult
+    }
+    public method CloseWith(int result) {
+        DialogResult = result
+        Close()
     }
 
     # The button marked default="true" (Enter) or cancel="true" (Escape) that is visible and enabled, or null.

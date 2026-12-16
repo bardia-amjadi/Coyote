@@ -42,6 +42,16 @@ hand:ui dialogSave(int win, string title, string filter, string startDirectory, 
 hand:ui dialogFolder(int win, string title): string
 hand:ui dialogMessage(int win, string text, string title, int buttons, int icon): int
 hand:ui simDialog(string answer)
+hand:ui windowSetMenu(int win, string spec)
+hand:ui menuPopup(int win, string spec, int x, int y): int
+hand:ui windowSetEnabled(int win, boolean enabled)
+hand:ui controlSetOption(int ctl, string name, boolean on)
+hand:ui treeChecked(int ctl, int index): boolean
+hand:ui treeSetChecked(int ctl, int index, boolean checked)
+hand:ui simMenu(int win, int id)
+hand:ui simMenuAnswer(int id)
+hand:ui simContext(int ctl)
+hand:ui simTreeCheck(int ctl, int index)
 
 # Thin wrapper over the host functions (internal; programs use Window, Control and Application).
 public class UiHost {
@@ -89,4 +99,14 @@ public class UiHost {
     public shared method DialogFolder(int win, string title): string { return dialogFolder(win, title) }
     public shared method DialogMessage(int win, string text, string title, int buttons, int icon): int { return dialogMessage(win, text, title, buttons, icon) }
     public shared method SimDialog(string answer) { simDialog(answer) }
+    public shared method WindowSetMenu(int win, string spec) { windowSetMenu(win, spec) }
+    public shared method MenuPopup(int win, string spec, int x, int y): int { return menuPopup(win, spec, x, y) }
+    public shared method WindowSetEnabled(int win, boolean v) { windowSetEnabled(win, v) }
+    public shared method ControlSetOption(int c, string name, boolean on) { controlSetOption(c, name, on) }
+    public shared method TreeChecked(int c, int i): boolean { return treeChecked(c, i) }
+    public shared method TreeSetChecked(int c, int i, boolean v) { treeSetChecked(c, i, v) }
+    public shared method SimMenu(int win, int id) { simMenu(win, id) }
+    public shared method SimMenuAnswer(int id) { simMenuAnswer(id) }
+    public shared method SimContext(int c) { simContext(c) }
+    public shared method SimTreeCheck(int c, int i) { simTreeCheck(c, i) }
 }

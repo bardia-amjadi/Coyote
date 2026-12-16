@@ -128,7 +128,7 @@ export function findParent(root: VNode, id: number): VNode | null {
   return null;
 }
 /** Elements that hold other controls (a Tabs holds <Tab> pages, which hold the controls). */
-export const CONTAINERS = ['StackPanel', 'Card', 'Panel', 'Toolbar', 'StatusBar', 'GroupBox', 'Grid', 'DockPanel', 'WrapPanel', 'Tab', 'Window'];
+export const CONTAINERS = ['StackPanel', 'Card', 'Panel', 'Toolbar', 'StatusBar', 'GroupBox', 'Grid', 'DockPanel', 'WrapPanel', 'Tab', 'Window', 'SplitPanel', 'Menu', 'MenuItem', 'ContextMenu'];
 export const isContainer = (n: VNode) => CONTAINERS.includes(n.tag);
 
 export function removeNode(root: VNode, id: number): boolean {
@@ -185,6 +185,7 @@ export const TOOLBOX: ToolSpec[] = [
   { tag: 'ToggleButton', label: 'ToggleButton', group: 'Input', attrs: [['text', 'Toggle'], ['checked', '$Model.On'], ['onChange', 'OnChange']] },
   { tag: 'NumberBox', label: 'NumberBox', group: 'Input', attrs: [['text', '0'], ['onChange', 'OnChange']] },
   { tag: 'DatePicker', label: 'DatePicker', group: 'Input', attrs: [['text', '2026-01-01'], ['onChange', 'OnChange']] },
+  { tag: 'TimePicker', label: 'TimePicker', group: 'Input', attrs: [['text', '09:30'], ['onChange', 'OnChange']] },
   { tag: 'Link', label: 'Link', group: 'Text', attrs: [['text', 'Learn more'], ['onClick', 'OnClick']] },
   { tag: 'Heading', label: 'Heading', group: 'Text', attrs: [['text', 'Heading'], ['level', '1']] },
   { tag: 'Badge', label: 'Badge', group: 'Text', attrs: [['text', 'New']] },
@@ -194,6 +195,11 @@ export const TOOLBOX: ToolSpec[] = [
     { tag: 'Row', attrs: [['cells', 'First,1']] }, { tag: 'Row', attrs: [['cells', 'Second,2']] }] },
   { tag: 'Tree', label: 'Tree', group: 'Data', attrs: [['id', 'tree1'], ['height', '160'], ['onSelect', 'OnSelect']], kids: [
     { tag: 'Node', attrs: [['text', 'Root']], kids: [{ tag: 'Node', attrs: [['text', 'Child']] }] }] },
+  { tag: 'SplitPanel', label: 'SplitPanel', group: 'Layout', attrs: [['orientation', 'horizontal'], ['split', '30%'], ['height', '200']], kids: [
+    { tag: 'Panel', attrs: [['orientation', 'vertical']] }, { tag: 'Panel', attrs: [['orientation', 'vertical']] }] },
+  { tag: 'Menu', label: 'Menu bar', group: 'Window', attrs: [], kids: [
+    { tag: 'MenuItem', attrs: [['text', '&File']], kids: [{ tag: 'MenuItem', attrs: [['id', 'open'], ['text', 'Open...'], ['shortcut', 'Ctrl+O'], ['onClick', 'OnOpen']] }, { tag: 'Separator', attrs: [] }, { tag: 'MenuItem', attrs: [['id', 'exit'], ['text', 'Exit'], ['onClick', 'OnExit']] }] }] },
+  { tag: 'ContextMenu', label: 'Context menu', group: 'Window', attrs: [['name', 'menu1']], kids: [{ tag: 'MenuItem', attrs: [['id', 'copy'], ['text', 'Copy'], ['onClick', 'OnCopy']] }] },
   { tag: 'GroupBox', label: 'GroupBox', group: 'Layout', attrs: [['text', 'Group'], ['height', '80']] },
   { tag: 'Tabs', label: 'Tabs', group: 'Layout', attrs: [['height', '200']], kids: [{ tag: 'Tab', attrs: [['title', 'First']] }, { tag: 'Tab', attrs: [['title', 'Second']] }] },
   { tag: 'Grid', label: 'Grid', group: 'Layout', attrs: [['columns', '100,*'], ['rows', 'auto,auto'], ['gap', '8']], kids: [
@@ -220,6 +226,7 @@ const COMMON: AttrSpec[] = [
   { name: 'valign', kind: 'enum', options: ['top', 'center', 'bottom', 'stretch'] },
   { name: 'align', kind: 'enum', options: ['left', 'center', 'right', 'stretch'] }, { name: 'color', kind: 'color' }, { name: 'background', kind: 'color' },
   { name: 'fontSize', kind: 'int' }, { name: 'bold', kind: 'bool' }, { name: 'visible', kind: 'text', hint: 'true, false or $Model.Name' }, { name: 'enabled', kind: 'text', hint: 'true, false or $Model.Name' },
+  { name: 'contextMenu', kind: 'text', hint: 'name of a <ContextMenu> shown on right click' }, { name: 'onContext', kind: 'handler', hint: 'the control was right-clicked' },
   { name: 'attach', kind: 'text', hint: 'ids of controls handed to the handler' }, { name: 'tabIndex', kind: 'int', hint: 'keyboard order for Tab (1, 2, 3 ...)' },
 ];
 const FOCUS: AttrSpec[] = [{ name: 'onFocus', kind: 'handler' }, { name: 'onBlur', kind: 'handler' }];
@@ -235,7 +242,7 @@ const BOUND: AttrSpec[] = [
 const CHECKS: AttrSpec[] = [{ name: 'onCheck', kind: 'handler', hint: 'became checked' }, { name: 'onUncheck', kind: 'handler', hint: 'became unchecked' }];
 export const ATTRS_BY_TAG: Record<string, AttrSpec[]> = {
   Label: [{ name: 'text', kind: 'text' }, { name: 'onClick', kind: 'handler' }, { name: 'onDoubleClick', kind: 'handler' }, ...COMMON],
-  Button: [{ name: 'text', kind: 'text' }, { name: 'style', kind: 'enum', options: ['primary', 'secondary'] }, { name: 'default', kind: 'bool', hint: 'Enter in the window clicks this button' }, { name: 'cancel', kind: 'bool', hint: 'Escape in the window clicks this button' }, { name: 'onClick', kind: 'handler' }, ...FOCUS, ...COMMON],
+  Button: [{ name: 'text', kind: 'text' }, { name: 'style', kind: 'enum', options: ['primary', 'secondary'] }, { name: 'dialogResult', kind: 'int', hint: 'closes a ShowDialog window with this result' }, { name: 'default', kind: 'bool', hint: 'Enter in the window clicks this button' }, { name: 'cancel', kind: 'bool', hint: 'Escape in the window clicks this button' }, { name: 'onClick', kind: 'handler' }, ...FOCUS, ...COMMON],
   TextBox: [{ name: 'text', kind: 'text' }, { name: 'multiline', kind: 'bool' }, { name: 'password', kind: 'bool' }, { name: 'readonly', kind: 'bool' }, { name: 'onChange', kind: 'handler' }, { name: 'onKeyDown', kind: 'handler' }, ...VALIDATE, ...KEYS, ...FOCUS, ...COMMON],
   CheckBox: [{ name: 'text', kind: 'text' }, { name: 'checked', kind: 'text', hint: 'true, false or $Model.Name' }, { name: 'onChange', kind: 'handler' }, { name: 'onClick', kind: 'handler' }, ...CHECKS, ...FOCUS, ...COMMON],
   RadioButton: [{ name: 'text', kind: 'text' }, { name: 'group', kind: 'text', hint: 'radio buttons with the same group exclude each other' }, { name: 'checked', kind: 'text' }, { name: 'onChange', kind: 'handler' }, ...CHECKS, ...FOCUS, ...COMMON],
@@ -246,6 +253,11 @@ export const ATTRS_BY_TAG: Record<string, AttrSpec[]> = {
   ToggleButton: [{ name: 'text', kind: 'text' }, { name: 'checked', kind: 'text', hint: 'true, false or $Model.Name' }, { name: 'onChange', kind: 'handler' }, ...CHECKS, ...FOCUS, ...COMMON],
   NumberBox: [{ name: 'text', kind: 'text' }, { name: 'min', kind: 'int' }, { name: 'max', kind: 'int' }, ...VALIDATE, { name: 'readonly', kind: 'bool' }, { name: 'onChange', kind: 'handler' }, ...KEYS, ...FOCUS, ...COMMON],
   DatePicker: [{ name: 'text', kind: 'text', hint: 'yyyy-MM-dd' }, { name: 'onChange', kind: 'handler' }, ...KEYS, ...FOCUS, ...COMMON],
+  TimePicker: [{ name: 'text', kind: 'text', hint: 'HH:mm' }, { name: 'onChange', kind: 'handler' }, ...FOCUS, ...COMMON],
+  SplitPanel: [{ name: 'orientation', kind: 'enum', options: ['horizontal', 'vertical'] }, { name: 'split', kind: 'text', hint: '30% (first pane) or pixels' }, { name: 'bar', kind: 'int', hint: 'width of the bar' }, { name: 'barColor', kind: 'color' }, ...COMMON],
+  Menu: [],
+  ContextMenu: [{ name: 'name', kind: 'text', hint: 'used by contextMenu="..." on a control' }],
+  MenuItem: [{ name: 'id', kind: 'text' }, { name: 'text', kind: 'text', hint: '&File: & marks the access key' }, { name: 'shortcut', kind: 'text', hint: 'Ctrl+S, Ctrl+Shift+N, F5, Delete ...' }, { name: 'onClick', kind: 'handler' }, { name: 'check', kind: 'bool', hint: 'a click flips the check mark' }, { name: 'checked', kind: 'bool' }, { name: 'enabled', kind: 'bool' }],
   Link: [{ name: 'text', kind: 'text' }, { name: 'onClick', kind: 'handler' }, ...COMMON],
   GroupBox: [{ name: 'text', kind: 'text' }, ...COMMON],
   Separator: [...COMMON],
@@ -255,7 +267,7 @@ export const ATTRS_BY_TAG: Record<string, AttrSpec[]> = {
   Table: [{ name: 'items', kind: 'text', hint: '$Model.List: a BindingList (rows come from code)' }, ...BOUND, { name: 'selected', kind: 'text' }, { name: 'onSelect', kind: 'handler' }, { name: 'onDoubleClick', kind: 'handler' }, ...COMMON],
   Column: [{ name: 'title', kind: 'text' }, { name: 'width', kind: 'int' }],
   Row: [{ name: 'cells', kind: 'text', hint: 'comma separated, one per column' }],
-  Tree: [{ name: 'selected', kind: 'text' }, { name: 'onSelect', kind: 'handler' }, { name: 'onDoubleClick', kind: 'handler' }, ...COMMON],
+  Tree: [{ name: 'checkboxes', kind: 'bool', hint: 'a check box on every node' }, ...CHECKS, { name: 'selected', kind: 'text' }, { name: 'onSelect', kind: 'handler' }, { name: 'onDoubleClick', kind: 'handler' }, ...COMMON],
   Node: [{ name: 'text', kind: 'text' }],
   Tabs: [{ name: 'selected', kind: 'text', hint: 'index of the open tab' }, { name: 'onSelect', kind: 'handler' }, ...COMMON],
   Tab: [{ name: 'title', kind: 'text' }],

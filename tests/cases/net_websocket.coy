@@ -1,0 +1,71 @@
+use "Standard"
+
+# SHA-1 / Base64 / handshake key from RFC 6455 and RFC 3174
+Shell.PrintLine(WebSocketCrypto.AcceptKey("dGhlIHNhbXBsZSBub25jZQ=="))
+array<byte> abc = Net.Bytes("abc")
+array<byte> sum = WebSocketCrypto.Sha1(abc)
+string hex = ""
+in (var b of sum) { hex = hex + "0123456789abcdef".Substring(int(b) >> 4, 1) + "0123456789abcdef".Substring(int(b) & 15, 1) }
+Shell.PrintLine("sha1(abc) = " + hex)
+
+# a server and a client in one program: the handshake needs the other side to answer, so the client connects first (TCP backlog), the server upgrades, then the client reads the answer
+var srv = WebSocketListener.Start("127.0.0.1", 0)
+var raw = TcpClient.Connect("127.0.0.1", srv!.Port, 2000)
+raw!.Send("GET /chat HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n")
+var peer = srv!.Accept(2000)
+Shell.PrintLine("server upgraded: " + (peer != null) + " path " + peer!.Path)
+Shell.PrintLine(raw!.ReadLine(2000))
+string sawAccept = ""
+while (true) {
+    string l = raw!.ReadLine(2000)
+    if (l == "") { break }
+    if (l.StartsWith("Sec-WebSocket-Accept")) { sawAccept = l }
+}
+Shell.PrintLine(sawAccept)
+
+# server -> client frame by hand (unmasked), a ping, and a small text message
+peer!.Send("hello")
+array<byte> f = raw!.ReceiveBytes(100, 2000)
+Shell.PrintLine("frame bytes: " + f.length + " first=" + f[0] + " len=" + f[1])
+raw!.Close()
+
+# a full client/server exchange through the library on both sides: connect needs the server to answer, so run the accept first in a helper order
+var srv2 = WebSocketListener.Start("127.0.0.1", 0)
+int port2 = srv2!.Port
+var tcpClient = TcpClient.Connect("127.0.0.1", port2, 2000)
+# pre-send a client handshake built by the library's key logic, then upgrade on the server
+tcpClient!.Send("GET /echo HTTP/1.1\r\nHost: h\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: x3JJHMbDL1EzLkh9GBhXDw==\r\nSec-WebSocket-Version: 13\r\n\r\n")
+var s2 = srv2!.Accept(2000)
+Shell.PrintLine("second upgrade: " + (s2 != null))
+tcpClient!.Close()
+s2!.Close(1000, "done")
+Shell.PrintLine("server side open after close: " + s2!.IsOpen)
+
+# a real client and server through the library, in one thread (Begin / Accept / Complete)
+var srv3 = WebSocketListener.Start("127.0.0.1", 0)
+var cl = WebSocket.Begin("ws://127.0.0.1:" + srv3!.Port + "/room", 2000)
+var sv = srv3!.Accept(2000)
+Shell.PrintLine("handshake complete: " + cl!.Complete(2000) + " server path " + sv!.Path)
+cl!.Send("hello from client")
+var m1 = sv!.Receive(2000)
+Shell.PrintLine("server got: " + m1!.Text + " (text=" + m1!.IsText + ")")
+sv!.Send("welcome")
+array<byte> bin = [1, 2, 3, 250]
+sv!.SendBytes(bin)
+var m2 = cl!.Receive(2000)
+var m3 = cl!.Receive(2000)
+Shell.PrintLine("client got: " + m2!.Text + " then " + m3!.Data.length + " bytes, last " + m3!.Data[3] + " text=" + m3!.IsText)
+string big = "x".Repeat(70000)
+cl!.Send(big)
+var m4 = sv!.Receive(2000)
+Shell.PrintLine("big message: " + m4!.Text.length)
+cl!.Ping()
+sv!.Send("after ping")
+var m5 = cl!.Receive(2000)
+Shell.PrintLine("after ping: " + m5!.Text)
+Shell.PrintLine("timeout gives null: " + (cl!.Receive(100) == null) + " open=" + cl!.IsOpen)
+cl!.Close(1000, "bye")
+var m6 = sv!.Receive(2000)
+Shell.PrintLine("server sees close: " + (m6 == null) + " open=" + sv!.IsOpen + " code=" + sv!.CloseCode + " reason=" + sv!.CloseReason)
+var refused = WebSocket.Connect("ws://127.0.0.1:1/x", 300)
+Shell.PrintLine("refused: " + (refused == null))

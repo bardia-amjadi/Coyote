@@ -42,3 +42,16 @@ One request at a time (no threads): keep handlers short. Bad requests get `400` 
 
 ## Limits
 Windows sockets are written but **not run on Windows yet**. No TLS server, no IPv6 name rules beyond what the system resolver gives, no multicast.
+
+## WebSocket (1.15.0)
+```
+var srv = WebSocketListener.Start("127.0.0.1", 0)            # server: Accept(ms) returns a WebSocket after the upgrade handshake
+var ws = WebSocket.Connect("ws://127.0.0.1:" + srv!.Port + "/chat", 2000)   # client; null when it fails
+ws!.Send("hello")                                            # also SendBytes(array<byte>), Ping()
+var m = ws!.Receive(2000)                                    # WebSocketMessage (IsText, Text, Data) or null on timeout / close (check IsOpen)
+ws!.Close(1000, "bye")                                       # CloseCode / CloseReason are set on the side that received the close frame
+```
+Written in Coyote (`stdlib/Standard.Net/src/websocket.coy`), so the PVM and native programs behave the same. RFC 6455: masked client frames, 16- and 64-bit lengths (messages up to 16 MiB), fragmentation, ping/pong, close codes.
+`ws://` only: **no `wss://`** (no TLS). Everything blocks with a timeout like the rest of `Standard.Net`; one thread means a client and a server in the same program must interleave:
+`WebSocket.Begin(url, ms)` sends the upgrade request, `listener.Accept(ms)` answers it, then `ws.Complete(ms)` reads the answer (this is what `tests/cases/net_websocket.coy` does). Includes `WebSocketCrypto.Sha1/Base64/AcceptKey`.
+

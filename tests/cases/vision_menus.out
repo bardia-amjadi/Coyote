@@ -1,0 +1,25 @@
+shortcut Ctrl+O taken: true
+  menu: open
+shortcut Ctrl+Shift+S taken: true
+shortcut Ctrl+Q taken: false
+  menu: save
+  menu: wrap now false
+disabled Ctrl+Shift+S taken: false
+  context: right click at 0,0
+  menu: copy from box
+  context: right click at 0,0
+  check: node 1 -> true
+  check: node 2 -> true
+  uncheck: node 2 -> false
+checked nodes: 1 first=1
+  dialog result: 2
+time: 09:30
+window "M" 420x320 design=Default
+  stack vertical
+    stack vertical
+      grid cols=30*|6|70* rows=auto size=396x120
+        tree "" visible bounds=12,12,117,160 selected=-1 items=A|>A1|B id=tree
+        stack vertical panel
+        textbox "" visible bounds=135,12,273,28 id=box
+      timepicker "09:30" visible bounds=12,140,396,28 id=time
+

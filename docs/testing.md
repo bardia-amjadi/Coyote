@@ -29,6 +29,8 @@ Edits to `stdlib/` or `vision/` need `cmake --build b` first (the libraries are 
 | native vs PVM | `tests/run.sh <build> --native`: every `tests/cases/*.coy` (including Vision, net, process) and the five sample apps are built with coyote-llvm and must print the same | needs clang and clang++ |
 | sample apps | `tests/apps/NAME/` (Todo, Contacts, Settings, Chat, Stopwatch: the app's window + `src/drive.coy` + `expected.out`) | the driver clicks and types through the real window code headless and prints `expected.out` |
 | vision binding / jobs / forms | `tests/cases/vision_binding.coy`, `vision_jobs.coy`, `vision_forms.coy` | BindingList in tables, time-sliced jobs and `After`, validation, default/cancel buttons, tab order, missing handlers |
+| vision menus | `tests/cases/vision_menus.coy` | menu bar, shortcuts, context menus, ShowDialog, tree check boxes, TimePicker, SplitPanel |
+| websocket | `tests/cases/net_websocket.coy` | RFC 6455 handshake and SHA-1 vectors, masked frames, 70 000-byte message, ping, close |
 | vision popups | `tests/cases/vision_popups.coy` | Prompt/Ask/Toast/Progress, timer and new events in headless mode |
 | project templates | (generated) | `cpm template` export/import/show/remove round-trips |
 | built-in templates | (generated) | every built-in template is created, then run or packed |

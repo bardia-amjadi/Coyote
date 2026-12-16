@@ -1,0 +1,80 @@
+# VisionUI 1.15: menu bar, shortcuts, context menus, modal dialogs, tree check boxes, time picker and split panel (headless).
+use "Standard"
+use "VisionUI"
+
+class Main : Window {
+    public constructor() {
+        here.Handle("Open", (EventArgs e) : EventResults => here.Say(e, "open"))
+        here.Handle("Save", (EventArgs e) : EventResults => here.Say(e, "save"))
+        here.Handle("Wrap", (EventArgs e) : EventResults => here.Say(e, "wrap now " + here.IsMenuChecked("wrap")))
+        here.Handle("Copy", (EventArgs e) : EventResults => here.Say(e, "copy from " + e.Source!.Id))
+        here.Handle("Ctx", (EventArgs e) : EventResults => here.Say(e, "right click at " + e.Value))
+        here.Handle("Ticked", (EventArgs e) : EventResults => here.Say(e, "node " + e.Index + " -> " + e.Value))
+        here.Handle("Ask", (EventArgs e) : EventResults => here.AskDialog())
+    }
+    method Say(EventArgs e, string what): EventResults {
+        Shell.PrintLine("  " + e.Name + ": " + what)
+        return EventResults.Handled
+    }
+    method AskDialog(): EventResults {
+        var d = new Confirm()
+        Application? app = App
+        app!.MapText("<Window ns=\"T\" name=\"Confirm\" onShown=\"Auto\"><Meta><Basic title=\"Sure?\" width=\"240\" height=\"100\" /></Meta><StackPanel><Label text=\"Really?\" /><Button id=\"yes\" text=\"Yes\" dialogResult=\"1\" default=\"true\" /><Button id=\"no\" text=\"No\" dialogResult=\"2\" cancel=\"true\" /></StackPanel></Window>", "confirm.xml", d)
+        int r = d.ShowDialog(here)
+        Shell.PrintLine("  dialog result: " + r)
+        return EventResults.Handled
+    }
+}
+
+class Confirm : Window {
+    public constructor() {
+        here.Handle("Auto", (EventArgs e) : EventResults => here.Press())
+    }
+    method Press(): EventResults {
+        Find("no")!.Click()
+        return EventResults.Handled
+    }
+}
+
+string xml = "<Window ns=\"T\" name=\"Main\"><Meta><Basic title=\"M\" width=\"420\" height=\"320\" /></Meta>" +
+    "<Menu><MenuItem text=\"&amp;File\"><MenuItem id=\"open\" text=\"Open...\" shortcut=\"Ctrl+O\" onClick=\"Open\" /><MenuItem id=\"save\" text=\"Save\" shortcut=\"Ctrl+Shift+S\" onClick=\"Save\" /><Separator /><MenuItem id=\"ask\" text=\"Ask\" onClick=\"Ask\" /></MenuItem>" +
+    "<MenuItem text=\"&amp;View\"><MenuItem id=\"wrap\" text=\"Word wrap\" check=\"true\" checked=\"true\" shortcut=\"F6\" onClick=\"Wrap\" /></MenuItem></Menu>" +
+    "<ContextMenu name=\"edit\"><MenuItem id=\"copy\" text=\"Copy\" onClick=\"Copy\" /></ContextMenu>" +
+    "<StackPanel><SplitPanel id=\"split\" orientation=\"horizontal\" split=\"30%\" height=\"120\"><Tree id=\"tree\" checkboxes=\"true\" onCheck=\"Ticked\" onUncheck=\"Ticked\"><Node text=\"A\"><Node text=\"A1\" /></Node><Node text=\"B\" /></Tree>" +
+    "<TextBox id=\"box\" contextMenu=\"edit\" onContext=\"Ctx\" /></SplitPanel>" +
+    "<TimePicker id=\"time\" text=\"09:30\" /></StackPanel></Window>"
+var builder = ApplicationBuilder.Create()
+builder.Configuration.SetupText("{ \"Targeting\": { \"Platform\": \"Windows\" }, \"Logging\": { \"Level\": \"None\" } }")
+var app = builder.Build()
+var w = new Main()
+app.MapText(xml, "main.xml", w)
+app.Prepare()
+app.Run()
+Shell.PrintLine("shortcut Ctrl+O taken: " + w.PressShortcut("ctrl+o"))
+app.Run()
+Shell.PrintLine("shortcut Ctrl+Shift+S taken: " + w.PressShortcut("Ctrl+Shift+S"))
+Shell.PrintLine("shortcut Ctrl+Q taken: " + w.PressShortcut("Ctrl+Q"))
+app.Run()
+UiHost.SimMenu(w.NativeId, w.MenuEntryNamed("wrap")!.Index)
+app.Run()
+w.SetMenuEnabled("save", false)
+Shell.PrintLine("disabled Ctrl+Shift+S taken: " + w.PressShortcut("Ctrl+Shift+S"))
+UiHost.SimMenuAnswer(w.MenuEntryNamed("copy")!.Index)
+w.Find("box")!.SimContext()
+app.Run()
+UiHost.SimMenuAnswer(-1)
+w.Find("box")!.SimContext()
+app.Run()
+var tree = w.Find("tree")!
+tree.SimTreeCheck(1)
+app.Run()
+tree.SimTreeCheck(2)
+app.Run()
+tree.SimTreeCheck(2)
+app.Run()
+Shell.PrintLine("checked nodes: " + tree.CheckedItems().length + " first=" + tree.CheckedItems()[0])
+w.MenuEntryNamed("ask")!.Handler = "Ask"
+UiHost.SimMenu(w.NativeId, w.MenuEntryNamed("ask")!.Index)
+app.Run()
+Shell.PrintLine("time: " + w.Find("time")!.Text)
+Shell.PrintLine(w.Dump())

@@ -204,6 +204,20 @@ Resizing lays everything out again. Sizes are device-independent pixels (96 dpi)
 * **Better errors.** `window.MissingHandlers()` lists handler names in the XML that nobody registered; the window logs them as one warning when it is built (unless it overrides `OnEvent` and handles unknown names).
   A handler that throws now logs the event and control: `handler 'Save' failed (click on button 'ok'): ...`.
 
+## Menus, dialogs and desktop controls (1.15)
+
+* **Menu bar.** `<Menu>` directly inside `<Window>` holds `<MenuItem text="&amp;File">` entries (nested `MenuItem`s make sub-menus, `<Separator />` draws a line). An entry has `id`, `text` (`&amp;` marks the access key),
+  `shortcut="Ctrl+S"` (Ctrl/Shift/Alt plus a letter, digit, F1-F24, Enter, Delete, Esc, Insert, Home, End, Space, Tab, Backspace, PageUp, PageDown), `onClick`, `check="true"` (a click flips the check mark), `checked`, `enabled`.
+  Code: `SetMenuChecked(id, bool)`, `SetMenuEnabled(id, bool)`, `SetMenuText(id, text)`, `IsMenuChecked(id)`, `MenuEntryNamed(id)`. The handler gets `EventArgs` with `Name` = `menu`, `Value` = the id. On Windows the shortcuts are real accelerators; tests call `window.PressShortcut("Ctrl+S")`.
+* **Context menus.** `<ContextMenu name="edit">` (same entries, next to `<Menu>`), then `contextMenu="edit"` on any control shows it on right click; `onContext="Handler"` only reports the click (`Value` = "x,y").
+  In a menu handler `e.Source` is the control that was clicked. `window.ShowContextMenu(name, x, y)` shows one from code. Tests: `UiHost.SimMenuAnswer(index)` picks the next answer, `control.SimContext()` right-clicks.
+* **Modal dialogs.** Map a window like any other (`app.MapText(xml, name, dialog)` or `app.Map(...)`), then `int result = dialog.ShowDialog(owner)`: the owner is disabled while it is open and the call returns `DialogResult` when the dialog closes.
+  A button with `dialogResult="1"` closes it with that result (its `onClick` may return `EventResults.Cancel` to keep it open, for example when `Validate()` fails); the close box gives 0; `dialog.CloseWith(n)` from code. Combine with `default="true"` / `cancel="true"`.
+* **Tree check boxes.** `<Tree checkboxes="true" onCheck="A" onUncheck="B">`; `tree.IsChecked(i)`, `SetChecked(i, bool)`, `CheckedItems()`; the handler gets `Index` = the node, `Value` = "true"/"false".
+* **TimePicker** (`HH:mm`, text like a `DatePicker`). **SplitPanel:** `<SplitPanel orientation="horizontal|vertical" split="30%|240" bar="6" barColor="#c8c8c8">` with exactly two children becomes a grid of pane, bar, pane.
+  The bar is **not draggable yet** (a draggable splitter needs mouse handling in the host); change the split by editing the window file.
+* Not in 1.15: closable tabs, images and charts (these need owner-drawn or custom-drawn host controls; planned for 1.20).
+
 ## Styles, designs and components
 
 **Designs** set the window colours, font and spacing. Built in: `Default` (system look), `Material`, `Dark`, `Light`, `Ocean`, `Forest`, `Rose`.

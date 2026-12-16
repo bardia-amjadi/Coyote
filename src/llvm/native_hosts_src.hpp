@@ -433,6 +433,7 @@ void registerProcessHosts(HostRegistry& registry);
 //                                                    focus<TAB>control   blur<TAB>control   dblclick<TAB>control   key<TAB>control<TAB>virtual-key-code
 // All sizes in this API are device-independent pixels (96 dpi); the Win32 backend scales them to the real DPI.
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <deque>
@@ -448,6 +449,7 @@ void registerProcessHosts(HostRegistry& registry);
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <windowsx.h>
 #include <commctrl.h>
 #include <commdlg.h>
 #include <shlobj.h>
@@ -461,10 +463,10 @@ using Args = std::vector<Value>;
 
 Sig sig(std::vector<Type> params, Type ret) {
     Sig s;
-    s.params = std::move(params);
-    s.ret = ret;
 )NH",
-R"NH(    return s;
+R"NH(    s.params = std::move(params);
+    s.ret = ret;
+    return s;
 }
 
 void add(HostRegistry& r, const std::string& name, std::vector<Type> params, Type ret, std::function<Value(const Args&, HostContext&)> fn) {
@@ -481,6 +483,8 @@ struct Ctl {
     std::vector<std::string> items;             // combobox, listbox; table (cells separated by a tab); tree (leading tabs = depth); tabs (titles)
     std::vector<std::string> columns;           // table: "title\twidth" per column
     std::vector<void*> nodes;                   // tree (Windows): the HTREEITEM of every item
+    std::vector<char> checks;                   // tree with check boxes: 0/1 per item
+    bool checkboxes = false, hasContext = false; // controlSetOption: tree check boxes; the program shows its own context menu
     int x = 0, y = 0, w = 0, h = 0;
     // style (controlSetStyle): colors 0xRRGGBB or -1 = from the window theme; align 0 left 1 center 2 right; valign 0 top 1 middle
     int fontSize = 0, fg = -1, bg = -1, align = 0, valign = 0;
@@ -499,8 +503,12 @@ struct Win {
     int bg = -1, fg = -1, accent = -1;  // 0xRRGGBB or -1 = system default
     std::string font;
     int fontSize = 0;
+    std::string menu;       // the menu bar as given to windowSetMenu
+    bool enabledWin = true; // windowSetEnabled (a modal dialog disables its owner)
 #ifdef _WIN32
     HWND hwnd = nullptr;
+    HMENU hmenu = nullptr;
+    HACCEL haccel = nullptr;
     HFONT hfont = nullptr;
     HBRUSH bgBrush = nullptr;
     bool ownsFont = false;
@@ -625,7 +633,8 @@ HFONT styledFont(const Win& w, int sizePt, bool bold) {
     auto it = g_fonts.find(key);
     if (it != g_fonts.end()) return it->second;
     HFONT f = CreateFontW(height, 0, 0, 0, bold ? FW_BOLD : FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                          CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face.c_str());
+)NH",
+R"NH(                          CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face.c_str());
     g_fonts[key] = f;
     return f;
 }
@@ -638,9 +647,86 @@ void applyFont(Win& w) {
         if (kv.second.win == w.id && kv.second.hwnd) {
             Ctl& c = kv.second;
             if (c.fontSize > 0 || c.bold) c.hfont = styledFont(w, c.fontSize, c.bold);
-)NH",
-R"NH(            SendMessageW(c.hwnd, WM_SETFONT, reinterpret_cast<WPARAM>(c.hfont ? c.hfont : w.hfont), TRUE);
+            SendMessageW(c.hwnd, WM_SETFONT, reinterpret_cast<WPARAM>(c.hfont ? c.hfont : w.hfont), TRUE);
         }
+}
+
+
+// ---- menus (Windows): spec lines "depth<TAB>id<TAB>text<TAB>shortcut<TAB>flags" (flags: s separator, d disabled, c checked) ----------
+struct MenuLine { int depth = 0, id = 0; std::string text, shortcut, flags; };
+
+std::vector<MenuLine> parseMenu(const std::string& spec) {
+    std::vector<MenuLine> out;
+    size_t from = 0;
+    while (from <= spec.size()) {
+        size_t nl = spec.find('\n', from);
+        std::string line = spec.substr(from, nl == std::string::npos ? std::string::npos : nl - from);
+        from = nl == std::string::npos ? spec.size() + 1 : nl + 1;
+        if (line.empty()) continue;
+        std::vector<std::string> f;
+        size_t p = 0;
+        for (;;) {
+            size_t t = line.find('\t', p);
+            f.push_back(line.substr(p, t == std::string::npos ? std::string::npos : t - p));
+            if (t == std::string::npos) break;
+            p = t + 1;
+        }
+        f.resize(5);
+        MenuLine m;
+        m.depth = std::atoi(f[0].c_str());
+        m.id = std::atoi(f[1].c_str());
+        m.text = f[2]; m.shortcut = f[3]; m.flags = f[4];
+        out.push_back(m);
+    }
+    return out;
+}
+
+// "Ctrl+Shift+S", "F5", "Delete" -> ACCEL; false when the text is not a shortcut
+bool parseAccel(const std::string& sc, ACCEL& a) {
+    a.fVirt = FVIRTKEY; a.key = 0;
+    size_t p = 0;
+    for (;;) {
+        size_t t = sc.find('+', p);
+        std::string tok = sc.substr(p, t == std::string::npos ? std::string::npos : t - p);
+        for (char& ch : tok) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        if (t != std::string::npos) {
+            if (tok == "ctrl" || tok == "control") a.fVirt |= FCONTROL; else if (tok == "shift") a.fVirt |= FSHIFT; else if (tok == "alt") a.fVirt |= FALT; else return false;
+            p = t + 1;
+            continue;
+        }
+        if (tok.size() == 1 && std::isalnum(static_cast<unsigned char>(tok[0]))) a.key = static_cast<WORD>(std::toupper(static_cast<unsigned char>(tok[0])));
+        else if (tok.size() >= 2 && tok[0] == 'f' && std::isdigit(static_cast<unsigned char>(tok[1]))) { int n = std::atoi(tok.c_str() + 1); if (n < 1 || n > 24) return false; a.key = static_cast<WORD>(VK_F1 + n - 1); }
+        else if (tok == "enter") a.key = VK_RETURN; else if (tok == "delete" || tok == "del") a.key = VK_DELETE; else if (tok == "esc" || tok == "escape") a.key = VK_ESCAPE;
+        else if (tok == "insert") a.key = VK_INSERT; else if (tok == "home") a.key = VK_HOME; else if (tok == "end") a.key = VK_END; else if (tok == "space") a.key = VK_SPACE;
+        else if (tok == "tab") a.key = VK_TAB; else if (tok == "backspace") a.key = VK_BACK; else if (tok == "pageup") a.key = VK_PRIOR; else if (tok == "pagedown") a.key = VK_NEXT;
+        else return false;
+        return true;
+    }
+}
+
+HMENU buildMenuLevel(const std::vector<MenuLine>& m, size_t& i, int depth, std::vector<ACCEL>* acc, bool bar) {
+    HMENU menu = bar ? CreateMenu() : CreatePopupMenu();
+    while (i < m.size() && m[i].depth >= depth) {
+        const MenuLine& it = m[i];
+        if (it.depth > depth) { ++i; continue; }
+        if (it.flags.find('s') != std::string::npos) { AppendMenuW(menu, MF_SEPARATOR, 0, nullptr); ++i; continue; }
+        const bool kids = i + 1 < m.size() && m[i + 1].depth > depth;
+        UINT f = MF_STRING;
+        if (it.flags.find('d') != std::string::npos) f |= MF_GRAYED;
+        if (it.flags.find('c') != std::string::npos) f |= MF_CHECKED;
+        std::wstring label = W(it.text);
+        if (!it.shortcut.empty()) label += L"\t" + W(it.shortcut);
+        ++i;
+        if (kids) {
+            HMENU sub = buildMenuLevel(m, i, depth + 1, acc, false);
+            AppendMenuW(menu, f | MF_POPUP, reinterpret_cast<UINT_PTR>(sub), label.c_str());
+        } else {
+            AppendMenuW(menu, f, static_cast<UINT_PTR>(40000 + it.id), label.c_str());
+            ACCEL a;
+            if (acc && !(f & MF_GRAYED) && !it.shortcut.empty() && parseAccel(it.shortcut, a)) { a.cmd = static_cast<WORD>(40000 + it.id); acc->push_back(a); }
+        }
+    }
+    return menu;
 }
 
 // Subclass of the input controls: a key press becomes a "key" event (virtual-key code), then the control handles it as usual.
@@ -648,6 +734,14 @@ LRESULT CALLBACK keyProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD
     if (msg == WM_KEYDOWN) {
         Ctl* c = ctlOf(h);
         if (c) pushEvent("key\t" + std::to_string(c->id) + "\t" + std::to_string(static_cast<int>(wp)));
+    } else if (msg == WM_CONTEXTMENU) {
+        Ctl* c = ctlOf(h);
+        if (c && c->hasContext) {
+            POINT pt = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+            if (lp == -1) GetCursorPos(&pt);
+            pushEvent("context\t" + std::to_string(c->id) + "\t" + std::to_string(pt.x) + "\t" + std::to_string(pt.y));
+            return 0;
+        }
     } else if (msg == WM_NCDESTROY) {
         RemoveWindowSubclass(h, keyProc, 1);
     }
@@ -662,6 +756,10 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_COMMAND: {
             int cid = LOWORD(wp);
             int code = HIWORD(wp);
+            if (!lp && (code == 0 || code == 1) && cid >= 40000) {  // a menu item or its accelerator
+                pushEvent("menu\t" + std::to_string(wid) + "\t" + std::to_string(cid - 40000));
+                return 0;
+            }
             auto cit = g_ctls.find(cid);
             if (!lp || cit == g_ctls.end()) break;
             Ctl& c = cit->second;
@@ -673,7 +771,8 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                                    : c.kind == "combobox" ? code == CBN_KILLFOCUS : c.kind == "listbox" ? code == LBN_KILLFOCUS : code == 7;
             if (c.kind == "label" || c.kind == "panel" || c.kind == "link") {
                 if (code == STN_CLICKED) pushEvent("click\t" + id);
-                else if (code == STN_DBLCLK) pushEvent("dblclick\t" + id);
+)NH",
+R"NH(                else if (code == STN_DBLCLK) pushEvent("dblclick\t" + id);
             } else if (c.kind == "button" && code == BN_CLICKED) pushEvent("click\t" + id);
             else if ((c.kind == "checkbox" || c.kind == "toggle") && code == BN_CLICKED) {
                 c.checked = SendMessageW(c.hwnd, BM_GETCHECK, 0, 0) == BST_CHECKED;
@@ -695,9 +794,23 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             if (killFocus) pushEvent("blur\t" + id);
             return 0;
         }
+        case WM_CONTEXTMENU: {
+            Ctl* cc = ctlOf(reinterpret_cast<HWND>(wp));
+            if (cc && cc->hasContext) {
+                POINT pt = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+                if (lp == -1) GetCursorPos(&pt);
+                pushEvent("context\t" + std::to_string(cc->id) + "\t" + std::to_string(pt.x) + "\t" + std::to_string(pt.y));
+                return 0;
+            }
+            break;
+        }
+        case WM_APP + 1: {  // a tree check box was clicked: wp = control, lp = item index (posted so the new state can be read)
+            pushEvent("treecheck\t" + std::to_string(static_cast<int>(wp)) + "\t" + std::to_string(static_cast<int>(lp)));
+            return 0;
+        }
         case WM_NOTIFY: {  // a date picker changed
             const NMHDR* nh = reinterpret_cast<const NMHDR*>(lp);
-            if (nh && nh->code == DTN_DATETIMECHANGE && !g_suppress) {
+            if (nh && nh->code == DTN_DATETIMECHANGE && !g_suppress) {  // date and time pickers
                 auto it = g_ctls.find(static_cast<int>(nh->idFrom));
                 if (it != g_ctls.end()) pushEvent("change\t" + std::to_string(it->first));
             } else if (nh) {
@@ -718,6 +831,19 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                     } else if (c.kind == "tabs" && nh->code == TCN_SELCHANGE && !g_suppress) {
                         c.value = static_cast<int>(SendMessageW(c.hwnd, TCM_GETCURSEL, 0, 0));
                         pushEvent("change\t" + id);
+                    } else if (c.kind == "tree" && c.checkboxes && nh->code == NM_CLICK) {
+                        DWORD pos = GetMessagePos();
+                        TVHITTESTINFO hti; ZeroMemory(&hti, sizeof(hti));
+                        hti.pt.x = GET_X_LPARAM(pos); hti.pt.y = GET_Y_LPARAM(pos);
+                        ScreenToClient(c.hwnd, &hti.pt);
+                        SendMessageW(c.hwnd, TVM_HITTEST, 0, reinterpret_cast<LPARAM>(&hti));
+                        if (hti.flags & TVHT_ONITEMSTATEICON)
+                            for (size_t i = 0; i < c.nodes.size(); ++i)
+                                if (c.nodes[i] == hti.hItem) { PostMessageW(h, WM_APP + 1, static_cast<WPARAM>(c.id), static_cast<LPARAM>(i)); break; }
+                    } else if (c.kind == "tree" && c.checkboxes && nh->code == TVN_KEYDOWN && reinterpret_cast<const NMTVKEYDOWN*>(lp)->wVKey == VK_SPACE) {
+                        HTREEITEM sel = reinterpret_cast<HTREEITEM>(SendMessageW(c.hwnd, TVM_GETNEXTITEM, TVGN_CARET, 0));
+                        for (size_t i = 0; i < c.nodes.size(); ++i)
+                            if (c.nodes[i] == sel) { PostMessageW(h, WM_APP + 1, static_cast<WPARAM>(c.id), static_cast<LPARAM>(i)); break; }
                     } else if ((c.kind == "table" || c.kind == "tree") && nh->code == NM_DBLCLK) pushEvent("dblclick\t" + id);
                 }
             }
@@ -765,12 +891,12 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             break;
         }
         case WM_DRAWITEM: {
-            const DRAWITEMSTRUCT* d = reinterpret_cast<const DRAWITEMSTRUCT*>(lp);
+)NH",
+R"NH(            const DRAWITEMSTRUCT* d = reinterpret_cast<const DRAWITEMSTRUCT*>(lp);
             if (d && d->CtlType == ODT_BUTTON && w) {
                 Ctl* c = ctlOf(d->hwndItem);
                 int baseInt = c && c->bg >= 0 ? c->bg : w->accent;
-)NH",
-R"NH(                if (baseInt < 0) break;
+                if (baseInt < 0) break;
                 const COLORREF base = rgb(baseInt);
                 const bool light = (GetRValue(base) * 299 + GetGValue(base) * 587 + GetBValue(base) * 114) / 1000 > 200;
                 COLORREF fill = base;
@@ -864,6 +990,10 @@ void pumpMessages() {
     MSG m;
     while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
         HWND root = m.hwnd ? GetAncestor(m.hwnd, GA_ROOT) : nullptr;
+        if (root) {
+            auto wi = g_wins.find(winIdOf(root));
+            if (wi != g_wins.end() && wi->second.haccel && TranslateAcceleratorW(root, wi->second.haccel, &m)) continue;
+        }
         if (root && IsDialogMessageW(root, &m)) continue;
         TranslateMessage(&m);
         DispatchMessageW(&m);
@@ -920,7 +1050,8 @@ Value u_windowClose(const Args& a, HostContext&) {
     Win& w = win(id);
 #ifdef _WIN32
     if (w.hwnd) {
-        DestroyWindow(w.hwnd);  // WM_DESTROY removes the window and its controls from the model
+)NH",
+R"NH(        DestroyWindow(w.hwnd);  // WM_DESTROY removes the window and its controls from the model
         return Value::none();
     }
 #endif
@@ -934,8 +1065,7 @@ Value u_windowSetTitle(const Args& a, HostContext&) {
     Win& w = win(static_cast<int>(a[0].i));
     w.title = a[1].s;
 #ifdef _WIN32
-)NH",
-R"NH(    if (w.hwnd) SetWindowTextW(w.hwnd, W(w.title).c_str());
+    if (w.hwnd) SetWindowTextW(w.hwnd, W(w.title).c_str());
 #endif
     return Value::none();
 }
@@ -968,9 +1098,9 @@ Value u_windowClientSize(const Args& a, HostContext&) {
 Value u_controlCreate(const Args& a, HostContext&) {
     Win& w = win(static_cast<int>(a[0].i));
     const std::string kind = a[1].s;
-    static const char* kKinds[] = {"label", "button", "textbox", "checkbox", "memo", "password", "radio", "progress", "slider", "combobox", "listbox", "separator", "panel", "groupbox", "link", "toggle", "number", "datepicker", "table", "tree", "tabs"};
+    static const char* kKinds[] = {"label", "button", "textbox", "checkbox", "memo", "password", "radio", "progress", "slider", "combobox", "listbox", "separator", "panel", "groupbox", "link", "toggle", "number", "datepicker", "timepicker", "table", "tree", "tabs"};
     if (std::find_if(std::begin(kKinds), std::end(kKinds), [&](const char* k) { return kind == k; }) == std::end(kKinds))
-        throw HostError{"ui.controlCreate: unknown control kind '" + kind + "' (label, button, textbox, checkbox, memo, password, radio, progress, slider, combobox, listbox, separator, panel, groupbox, link, toggle, number, datepicker, table, tree, tabs)"};
+        throw HostError{"ui.controlCreate: unknown control kind '" + kind + "' (label, button, textbox, checkbox, memo, password, radio, progress, slider, combobox, listbox, separator, panel, groupbox, link, toggle, number, datepicker, timepicker, table, tree, tabs)"};
     Ctl c;
     c.id = g_nextCtl++;
     c.win = w.id;
@@ -988,6 +1118,7 @@ Value u_controlCreate(const Args& a, HostContext&) {
         else if (kind == "toggle") { cls = L"BUTTON"; style |= WS_TABSTOP | BS_AUTOCHECKBOX | BS_PUSHLIKE | BS_NOTIFY; }
         else if (kind == "number") { cls = L"EDIT"; style |= WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL | ES_NUMBER; }
         else if (kind == "datepicker") { cls = DATETIMEPICK_CLASSW; style |= WS_TABSTOP | DTS_SHORTDATEFORMAT; }
+        else if (kind == "timepicker") { cls = DATETIMEPICK_CLASSW; style |= WS_TABSTOP | DTS_TIMEFORMAT | DTS_UPDOWN; }
         else if (kind == "button") { cls = L"BUTTON"; style |= WS_TABSTOP | BS_NOTIFY | (w.accent >= 0 ? BS_OWNERDRAW : BS_PUSHBUTTON); }
         else if (kind == "checkbox") { cls = L"BUTTON"; style |= WS_TABSTOP | BS_AUTOCHECKBOX | BS_NOTIFY; }
         else if (kind == "radio") { cls = L"BUTTON"; style |= WS_TABSTOP | BS_RADIOBUTTON | BS_NOTIFY; }  // the group is kept by VisionUI
@@ -1010,6 +1141,7 @@ Value u_controlCreate(const Args& a, HostContext&) {
         if (kind == "slider") SendMessageW(h, TBM_SETRANGE, TRUE, MAKELONG(0, 100));
         if (kind == "table") SendMessageW(h, LVM_SETEXTENDEDLISTVIEWSTYLE, 0, LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES | LVS_EX_DOUBLEBUFFER);
         if (kind == "datepicker") SendMessageW(h, DTM_SETFORMATW, 0, reinterpret_cast<LPARAM>(L"yyyy-MM-dd"));
+        if (kind == "timepicker") SendMessageW(h, DTM_SETFORMATW, 0, reinterpret_cast<LPARAM>(L"HH:mm"));
         if (isEdit(kind) || kind == "combobox" || kind == "listbox" || kind == "button" || kind == "checkbox" || kind == "radio" || kind == "slider" || kind == "toggle" || kind == "number")
             SetWindowSubclass(h, keyProc, 1, 0);  // key events
     }
@@ -1031,7 +1163,8 @@ Value u_controlSetStyle(const Args& a, HostContext&) {
     c.valign = static_cast<int>(a[6].i);
 #ifdef _WIN32
     if (c.hwnd) {
-        Win& w = win(c.win);
+)NH",
+R"NH(        Win& w = win(c.win);
         if (c.fontSize > 0 || c.bold) c.hfont = styledFont(w, c.fontSize, c.bold);
         SendMessageW(c.hwnd, WM_SETFONT, reinterpret_cast<WPARAM>(c.hfont ? c.hfont : w.hfont), TRUE);
         if (c.kind == "label") {
@@ -1042,8 +1175,7 @@ Value u_controlSetStyle(const Args& a, HostContext&) {
             SetWindowLongPtrW(c.hwnd, GWL_STYLE, st);
             SetWindowPos(c.hwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
         }
-)NH",
-R"NH(        InvalidateRect(c.hwnd, nullptr, TRUE);
+        InvalidateRect(c.hwnd, nullptr, TRUE);
     }
 #endif
     return Value::none();
@@ -1067,6 +1199,14 @@ Value u_controlSetText(const Args& a, HostContext&) {
             if (std::sscanf(c.text.c_str(), "%d-%d-%d", &yy, &mm, &dd) == 3) {
                 SYSTEMTIME st{};
                 st.wYear = static_cast<WORD>(yy); st.wMonth = static_cast<WORD>(mm); st.wDay = static_cast<WORD>(dd);
+                SendMessageW(c.hwnd, DTM_SETSYSTEMTIME, GDT_VALID, reinterpret_cast<LPARAM>(&st));
+            }
+        } else if (c.kind == "timepicker") {
+            int hh = 0, mi = 0;
+            if (std::sscanf(c.text.c_str(), "%d:%d", &hh, &mi) == 2) {
+                SYSTEMTIME st{};
+                GetLocalTime(&st);
+                st.wHour = static_cast<WORD>(hh); st.wMinute = static_cast<WORD>(mi); st.wSecond = 0; st.wMilliseconds = 0;
                 SendMessageW(c.hwnd, DTM_SETSYSTEMTIME, GDT_VALID, reinterpret_cast<LPARAM>(&st));
             }
         } else SetWindowTextW(c.hwnd, W(c.text).c_str());
@@ -1195,7 +1335,8 @@ Value u_controlSetRange(const Args& a, HostContext&) {
     c.value = std::max(c.minv, std::min(c.maxv, c.value));
 #ifdef _WIN32
     if (c.hwnd && c.kind == "progress") SendMessageW(c.hwnd, PBM_SETRANGE32, c.minv, c.maxv);
-    if (c.hwnd && c.kind == "slider") SendMessageW(c.hwnd, TBM_SETRANGE, TRUE, MAKELONG(c.minv, c.maxv));
+)NH",
+R"NH(    if (c.hwnd && c.kind == "slider") SendMessageW(c.hwnd, TBM_SETRANGE, TRUE, MAKELONG(c.minv, c.maxv));
 #endif
     return Value::none();
 }
@@ -1218,8 +1359,7 @@ Value u_controlSetValue(const Args& a, HostContext&) {
             g_suppress = true;
             LVITEMW it; ZeroMemory(&it, sizeof(it));
             it.stateMask = LVIS_SELECTED | LVIS_FOCUSED; it.state = 0;
-)NH",
-R"NH(            SendMessageW(c.hwnd, LVM_SETITEMSTATE, static_cast<WPARAM>(-1), reinterpret_cast<LPARAM>(&it));
+            SendMessageW(c.hwnd, LVM_SETITEMSTATE, static_cast<WPARAM>(-1), reinterpret_cast<LPARAM>(&it));
             if (v >= 0) { it.state = LVIS_SELECTED | LVIS_FOCUSED; SendMessageW(c.hwnd, LVM_SETITEMSTATE, v, reinterpret_cast<LPARAM>(&it)); }
             g_suppress = false;
         } else if (c.kind == "tree") {
@@ -1300,6 +1440,7 @@ Value u_controlSetItems(const Args& a, HostContext&) {
             g_suppress = true;
             SendMessageW(c.hwnd, TVM_DELETEITEM, 0, reinterpret_cast<LPARAM>(TVI_ROOT));
             c.nodes.clear();
+            c.checks.assign(c.items.size(), 0);
             std::vector<void*> stack;  // the last node of every depth
             for (const std::string& raw : c.items) {
                 size_t depth = 0;
@@ -1329,7 +1470,8 @@ Value u_controlSetColumns(const Args& a, HostContext&) {
     c.columns.clear();
     const std::string& s = a[1].s;
     if (!s.empty()) {
-        size_t from = 0;
+)NH",
+R"NH(        size_t from = 0;
         for (;;) {
             size_t nl = s.find('\n', from);
             c.columns.push_back(s.substr(from, nl == std::string::npos ? std::string::npos : nl - from));
@@ -1358,8 +1500,7 @@ Value u_controlColumnCount(const Args& a, HostContext&) { return Value::ofInt(st
 
 Value u_controlItemCount(const Args& a, HostContext&) { return Value::ofInt(static_cast<long long>(ctl(static_cast<int>(a[0].i)).items.size())); }
 
-)NH",
-R"NH(Value u_controlItem(const Args& a, HostContext&) {
+Value u_controlItem(const Args& a, HostContext&) {
     Ctl& c = ctl(static_cast<int>(a[0].i));
     const long long i = a[1].i;
     return Value::ofString(i >= 0 && i < static_cast<long long>(c.items.size()) ? c.items[static_cast<size_t>(i)] : std::string());
@@ -1403,6 +1544,169 @@ Value u_simEvent(const Args& a, HostContext&) {
     return Value::none();
 }
 
+
+
+// ---- menus, context menus, modal windows, tree check boxes (1.15) ----------------------------------------------------------------
+
+std::deque<int> g_menuAnswers;  // headless: the entries menuPopup returns (-1 = dismissed when empty)
+
+// windowSetMenu(win, spec): the menu bar. Spec lines: depth TAB id TAB text TAB shortcut TAB flags. "" removes the menu.
+Value u_windowSetMenu(const Args& a, HostContext&) {
+    Win& w = win(static_cast<int>(a[0].i));
+    w.menu = a[1].s;
+#ifdef _WIN32
+    if (w.hwnd) {
+        if (w.haccel) { DestroyAcceleratorTable(w.haccel); w.haccel = nullptr; }
+        HMENU old = w.hmenu;
+        w.hmenu = nullptr;
+        if (!w.menu.empty()) {
+            std::vector<MenuLine> m = parseMenu(w.menu);
+            std::vector<ACCEL> acc;
+            size_t i = 0;
+            w.hmenu = buildMenuLevel(m, i, 0, &acc, true);
+            if (!acc.empty()) w.haccel = CreateAcceleratorTableW(acc.data(), static_cast<int>(acc.size()));
+        }
+        SetMenu(w.hwnd, w.hmenu);
+        if (old) DestroyMenu(old);
+        if ((old == nullptr) != (w.hmenu == nullptr)) {  // the menu bar takes client height: grow or shrink the window to keep the client size
+            RECT rc = {0, 0, px(w.w), px(w.h)};
+            AdjustWindowRectEx(&rc, WS_OVERLAPPEDWINDOW, w.hmenu != nullptr, WS_EX_CONTROLPARENT);
+            SetWindowPos(w.hwnd, nullptr, 0, 0, rc.right - rc.left, rc.bottom - rc.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        DrawMenuBar(w.hwnd);
+    }
+#endif
+    return Value::none();
+}
+
+// menuPopup(win, spec, x, y): shows a context menu at the screen position (x < 0: at the mouse) and returns the chosen id, or -1.
+Value u_menuPopup(const Args& a, HostContext&) {
+    Win& w = win(static_cast<int>(a[0].i));
+#ifdef _WIN32
+    if (w.hwnd) {
+        std::vector<MenuLine> m = parseMenu(a[1].s);
+        size_t i = 0;
+        HMENU pm = buildMenuLevel(m, i, 0, nullptr, false);
+        POINT pt = {static_cast<LONG>(a[2].i), static_cast<LONG>(a[3].i)};
+        if (a[2].i < 0) GetCursorPos(&pt);
+        SetForegroundWindow(w.hwnd);
+        int cmd = static_cast<int>(TrackPopupMenu(pm, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, w.hwnd, nullptr));
+        DestroyMenu(pm);
+        return Value::ofInt(cmd >= 40000 ? cmd - 40000 : -1);
+    }
+#endif
+    (void)w;
+    if (g_menuAnswers.empty()) return Value::ofInt(-1);
+    int id = g_menuAnswers.front();
+    g_menuAnswers.pop_front();
+    return Value::ofInt(id);
+}
+
+// windowSetEnabled(win, enabled): a modal dialog disables its owner while it is open.
+Value u_windowSetEnabled(const Args& a, HostContext&) {
+    Win& w = win(static_cast<int>(a[0].i));
+    w.enabledWin = a[1].i != 0;
+#ifdef _WIN32
+    if (w.hwnd) {
+        EnableWindow(w.hwnd, w.enabledWin ? TRUE : FALSE);
+        if (w.enabledWin) SetForegroundWindow(w.hwnd);
+    }
+#endif
+    return Value::none();
+}
+
+// controlSetOption(ctl, name, value): "checkboxes" (tree: a check box on every node), "context" (the control reports a "context" event
+// instead of showing its own menu).
+Value u_controlSetOption(const Args& a, HostContext&) {
+    Ctl& c = ctl(static_cast<int>(a[0].i));
+    const std::string& name = a[1].s;
+    const bool on = a[2].i != 0;
+    if (name == "checkboxes") {
+        if (c.kind != "tree") throw HostError{"ui.controlSetOption: check boxes belong to a tree"};
+        c.checkboxes = on;
+#ifdef _WIN32
+        if (c.hwnd) {
+            LONG_PTR st = GetWindowLongPtrW(c.hwnd, GWL_STYLE);
+            SetWindowLongPtrW(c.hwnd, GWL_STYLE, st & ~static_cast<LONG_PTR>(TVS_CHECKBOXES));  // off and on again: the state images are only set up then
+            if (on) SetWindowLongPtrW(c.hwnd, GWL_STYLE, st | TVS_CHECKBOXES);
+        }
+#endif
+    } else if (name == "context") {
+        c.hasContext = on;
+    } else {
+        throw HostError{"ui.controlSetOption: unknown option '" + name + "' (checkboxes, context)"};
+    }
+    return Value::none();
+}
+
+Value u_treeChecked(const Args& a, HostContext&) {
+    Ctl& c = ctl(static_cast<int>(a[0].i));
+)NH",
+R"NH(    size_t i = static_cast<size_t>(a[1].i);
+    if (a[1].i < 0 || i >= c.items.size()) return Value::ofBool(false);
+#ifdef _WIN32
+    if (c.hwnd && i < c.nodes.size() && c.checkboxes) {
+        TVITEMW it; ZeroMemory(&it, sizeof(it));
+        it.mask = TVIF_STATE | TVIF_HANDLE; it.hItem = reinterpret_cast<HTREEITEM>(c.nodes[i]); it.stateMask = TVIS_STATEIMAGEMASK;
+        SendMessageW(c.hwnd, TVM_GETITEMW, 0, reinterpret_cast<LPARAM>(&it));
+        c.checks[i] = ((it.state >> 12) == 2) ? 1 : 0;
+    }
+#endif
+    return Value::ofBool(i < c.checks.size() && c.checks[i] != 0);
+}
+
+Value u_treeSetChecked(const Args& a, HostContext&) {
+    Ctl& c = ctl(static_cast<int>(a[0].i));
+    size_t i = static_cast<size_t>(a[1].i);
+    if (a[1].i < 0 || i >= c.items.size()) return Value::none();
+    if (c.checks.size() < c.items.size()) c.checks.resize(c.items.size(), 0);
+    c.checks[i] = a[2].i != 0 ? 1 : 0;
+#ifdef _WIN32
+    if (c.hwnd && i < c.nodes.size() && c.checkboxes) {
+        TVITEMW it; ZeroMemory(&it, sizeof(it));
+        it.mask = TVIF_STATE | TVIF_HANDLE; it.hItem = reinterpret_cast<HTREEITEM>(c.nodes[i]); it.stateMask = TVIS_STATEIMAGEMASK;
+        it.state = INDEXTOSTATEIMAGEMASK(c.checks[i] ? 2 : 1);
+        g_suppress = true;
+        SendMessageW(c.hwnd, TVM_SETITEMW, 0, reinterpret_cast<LPARAM>(&it));
+        g_suppress = false;
+    }
+#endif
+    return Value::none();
+}
+
+// Simulation: act as if the user had picked a menu entry / answered the next context menu / right-clicked / ticked a tree node.
+Value u_simMenu(const Args& a, HostContext&) {
+    win(static_cast<int>(a[0].i));
+    pushEvent("menu\t" + std::to_string(a[0].i) + "\t" + std::to_string(a[1].i));
+    return Value::none();
+}
+Value u_simMenuAnswer(const Args& a, HostContext&) {
+    g_menuAnswers.push_back(static_cast<int>(a[0].i));
+    return Value::none();
+}
+Value u_simContext(const Args& a, HostContext&) {
+    Ctl& c = ctl(static_cast<int>(a[0].i));
+    if (!c.enabled || !c.visible) return Value::none();
+    pushEvent("context\t" + std::to_string(c.id) + "\t0\t0");
+    return Value::none();
+}
+Value u_simTreeCheck(const Args& a, HostContext&) {
+    Ctl& c = ctl(static_cast<int>(a[0].i));
+    size_t i = static_cast<size_t>(a[1].i);
+    if (!c.checkboxes || a[1].i < 0 || i >= c.items.size()) return Value::none();
+    if (c.checks.size() < c.items.size()) c.checks.resize(c.items.size(), 0);
+    c.checks[i] = c.checks[i] ? 0 : 1;
+#ifdef _WIN32
+    if (c.hwnd && i < c.nodes.size()) {
+        TVITEMW it; ZeroMemory(&it, sizeof(it));
+        it.mask = TVIF_STATE | TVIF_HANDLE; it.hItem = reinterpret_cast<HTREEITEM>(c.nodes[i]); it.stateMask = TVIS_STATEIMAGEMASK;
+        it.state = INDEXTOSTATEIMAGEMASK(c.checks[i] ? 2 : 1);
+        SendMessageW(c.hwnd, TVM_SETITEMW, 0, reinterpret_cast<LPARAM>(&it));
+    }
+#endif
+    pushEvent("treecheck\t" + std::to_string(c.id) + "\t" + std::to_string(i));
+    return Value::none();
+}
 
 // ---- dialogs: owned by a window; the headless backend answers from a queue filled with simDialog (empty queue = cancelled) ------------
 
@@ -1504,7 +1808,8 @@ Value u_dialogMessage([[maybe_unused]] const Args& a, HostContext&) {
     g_dialogAnswers.pop_front();
     return Value::ofInt(v);
 }
-// simPending(): how many headless dialog answers are queued; simTake(): the next one ("" when none). Used by the popups in VisionUI.
+)NH",
+R"NH(// simPending(): how many headless dialog answers are queued; simTake(): the next one ("" when none). Used by the popups in VisionUI.
 Value u_simPending(const Args&, HostContext&) { return Value::ofInt(static_cast<long long>(g_dialogAnswers.size())); }
 Value u_simTake(const Args&, HostContext&) { return dialogAnswer(); }
 // simDialog(answer): the headless answer of the next dialog (a path, or a result code for a message box)
@@ -1531,8 +1836,7 @@ Value u_simClick(const Args& a, HostContext&) {
 }
 
 Value u_simSetText(const Args& a, HostContext& ctx) {
-)NH",
-R"NH(    u_controlSetText(a, ctx);
+    u_controlSetText(a, ctx);
     pushEvent("change\t" + std::to_string(a[0].i));
     return Value::none();
 }
@@ -1588,6 +1892,16 @@ void registerUiHosts(HostRegistry& r) {
     add(r, "dialogFolder", {I, S}, S, u_dialogFolder);
     add(r, "dialogMessage", {I, S, S, I, I}, I, u_dialogMessage);
     add(r, "simDialog", {S}, V, u_simDialog);
+    add(r, "windowSetMenu", {I, S}, V, u_windowSetMenu);
+    add(r, "menuPopup", {I, S, I, I}, I, u_menuPopup);
+    add(r, "windowSetEnabled", {I, B}, V, u_windowSetEnabled);
+    add(r, "controlSetOption", {I, S, B}, V, u_controlSetOption);
+    add(r, "treeChecked", {I, I}, B, u_treeChecked);
+    add(r, "treeSetChecked", {I, I, B}, V, u_treeSetChecked);
+    add(r, "simMenu", {I, I}, V, u_simMenu);
+    add(r, "simMenuAnswer", {I}, V, u_simMenuAnswer);
+    add(r, "simContext", {I}, V, u_simContext);
+    add(r, "simTreeCheck", {I, I}, V, u_simTreeCheck);
     add(r, "simPending", {}, I, u_simPending);
     add(r, "simTake", {}, S, u_simTake);
 }

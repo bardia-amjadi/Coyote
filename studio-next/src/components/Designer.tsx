@@ -123,6 +123,31 @@ function Ctl({ n, parent, cx }: { n: VNode; parent: VNode | null; cx: Ctx }) {
       return <div className={`${cls} vbox`} style={{ ...field, minHeight: 28, justifyContent: 'space-between', ...base }} {...dnd}><span>{shown || '0'}</span><span style={{ color: dz.muted, fontSize: 10 }}>▲▼</span></div>;
     case 'DatePicker':
       return <div className={`${cls} vbox`} style={{ ...field, minHeight: 28, justifyContent: 'space-between', ...base }} {...dnd}><span>{shown || 'yyyy-MM-dd'}</span><CalendarDays size={14} /></div>;
+    case 'TimePicker':
+      return <div className={`${cls} vbox`} style={{ ...field, minHeight: 28, justifyContent: 'space-between', ...base }} {...dnd}><span>{shown || 'HH:mm'}</span><span style={{ color: dz.muted, fontSize: 10 }}>▲▼</span></div>;
+    case 'Menu':
+      return (
+        <div className={`${cls}`} style={{ display: 'flex', gap: 14, padding: '4px 10px', background: dz.surface, borderBottom: `1px solid ${border}`, color: dz.fg, fontSize: 13, alignSelf: 'stretch' }} {...dnd}>
+          {n.children.filter((c) => c.tag === 'MenuItem').map((c) => <span key={c.id} onClick={(e) => { e.stopPropagation(); cx.select(c.id); }} style={{ outline: cx.sel === c.id ? `2px solid ${dz.accent}` : undefined }}>{decodeEntities(getAttr(c, 'text') ?? '').replace('&', '')}</span>)}
+        </div>
+      );
+    case 'ContextMenu':
+      return <div className={`${cls}`} style={{ padding: '2px 8px', fontSize: 11, color: dz.muted, border: `1px dashed ${border}`, alignSelf: 'flex-start' }} title="Not part of the window layout" {...dnd}>context menu: {getAttr(n, 'name') ?? ''} ({n.children.length} items)</div>;
+    case 'SplitPanel': {
+      const horiz = (a('orientation') ?? 'horizontal') !== 'vertical';
+      const sp = a('split') ?? '50%';
+      const first = sp.endsWith('%') ? `${sp.slice(0, -1)}fr` : `${numAttr(sp, 200)}px`;
+      const second = sp.endsWith('%') ? `${100 - numAttr(sp.slice(0, -1), 50)}fr` : '1fr';
+      const bar = `${numAttr(a('bar'), 6)}px`;
+      const tracks = `${first} ${bar} ${second}`;
+      return (
+        <div className={`${cls}`} style={{ display: 'grid', gridTemplateColumns: horiz ? tracks : undefined, gridTemplateRows: horiz ? undefined : tracks, minHeight: 80, outline: `1px dashed ${border}`, ...base }} {...dnd}>
+          {n.children[0] && <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }} className="gridfill"><Ctl n={n.children[0]} parent={n} cx={cx} /></div>}
+          <div style={{ background: color(a('barColor')) ?? '#c8c8c8' }} />
+          {n.children[1] && <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }} className="gridfill"><Ctl n={n.children[1]} parent={n} cx={cx} /></div>}
+        </div>
+      );
+    }
     case 'Link':
       return <div className={`${cls} vtext`} style={{ color: color(a('color')) ?? dz.accent, textDecoration: 'underline', ...base }} {...dnd}>{shown}</div>;
     case 'GroupBox':

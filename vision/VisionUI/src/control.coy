@@ -37,6 +37,12 @@ public class Control {
     public field int TabIndex = 0                # keyboard order for Tab (0: not part of the explicit order)
     public field boolean IsDefault = false       # button: Enter anywhere in the window clicks it
     public field boolean IsCancel = false        # button: Escape anywhere in the window clicks it
+    public field string ContextMenu = ""         # contextMenu="name": a right click shows that <ContextMenu>
+    public field string ContextHandler = ""      # onContext="Handler": the control was right-clicked
+    public field boolean Checkboxes = false      # tree: a check box on every node
+    public field array<boolean> Checks = new array<boolean>(0)   # tree check boxes by node index
+    public field int DialogResult = -1           # button: a click closes the dialog (Window.ShowDialog) with this result; -1 = no
+    hidden field boolean shownOptions = false
     public field int Min = 0
     public field int Max = 100
     public field string Group = ""               # radio: buttons with the same group exclude each other
@@ -227,9 +233,37 @@ public class Control {
         if (Handle != 0) { UiHost.ControlFocus(Handle) }
     }
 
+    # Tree with check boxes: is node i ticked? (reads the native control)
+    public method IsChecked(int i): boolean {
+        if (Kind != "tree" || i < 0 || i >= ItemList.length) { return false }
+        if (Handle != 0 && Checkboxes) { return UiHost.TreeChecked(Handle, i) }
+        return i < Checks.length && Checks[i]
+    }
+    public method SetChecked(int i, boolean v) {
+        if (Kind != "tree" || i < 0 || i >= ItemList.length) { return }
+        while (Checks.length < ItemList.length) { Checks.push(false) }
+        Checks[i] = v
+        if (Handle != 0 && Checkboxes) { UiHost.TreeSetChecked(Handle, i, v) }
+    }
+    # The indexes of the ticked nodes.
+    public method CheckedItems(): array<int> {
+        var list = new array<int>(0)
+        int i = 0
+        while (i < ItemList.length) {
+            if (IsChecked(i)) { list.push(i) }
+            i = i + 1
+        }
+        return list
+    }
+    # The user ticked or cleared a node (from the host).
+    public method UserChecked(int i) {
+        while (Checks.length < ItemList.length) { Checks.push(false) }
+        if (i >= 0 && i < Checks.length && Handle != 0) { Checks[i] = UiHost.TreeChecked(Handle, i) }
+    }
+
     # The validation message for the current text / value, or "" when it is fine (does not change Error; Window.Validate does that).
     public method Check(): string {
-        boolean texty = Kind == "textbox" || Kind == "memo" || Kind == "password" || Kind == "number" || Kind == "datepicker"
+        boolean texty = Kind == "textbox" || Kind == "memo" || Kind == "password" || Kind == "number" || Kind == "datepicker" || Kind == "timepicker"
         boolean choosy = Kind == "combobox" || Kind == "listbox"
         string text = ""
         if (texty) {
@@ -278,6 +312,9 @@ public class Control {
     public method SimBlur() { if (Handle != 0) { UiHost.SimEvent(Handle, "blur", 0) } }
     public method DoubleClick() { if (Handle != 0) { UiHost.SimEvent(Handle, "dblclick", 0) } }
     public method PressKey(int code) { if (Handle != 0) { UiHost.SimEvent(Handle, "key", code) } }
+    public method SimContext() { if (Handle != 0) { UiHost.SimContext(Handle) } }
+    # Tests: tick or clear tree node i as if the user had clicked its check box.
+    public method SimTreeCheck(int i) { if (Handle != 0) { UiHost.SimTreeCheck(Handle, i) } }
 
     # Acts as if the user had clicked the control (tests, automation); the event is handled by Application.Run.
     public method Click() {
@@ -297,6 +334,11 @@ public class Control {
             changed = true
         }
         if (ItemsTemplate != "") { PullItems() }
+        if (Handle != 0 && !shownOptions) {
+            shownOptions = true
+            if (Kind == "tree" && Checkboxes) { UiHost.ControlSetOption(Handle, "checkboxes", true) }
+            if (ContextMenu != "" || ContextHandler != "") { UiHost.ControlSetOption(Handle, "context", true) }
+        }
         if (Handle != 0) {
             string t = TextNow()
             if (t != ShownText) {
@@ -315,6 +357,13 @@ public class Control {
                         ShownItems = joined
                         UiHost.ControlSetItems(Handle, joined)
                         ShownValue = -2
+                        if (Kind == "tree" && Checkboxes) {
+                            int ci = 0
+                            while (ci < Checks.length && ci < ItemList.length) {
+                                if (Checks[ci]) { UiHost.TreeSetChecked(Handle, ci, true) }
+                                ci = ci + 1
+                            }
+                        }
                     }
                 }
                 int v = Value
